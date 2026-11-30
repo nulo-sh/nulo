@@ -387,9 +387,9 @@ const feeWaitsFor = computed(() => {
 	return exceedsBalance.value ? "amountInBalance" : null
 })
 
-/** The estimate watch's source for validity, a boolean: `amountValidation` is a new object on every
- *  balance recompute, and a deep watch runs on any change it subscribes to, so only a flip re-asks. */
-const amountSendable = computed(() => amountValidation.value.valid)
+/** The amount the estimate asks, in base units, or undefined while it cannot be sent: the estimate
+ *  watch's amount source, read by value, as `amountValidation` is a new object on every balance read. */
+const askedUnits = computed(() => amountValidation.value.integerized)
 
 const priceService = new PriceServiceClient()
 const prices = usePrices(priceService)
@@ -585,6 +585,7 @@ const {
 	estimateFailed,
 	estimateSlow,
 	request: requestFeeEstimate,
+	requestSame: requestSameFeeEstimate,
 	handoff: handoffFeeEstimate,
 	pauseThisTask: pauseFeeEstimate,
 	startWaiting: startWaitingFeeEstimate,
@@ -749,10 +750,17 @@ watch(
 )
 
 function requestEstimate() {
-	// A change during a USD conversion would start an estimate for the amount before the typed figure.
-	// The page's guard, not the card's: the card reads a write it made in this task only after its render.
-	if (fiatGuard.value?.converting) amountCardRef.value?.convertNow()
+	settleConversion()
 	requestFeeEstimate()
+}
+function requestSameEstimate() {
+	settleConversion()
+	requestSameFeeEstimate()
+}
+/** A change during a USD conversion would start an estimate for the amount before the typed figure.
+ *  The page's guard, not the card's: the card reads a write it made in this task only after its render. */
+function settleConversion() {
+	if (fiatGuard.value?.converting) amountCardRef.value?.convertNow()
 }
 
 /** The estimate's checks, in order: a refused one cancels it. */
@@ -778,13 +786,15 @@ function estimateParams() {
 	}
 }
 
-// Every input the estimate is asked with is a source here, so a landed estimate is always the
-// current input's: each change re-asks (clearing the result) or cancels. A balance that starts or
-// stops covering the amount counts as a change.
+// Every input the estimate is asked with is a source here, read by value, so a landed estimate is
+// always the current input's and only a changed question asks again: each change re-asks (clearing
+// the result) or cancels, and a re-read of the same token or account asks nothing. A balance that
+// starts or stops covering the amount changes `askedUnits`. The amount's text is a source for the
+// typing pause alone: `requestSame` restarts an ask still waiting and keeps one that started or landed.
 watch(
 	[
 		amountTerm,
-		amountSendable,
+		askedUnits,
 		searchTerm,
 		selectedSendType,
 		selectedReceiverType,
@@ -795,8 +805,10 @@ watch(
 		() => appStore.network?.id,
 		() => appStore.account?.address,
 	],
-	requestEstimate,
-	{ deep: true },
+	([, ...question], [, ...asked]) => {
+		if (question.every((value, i) => value === asked[i])) requestSameEstimate()
+		else requestEstimate()
+	},
 )
 
 // The contact travels in the URL so a row opened in a new tab preselects it too. Applied after each
