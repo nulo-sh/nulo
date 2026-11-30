@@ -788,9 +788,9 @@ function estimateParams() {
 
 // Every input the estimate is asked with is a source here, read by value, so a landed estimate is
 // always the current input's and only a changed question asks again: each change re-asks (clearing
-// the result) or cancels, and a re-read of the same token or account asks nothing. A balance that
-// starts or stops covering the amount changes `askedUnits`. The amount's text is a source for the
-// typing pause alone: `requestSame` restarts an ask still waiting and keeps one that started or landed.
+// the result) or cancels. A balance that starts or stops covering the amount changes `askedUnits`.
+// The amount's text is a source for the typing pause alone: `requestSame` restarts an ask still
+// waiting and keeps one that started or landed.
 watch(
 	[
 		amountTerm,
