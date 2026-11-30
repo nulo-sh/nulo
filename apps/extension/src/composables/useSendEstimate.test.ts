@@ -98,6 +98,40 @@ describe("useSendEstimate", () => {
 		h.scope.stop()
 	})
 
+	test("requestSame asks again while the ask waits its pause or when none is live, never for one running or landed", async () => {
+		const h = setup()
+		const answer = deferred<Answer>()
+		h.estimateTransferFee.mockReturnValueOnce(answer.promise)
+		h.estimate.pauseThisTask()
+		h.estimate.request()
+		await vi.advanceTimersByTimeAsync(500)
+		h.estimate.pauseThisTask()
+		h.estimate.requestSame()
+		await vi.advanceTimersByTimeAsync(799)
+		expect(h.estimateTransferFee).not.toHaveBeenCalled()
+		await vi.advanceTimersByTimeAsync(1)
+		expect(h.estimateTransferFee).toHaveBeenCalledTimes(1)
+
+		h.estimate.requestSame()
+		await nextTask()
+		answer.resolve(LANDED)
+		await nextTask()
+		h.estimate.requestSame()
+		await vi.advanceTimersByTimeAsync(1000)
+		expect([h.estimateTransferFee.mock.calls.length, h.cancelEstimate.mock.calls.length]).toEqual([1, 0])
+		expect([h.estimate.feeEstimate.value, h.estimate.isEstimating.value]).toEqual([LANDED, false])
+
+		h.estimateTransferFee.mockRejectedValueOnce(new Error("node down"))
+		h.estimate.request()
+		await vi.advanceTimersByTimeAsync(1000)
+		expect(h.estimate.estimateFailed.value).toBe(true)
+		h.estimate.requestSame()
+		await vi.advanceTimersByTimeAsync(1000)
+		expect(h.estimateTransferFee).toHaveBeenCalledTimes(3)
+		expect(h.estimate.feeEstimate.value).toEqual(LANDED)
+		h.scope.stop()
+	})
+
 	test("a form that is not ready cancels: no question, the landed estimate cleared and remote-cancelled", async () => {
 		const h = setup()
 		h.estimate.request()
@@ -196,6 +230,45 @@ describe("useSendEstimate", () => {
 		expect(h.estimate.feeQueued.value).toBe(true)
 		expect(h.estimate.estimateFailed.value).toBe(false)
 		expect(useToast().toast.value).toBeNull()
+		h.scope.stop()
+	})
+
+	/** A capped queued answer, then a spent token's: at t = 2,000 the requeue waits its pause, to t = 2,800. */
+	async function requeuePaused(h: ReturnType<typeof setup>) {
+		h.estimateTransferFee.mockResolvedValueOnce(QUEUED_WITH_CAP).mockResolvedValueOnce(QUEUED_SPENT).mockReturnValueOnce(pending())
+		h.estimate.request()
+		await nextTask()
+		await vi.advanceTimersByTimeAsync(2_000)
+		expect([h.estimateTransferFee.mock.calls.length, h.estimate.feeQueued.value]).toEqual([2, true])
+		await vi.advanceTimersByTimeAsync(300)
+	}
+
+	test("requestSame during a requeue's pause keeps the queued answer, its cap and the slow clock; the requeue asks once", async () => {
+		const h = setup()
+		await requeuePaused(h)
+		h.estimate.requestSame()
+		await nextTick()
+		expect([h.estimate.feeQueued.value, h.estimate.queuedCap.value]).toEqual([true, { basis: "10", cap: "20" }])
+		await vi.advanceTimersByTimeAsync(499)
+		expect(h.estimateTransferFee).toHaveBeenCalledTimes(2)
+		await vi.advanceTimersByTimeAsync(1)
+		expect(h.estimateTransferFee).toHaveBeenCalledTimes(3)
+		expect(h.params).toHaveBeenCalledOnce()
+		expect([h.estimate.feeQueued.value, h.estimate.queuedCap.value]).toEqual([true, { basis: "10", cap: "20" }])
+		await vi.advanceTimersByTimeAsync(17_200)
+		expect(h.estimate.estimateSlow.value).toBe(true)
+		h.scope.stop()
+	})
+
+	test("a new question during a requeue's pause clears the queued answer and asks it in place of the requeue", async () => {
+		const h = setup()
+		await requeuePaused(h)
+		h.estimateTransferFee.mockReturnValueOnce(pending())
+		h.params.mockReturnValue({ ...PARAMS, amount: 6n })
+		h.estimate.request()
+		expect([h.estimate.feeQueued.value, h.estimate.queuedCap.value]).toEqual([false, null])
+		await vi.advanceTimersByTimeAsync(1_000)
+		expect(h.estimateTransferFee.mock.calls.map((call) => call[6])).toEqual([5n, 5n, 6n])
 		h.scope.stop()
 	})
 

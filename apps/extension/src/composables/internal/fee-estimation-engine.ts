@@ -58,6 +58,8 @@ export interface FeeEstimationEngine<TKey extends string | number, TParams> {
 	pauseThisTask(): void
 	/** A pick: starts `key`'s estimate now if one still waits its pause. Never creates one. */
 	startWaiting(key: TKey): void
+	/** Whether `key`'s estimate is scheduled and has not started yet. */
+	isWaiting(key: TKey): boolean
 	/** Cancel `key`'s pending estimation (if any) and clear its state. Idempotent. */
 	cancel(key: TKey): void
 	/** Cancel every key with any live state. */
@@ -122,6 +124,7 @@ function createStartClock<TKey>(pauseMs: number) {
 			clear(key)
 			entry?.start()
 		},
+		has: (key: TKey) => waiting.has(key),
 		keys: () => waiting.keys(),
 		clearAll: () => {
 			for (const key of [...waiting.keys()]) clear(key)
@@ -240,8 +243,8 @@ export function createFeeEstimationEngine<TKey extends string | number, TParams,
 		return disposed
 	}
 
-	const { pauseThisTask, startWaiting } = clock
-	return { schedule, pauseThisTask, startWaiting, cancel, cancelAll, handoffInclusive, handoffCompleted, rearm, dispose }
+	const { pauseThisTask, startWaiting, has: isWaiting } = clock
+	return { schedule, pauseThisTask, startWaiting, isWaiting, cancel, cancelAll, handoffInclusive, handoffCompleted, rearm, dispose }
 }
 
 /** The timer-fired estimate run, hoisted to module level so the timer's

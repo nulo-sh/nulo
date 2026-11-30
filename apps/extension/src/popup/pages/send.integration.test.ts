@@ -1953,20 +1953,6 @@ describe("Send — when the fee estimate starts", () => {
 			},
 		)
 
-		test("after the estimate landed, Enter's regroup asks once more at once, as leaving's would have, and the Tab after it asks nothing", async () => {
-			mocks.getTokenBalances.mockResolvedValue([{ ...BALANCE, privateBalance: "5000000000" }])
-			const w = await typed("1000")
-			await estimateLands()
-			expect(asked()).toBe(1)
-			await field(w).trigger("keydown", { key: "Enter" })
-			await nextTask()
-			expect([el(w).value, amounts()]).toEqual(["1,000", [1_000_000_000n, 1_000_000_000n]])
-			;(w.get('[data-testid="send-from-private"]').element as HTMLElement).focus()
-			await vi.advanceTimersByTimeAsync(1000)
-			expect(asked()).toBe(2)
-			w.unmount()
-		})
-
 		test("Enter on an empty field or a text that does not read rewrites nothing and starts nothing, the waiting estimate of the text before it included", async () => {
 			const w = await typed("1")
 			await field(w).setValue("")
@@ -2113,5 +2099,132 @@ describe("Send — when the fee estimate starts", () => {
 			expect(asked()).toBe(2)
 			w.unmount()
 		})
+	})
+})
+
+describe("Send — the estimate asks again only when its question changes", () => {
+	const asked = () => mocks.estimateTransferFee.mock.calls.length
+	const amounts = () => mocks.estimateTransferFee.mock.calls.map((call) => call[6])
+	const nextTask = () => vi.advanceTimersByTimeAsync(0)
+	const field = (w: W) => w.get('[data-testid="send-amount-input"]')
+	const el = (w: W) => field(w).element as HTMLInputElement
+	const feeFigure = (w: W) => w.get('[data-testid="send-fee-line-value"]').text()
+	const sendDisabled = (w: W) => submit(w).attributes("disabled") !== undefined
+	const leaveField = (w: W) => (w.get('[data-testid="send-from-private"]').element as HTMLElement).focus()
+	function tokenUpdated() {
+		const client = vi.mocked(TokenServiceClient).mock.results.at(-1)?.value as unknown as { onTokenUpdated: EventHandler<unknown> }
+		return client.onTokenUpdated
+	}
+
+	/** The form with `text` typed in the focused amount field, on a balance of 5,000 TST. */
+	async function typed(text: string) {
+		mocks.getTokenBalances.mockResolvedValue([{ ...BALANCE, privateBalance: "5000000000" }])
+		const { w } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true })
+		await toForm(w)
+		await nextTask()
+		el(w).focus()
+		await field(w).setValue(text)
+		return w
+	}
+	/** As `typed`, with its estimate landed: the figure the fee line shows for it. */
+	async function landed(text: string) {
+		const w = await typed(text)
+		await estimateLands()
+		const figure = feeFigure(w)
+		expect([asked(), sendDisabled(w), figure]).toEqual([1, false, expect.stringMatching(/\S/)])
+		return { w, figure }
+	}
+	/** After `act`, at once and past the pause: the landed figure stays, Send stays on, nothing is asked. */
+	async function holds(w: W, figure: string, act: () => unknown) {
+		await act()
+		await nextTask()
+		expect([feeFigure(w), sendDisabled(w), asked()]).toEqual([figure, false, 1])
+		await vi.advanceTimersByTimeAsync(1000)
+		expect([feeFigure(w), sendDisabled(w), asked()]).toEqual([figure, false, 1])
+	}
+
+	test("a token event that re-reads the same token keeps the fee; one that changes its decimals asks for the new base units", async () => {
+		const { w, figure } = await landed("1.5")
+		mocks.getTokens.mockResolvedValue([{ ...TOKEN }])
+		await holds(w, figure, () => tokenUpdated().invoke({ ...TOKEN, profileId: "p1" }))
+
+		mocks.getTokens.mockResolvedValue([{ ...TOKEN, decimals: 4 }])
+		tokenUpdated().invoke({ ...TOKEN, decimals: 4, profileId: "p1" })
+		await estimateLands()
+		expect(amounts()).toEqual([1_500_000n, 15_000n])
+		w.unmount()
+	})
+
+	test.each([
+		["Enter", (w: W) => field(w).trigger("keydown", { key: "Enter" })],
+		["leaving the field", leaveField],
+	])("after the estimate landed, the regroup %s writes keeps the fee, and leaving after it asks nothing", async (_, act) => {
+		const { w, figure } = await landed("1234.5")
+		await holds(w, figure, () => act(w))
+		expect(el(w).value).toBe("1,234.5")
+		await holds(w, figure, () => leaveField(w))
+		w.unmount()
+	})
+
+	test("once the fee landed, a keystroke that leaves the base units as they were keeps it; one that moves the last digit asks after the pause", async () => {
+		const { w, figure } = await landed("1.5")
+		await holds(w, figure, () => field(w).setValue("1.50"))
+		await field(w).setValue("1.500001")
+		expect(sendDisabled(w)).toBe(true)
+		await vi.advanceTimersByTimeAsync(799)
+		expect(asked()).toBe(1)
+		await vi.advanceTimersByTimeAsync(1)
+		expect(amounts()).toEqual([1_500_000n, 1_500_001n])
+		w.unmount()
+	})
+
+	test("while an ask waits its pause, a keystroke that leaves the base units as they were restarts the pause", async () => {
+		const w = await typed("1.5")
+		await vi.advanceTimersByTimeAsync(500)
+		await field(w).setValue("1.50")
+		await vi.advanceTimersByTimeAsync(799)
+		expect(asked()).toBe(0)
+		await vi.advanceTimersByTimeAsync(1)
+		expect(amounts()).toEqual([1_500_000n])
+		w.unmount()
+	})
+
+	test("leaving's regroup during a requeue's pause keeps the queued row, its cap and Send on, and starts the requeue once", async () => {
+		const cap = { basis: "3577824000000000000", cap: "4472280000000000000" }
+		mocks.estimateTransferFee
+			.mockResolvedValueOnce({ queued: true, tokenSpent: false, cap })
+			.mockResolvedValueOnce({ queued: true, tokenSpent: true })
+			.mockReturnValueOnce(new Promise(() => {}))
+		const w = await typed("1234.5")
+		const stub = () => w.get('[data-testid="stub-fee-cost"]').attributes()
+		const queuedFee = () => [stub()["data-queued"], stub()["data-cap"], sendDisabled(w)]
+		await estimateLands()
+		await vi.advanceTimersByTimeAsync(2_000)
+		expect([asked(), ...queuedFee()]).toEqual([2, "true", "4.47228", false])
+		await vi.advanceTimersByTimeAsync(300)
+		leaveField(w)
+		await nextTask()
+		// Leaving starts whatever ask waits its pause: here the requeue, with the question it held.
+		expect([el(w).value, asked(), ...queuedFee()]).toEqual(["1,234.5", 3, "true", "4.47228", false])
+		const calls = mocks.estimateTransferFee.mock.calls
+		expect(calls[2]?.slice(0, 8)).toEqual(calls[0]?.slice(0, 8))
+		await vi.advanceTimersByTimeAsync(1_000)
+		expect([asked(), ...queuedFee()]).toEqual([3, "true", "4.47228", false])
+		w.unmount()
+	})
+
+	test("a regroup while the estimate runs leaves it running, and its answer lands", async () => {
+		const answer = deferred<typeof LANDED>()
+		mocks.estimateTransferFee.mockReturnValueOnce(answer.promise)
+		const w = await typed("1234.5")
+		await vi.advanceTimersByTimeAsync(800)
+		expect(asked()).toBe(1)
+		leaveField(w)
+		await vi.advanceTimersByTimeAsync(1000)
+		expect([el(w).value, asked(), mocks.cancelEstimate.mock.calls.length]).toEqual(["1,234.5", 1, 0])
+		answer.resolve(LANDED)
+		await flushPromises()
+		expect(sendDisabled(w)).toBe(false)
+		w.unmount()
 	})
 })

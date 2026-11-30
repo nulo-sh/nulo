@@ -45,6 +45,8 @@ export interface UseFeeEstimationResult<TParams, TResult> {
 	 * after the pick's writes.
 	 */
 	startWaiting: () => void
+	/** Whether an estimate is scheduled and has not started yet. */
+	isWaiting: () => boolean
 	/** Cancel the pending estimation (if any) and clear `result`. Safe to call repeatedly. */
 	cancel: () => void
 	/**
@@ -96,6 +98,7 @@ export function useFeeEstimation<TParams, TResult>(
 			// Vue's flush runs the watchers the pick's writes queued before this, so their schedule is the one started.
 			void nextTick(() => engine.startWaiting(SINGLE_SLOT))
 		},
+		isWaiting: () => engine.isWaiting(SINGLE_SLOT),
 		cancel: () => engine.cancel(SINGLE_SLOT),
 		handoff: () => engine.handoffInclusive(SINGLE_SLOT),
 		dispose: engine.dispose,

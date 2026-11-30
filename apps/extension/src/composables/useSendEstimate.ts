@@ -126,6 +126,16 @@ export function useSendEstimate(deps: SendEstimateDeps) {
 		restartSlowClock()
 	}
 
+	/** Asked when only the amount's text moved and the question did not ("1" then ".", a regroup). An
+	 *  ask with no answer yet, still waiting its pause, asks again, so the pause restarts; one that
+	 *  started, landed or answered queued (a requeue waiting its pause keeps that answer) already
+	 *  answers this question, so nothing is asked and its answer stays; with none (a failure, a
+	 *  cancel) the question is asked. */
+	function requestSame() {
+		const live = isEstimating.value && (feeQueued.value || !engine.isWaiting())
+		if (!live && engine.result.value === null) request()
+	}
+
 	return {
 		feeEstimate: engine.result,
 		isEstimating,
@@ -134,6 +144,7 @@ export function useSendEstimate(deps: SendEstimateDeps) {
 		estimateFailed,
 		estimateSlow,
 		request,
+		requestSame,
 		handoff: engine.handoff,
 		pauseThisTask: engine.pauseThisTask,
 		startWaiting: engine.startWaiting,

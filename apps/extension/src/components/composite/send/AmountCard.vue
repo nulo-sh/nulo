@@ -224,9 +224,9 @@ function restRewrite() {
 }
 
 // Enter writes the rest leaving would, then starts the estimate waiting for it, so a later leave finds
-// nothing to rewrite or ask again; a rest that rewrites a text already estimated asks again, as
-// leaving's does. The page's re-render writes the rest into the focused field, which puts the caret at
-// its end. Enter leaves the read hint to leaving.
+// nothing to rewrite or ask again; a rest leaves the amount's base units as they were, so it never asks
+// again for an estimate that started or landed. The page's re-render writes the rest into the focused
+// field, which puts the caret at its end. Enter leaves the read hint to leaving.
 const handleAmountEnter = (e) => {
 	if (isRepeatOrComposing(e)) return
 	const rest = restRewrite()
