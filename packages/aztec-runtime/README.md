@@ -33,18 +33,24 @@ Depends on `wallet-core` and `extension-messaging`. Does **not** depend on `wall
 The package exposes targeted entry points instead of a single barrel:
 
 ```
-"./"            → src/index.ts
+"."             → src/index.ts
 "./pxe"         → src/pxe/index.ts
+"./pxe/public-events" → src/pxe/public-events.ts
 "./pxe/route-snapshot" → src/pxe/route-snapshot.ts
 "./account"     → src/account/index.ts
 "./ports"       → src/ports/index.ts
 "./adapters"    → src/adapters/index.ts
+"./routing"     → src/routing/index.ts
 "./utils"       → src/utils/index.ts
 "./offscreen/entry" → src/offscreen/entry.ts
 "./fee-juice"   → src/fee-juice.ts
 ```
 
 `./pxe/route-snapshot` holds `RouteSnapshotSchema`, which the popup's network spec reads, and imports only zod and types: a value import of the `pxe` barrel would put the PXE and its kernel artifacts in the popup's module graph.
+
+`./pxe/public-events` holds the public `Transfer` event scan for the bundled Token (the log decode, the scan tips, the class gate) and `PRIVATE_ADDRESS_MAGIC_VALUE`. It imports neither `@aztec-labs/pxe` nor the PXE runtime (it does import the Token artifact), and the popup's incoming-transfer display reads that constant from it rather than from the `pxe` barrel.
+
+`./routing` holds `routeNode`, which builds an `AztecNode` that fails over between a network's endpoints, with the endpoint-health types and `ROUTE_TIMING`. The node factory adapter calls it from inside the package; the extension's test node factory imports it through this entry.
 
 ## Scripts
 
