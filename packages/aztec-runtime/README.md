@@ -35,16 +35,22 @@ The package exposes targeted entry points instead of a single barrel:
 ```
 "./"            → src/index.ts
 "./pxe"         → src/pxe/index.ts
+"./pxe/public-events" → src/pxe/public-events.ts
 "./pxe/route-snapshot" → src/pxe/route-snapshot.ts
 "./account"     → src/account/index.ts
 "./ports"       → src/ports/index.ts
 "./adapters"    → src/adapters/index.ts
+"./routing"     → src/routing/index.ts
 "./utils"       → src/utils/index.ts
 "./offscreen/entry" → src/offscreen/entry.ts
 "./fee-juice"   → src/fee-juice.ts
 ```
 
 `./pxe/route-snapshot` holds `RouteSnapshotSchema`, which the popup's network spec reads, and imports only zod and types: a value import of the `pxe` barrel would put the PXE and its kernel artifacts in the popup's module graph.
+
+`./pxe/public-events` holds the public `Transfer` event scan for the bundled Token (the log decode, the scan tips, the class gate) and `PRIVATE_ADDRESS_MAGIC_VALUE`, and imports no PXE: the popup's incoming-transfer display reads that constant from it, not from the `pxe` barrel.
+
+`./routing` holds `routeNode`, the `AztecNode` that fails over between a network's endpoints, with its endpoint health and `ROUTE_TIMING`: the node factory adapter builds its nodes with it, and so does the extension's test node factory, through this entry.
 
 ## Scripts
 
