@@ -14,6 +14,7 @@
 import { type Aliased, ContractInitializationStatus, type PrivateEvent } from "@aztec-labs/aztec.js/wallet"
 import { AccountFeePaymentMethodOptions } from "@aztec-labs/entrypoints/account"
 import type { ChainInfo } from "@aztec-labs/entrypoints/interfaces"
+import { PRIVATE_LOG_SIZE_IN_FIELDS } from "@aztec-labs/constants"
 import { Fr } from "@aztec-labs/foundation/curves/bn254"
 import {
 	type AbiDecoded,
@@ -40,7 +41,7 @@ import type { Network, NetworkInfo } from "@/wallet/services/network/spec"
 import type { ProfileService } from "@/wallet/services/profile/service"
 import { requireActiveProfile } from "@/wallet/services/profile/require-active-profile"
 import type { PxeServiceClient } from "@/wallet/services/pxe/client"
-import { abiNodes, MAX_DECODED_NODES } from "./abi-nodes"
+import { abiSize } from "./abi-size"
 import { toAppFacingPrivateEvents, toAppFacingSimulationResult, toAppFacingUtilityResult } from "./app-facing-results"
 import { assertSelectorBinding, CALL_BINDING, type ContractResolver, findFunctionByName, findFunctionBySelector } from "./contract-resolver"
 import { rehydrateOptimizablePrefix, runFastPath } from "./fast-path"
@@ -74,6 +75,11 @@ export interface ViewExecutorDeps {
 	logDebug(msg: string, ...rest: unknown[]): void
 	logError(msg: string, ...rest: unknown[]): void
 }
+
+/** Policy bounds, far past what one private log's fields carry in practice, that hold each decoded
+ *  event to a small multiple of the packed one the PXE returns, whatever the event count. */
+const MAX_EVENT_NODES = 16 * PRIVATE_LOG_SIZE_IN_FIELDS
+const MAX_EVENT_KEY_CHARS = 1024
 
 function isWithheldAccount(address: string, accounts: readonly { address: string }[], sessionAccounts: readonly string[]): boolean {
 	const key = address.toLowerCase()
@@ -229,12 +235,15 @@ export class ViewExecutor {
 		}
 	}
 
-	/** The ABI is the dApp's: its size is bounded before the PXE is read, since the decoder allocates
-	 *  per array slot whatever the fields, and one the stored fields do not fit is the dApp's to fix.
-	 *  A decode error can quote a field, so the refusal carries no cause. */
+	/** The ABI is the dApp's: its decoded size is bounded before the PXE is read, since the decoder
+	 *  allocates per array slot whatever the fields, and one the stored fields do not fit is the dApp's
+	 *  to fix. A decode error can quote a field, so the refusal carries no cause. */
 	public async executeAztecGetPrivateEvents(op: AztecGetPrivateEventsOperation): Promise<PrivateEvent<AbiDecoded>[]> {
 		const { abiType, eventSelector } = op.eventMetadata
-		if (abiNodes(abiType) > MAX_DECODED_NODES) throw InvalidWalletArgumentsError.forMethod("getPrivateEvents")
+		const size = abiSize(abiType)
+		if (size.nodes > MAX_EVENT_NODES || size.keyChars > MAX_EVENT_KEY_CHARS) {
+			throw InvalidWalletArgumentsError.forMethod("getPrivateEvents")
+		}
 		const network = await this.deps.networkService.getNetwork(op.networkId)
 		const events = await this.deps.pxeService.getPrivateEvents(networkInfoFrom(network), eventSelector, op.eventFilter)
 		try {

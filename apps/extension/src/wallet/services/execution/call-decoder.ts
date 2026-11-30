@@ -24,7 +24,7 @@ import {
 } from "@aztec-labs/stdlib/abi"
 import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
 import type { AuthwitContent, DecodedCall, DecodedGrant, DecodedValue, DisplayCallInput } from "@nulo/wallet-bridge"
-import { abiNodes, MAX_DECODED_NODES } from "./abi-nodes"
+import { abiSize } from "./abi-size"
 import { encodeAuthwitCall } from "./authwit-discoverer"
 import { findFunctionByName, findFunctionBySelector } from "./contract-resolver"
 import { isObjectLike } from "@nulo/wallet-core/guards"
@@ -33,6 +33,8 @@ export type ArtifactLookup = (contractAddress: string) => Promise<ContractArtifa
 
 /** A call past this many fields is not something a popup should decode row by row. */
 const MAX_ARGS = 256
+/** Leaves the card would have to hold for one call; an interface past this is not rendered. */
+const MAX_DECODED_NODES = 1024
 const FIELD_RE = /^0x[0-9a-fA-F]{1,64}$/
 const FIELD_TYPE: AbiType = { kind: "field" }
 
@@ -46,7 +48,7 @@ export async function decodeCallForDisplay(lookup: ArtifactLookup, call: Display
 
 function decodeFields(artifact: ContractArtifact, fn: FunctionAbi, fields: Fr[] | undefined): DecodedCall {
 	const types = fn.parameters.map((p) => p.type)
-	if (types.reduce((n, t) => n + abiNodes(t), 0) > MAX_DECODED_NODES) return { kind: "undecoded", reason: "unavailable" }
+	if (types.reduce((n, t) => n + abiSize(t).nodes, 0) > MAX_DECODED_NODES) return { kind: "undecoded", reason: "unavailable" }
 	if (!fields || fields.length !== countArgumentsSize(fn)) return { kind: "undecoded", reason: "arguments" }
 	try {
 		const values = decodeEachFromAbi(types, fields)

@@ -346,8 +346,9 @@ describe("ViewExecutor.executeAztecGetPrivateEvents — the answer the dApp's SD
 	}
 	const OWNER = AztecAddress.fromBigIntUnsafe(0xa11cen)
 	const SELECTOR = EventSelector.fromField(new Fr(0x2a2f3c58n))
-	const FILTER = { contractAddress: AztecAddress.fromBigIntUnsafe(0xc0n), scopes: [OWNER] }
-	const metadataFor = (abiType: AbiType) => ({ eventSelector: SELECTOR, abiType, fieldNames: [] })
+	// As the dispatcher hands them on: the wire's own strings.
+	const FILTER = { contractAddress: AztecAddress.fromBigIntUnsafe(0xc0n).toString(), scopes: [OWNER.toString()] }
+	const metadataFor = (abiType: AbiType) => ({ eventSelector: SELECTOR.toString(), abiType, fieldNames: [] })
 	const op = (abiType: AbiType) =>
 		({ kind: "aztec_getPrivateEvents", networkId: "net-1", eventMetadata: metadataFor(abiType), eventFilter: FILTER }) as never
 
@@ -381,7 +382,7 @@ describe("ViewExecutor.executeAztecGetPrivateEvents — the answer the dApp's SD
 
 		const read = await sdkRead(await executor.executeAztecGetPrivateEvents(op(EVENT)))
 
-		expect(getPrivateEvents).toHaveBeenCalledWith(expect.anything(), SELECTOR, FILTER)
+		expect(getPrivateEvents).toHaveBeenCalledWith(expect.anything(), SELECTOR.toString(), FILTER)
 		expect(read.map((entry) => entry.event)).toEqual([
 			{ amount: 500n, owner: OWNER.toBigInt(), delta: -3n, open: true, tags: [7n, 8n] },
 			{ amount: 9n, owner: OWNER.toBigInt(), delta: 4n, open: false, tags: [0n, 2n] },
@@ -390,7 +391,7 @@ describe("ViewExecutor.executeAztecGetPrivateEvents — the answer the dApp's SD
 			events.map((event) => [event.l2BlockNumber, event.txHash.toString()]),
 		)
 		const referenceWallet = { pxe: { getPrivateEvents: async () => events } } as unknown as BaseWallet
-		const reference = await BaseWallet.prototype.getPrivateEvents.call(referenceWallet, metadataFor(EVENT), FILTER)
+		const reference = await BaseWallet.prototype.getPrivateEvents.call(referenceWallet, metadataFor(EVENT) as never, FILTER as never)
 		expect(read).toEqual(await sdkRead(reference))
 	})
 
@@ -434,13 +435,54 @@ describe("ViewExecutor.executeAztecGetPrivateEvents — the answer the dApp's SD
 	})
 
 	const EMPTY: AbiType = { kind: "struct", path: "app::Empty", fields: [] }
-	const nested = (depth: number): AbiType => (depth === 0 ? { kind: "field" } : { kind: "tuple", fields: [nested(depth - 1)] })
+	const slots = (length: number, type: AbiType): AbiType => ({ kind: "array", length, type })
+	const keyed = (name: string): AbiType => ({ kind: "struct", path: "app::Keyed", fields: [{ name, type: EMPTY }] })
+	const nested = (
+		depth: number,
+		wrap = (type: AbiType): AbiType => ({ kind: "tuple", fields: [type] }),
+		core: AbiType = { kind: "field" },
+	) => Array.from({ length: depth }).reduce<AbiType>(wrap, core)
+
+	test("an ABI at the value and key bounds decodes", async () => {
+		const { executor } = harnessWith([stored([], 27)])
+		// The array and its 255 empty structs.
+		const atLeaves = await sdkRead(await executor.executeAztecGetPrivateEvents(op(slots(255, EMPTY))))
+		// Eight keys of 126 characters serialize to 128 each, quotes included.
+		const atKeys = await sdkRead(await executor.executeAztecGetPrivateEvents(op(slots(8, keyed("k".repeat(126))))))
+		expect([atLeaves[0].event, atKeys[0].event].map((event) => (event as unknown[]).length)).toEqual([255, 8])
+	})
+
 	test.each([
 		// Zero fields decode into this many empty structs: no stored event bounds it.
-		["an ABI that decodes into more values than the bound", { kind: "array", length: 2 ** 40, type: EMPTY } as AbiType],
-		["an ABI nested past the depth bound", nested(40)],
-	])("%s is refused before the PXE is read", async (_label, abiType) => {
-		const { executor, getPrivateEvents } = harnessWith([stored([new Fr(1n)], 27)])
+		["more values than the bound", slots(256, EMPTY)],
+		// Each of the 9 slots holds 30 nested arrays, every one a value the decoder allocates.
+		[
+			"more nested arrays than the bound",
+			slots(
+				9,
+				nested(30, (type) => slots(1, type), EMPTY),
+			),
+		],
+		// A serialized answer repeats each key in every slot.
+		["more key characters than the bound", slots(8, keyed("k".repeat(127)))],
+		// Each character serializes to a six-character escape.
+		["keys whose escapes pass the bound", keyed("\u0000".repeat(171))],
+		// The decoder's `i < length` loop runs twice on each of these.
+		["an array length that is not a whole number", slots(1.5, slots(1.5, slots(1.5, EMPTY)))],
+		[
+			"a struct key the decoder would take as the object's prototype",
+			{
+				kind: "struct",
+				path: "app::Proto",
+				fields: [
+					{ name: "__proto__", type: ADDRESS },
+					{ name: "toString", type: { kind: "field" } },
+				],
+			} as AbiType,
+		],
+		["nesting past the depth bound", nested(40)],
+	])("an ABI with %s is refused before the PXE is read", async (_label, abiType) => {
+		const { executor, getPrivateEvents } = harnessWith([stored([new Fr(1n), new Fr(2n)], 27)])
 		expectArgumentsRefusal(await refusalOf(executor.executeAztecGetPrivateEvents(op(abiType))))
 		expect(getPrivateEvents).not.toHaveBeenCalled()
 	})
