@@ -11,11 +11,10 @@
  * there is no seam to swap.
  */
 
-import { type Aliased, ContractInitializationStatus } from "@aztec-labs/aztec.js/wallet"
+import { type Aliased, ContractInitializationStatus, type PrivateEvent } from "@aztec-labs/aztec.js/wallet"
 import { AccountFeePaymentMethodOptions } from "@aztec-labs/entrypoints/account"
 import type { ChainInfo } from "@aztec-labs/entrypoints/interfaces"
 import { Fr } from "@aztec-labs/foundation/curves/bn254"
-import type { PackedPrivateEvent } from "@aztec-labs/pxe/client/bundle"
 import {
 	type AbiDecoded,
 	decodeFromAbi,
@@ -41,7 +40,8 @@ import type { Network, NetworkInfo } from "@/wallet/services/network/spec"
 import type { ProfileService } from "@/wallet/services/profile/service"
 import { requireActiveProfile } from "@/wallet/services/profile/require-active-profile"
 import type { PxeServiceClient } from "@/wallet/services/pxe/client"
-import { toAppFacingSimulationResult, toAppFacingUtilityResult } from "./app-facing-results"
+import { abiNodes, MAX_DECODED_NODES } from "./abi-nodes"
+import { toAppFacingPrivateEvents, toAppFacingSimulationResult, toAppFacingUtilityResult } from "./app-facing-results"
 import { assertSelectorBinding, CALL_BINDING, type ContractResolver, findFunctionByName, findFunctionBySelector } from "./contract-resolver"
 import { rehydrateOptimizablePrefix, runFastPath } from "./fast-path"
 import { RunReads } from "./run-reads"
@@ -229,9 +229,19 @@ export class ViewExecutor {
 		}
 	}
 
-	public async executeAztecGetPrivateEvents(op: AztecGetPrivateEventsOperation): Promise<PackedPrivateEvent[]> {
+	/** The ABI is the dApp's: its size is bounded before the PXE is read, since the decoder allocates
+	 *  per array slot whatever the fields, and one the stored fields do not fit is the dApp's to fix.
+	 *  A decode error can quote a field, so the refusal carries no cause. */
+	public async executeAztecGetPrivateEvents(op: AztecGetPrivateEventsOperation): Promise<PrivateEvent<AbiDecoded>[]> {
+		const { abiType, eventSelector } = op.eventMetadata
+		if (abiNodes(abiType) > MAX_DECODED_NODES) throw InvalidWalletArgumentsError.forMethod("getPrivateEvents")
 		const network = await this.deps.networkService.getNetwork(op.networkId)
-		return this.deps.pxeService.getPrivateEvents(networkInfoFrom(network), op.eventMetadata.eventSelector, op.eventFilter)
+		const events = await this.deps.pxeService.getPrivateEvents(networkInfoFrom(network), eventSelector, op.eventFilter)
+		try {
+			return toAppFacingPrivateEvents(abiType, events)
+		} catch {
+			throw InvalidWalletArgumentsError.forMethod("getPrivateEvents")
+		}
 	}
 
 	public async executeAztecGetChainInfo(op: AztecGetChainInfoOperation): Promise<ChainInfo> {

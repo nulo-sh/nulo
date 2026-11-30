@@ -24,6 +24,7 @@ import {
 } from "@aztec-labs/stdlib/abi"
 import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
 import type { AuthwitContent, DecodedCall, DecodedGrant, DecodedValue, DisplayCallInput } from "@nulo/wallet-bridge"
+import { abiNodes, MAX_DECODED_NODES } from "./abi-nodes"
 import { encodeAuthwitCall } from "./authwit-discoverer"
 import { findFunctionByName, findFunctionBySelector } from "./contract-resolver"
 import { isObjectLike } from "@nulo/wallet-core/guards"
@@ -32,9 +33,6 @@ export type ArtifactLookup = (contractAddress: string) => Promise<ContractArtifa
 
 /** A call past this many fields is not something a popup should decode row by row. */
 const MAX_ARGS = 256
-/** Leaves the card would have to hold for one call; an interface past this is not rendered. */
-const MAX_DECODED_NODES = 1024
-const MAX_TYPE_DEPTH = 32
 const FIELD_RE = /^0x[0-9a-fA-F]{1,64}$/
 const FIELD_TYPE: AbiType = { kind: "field" }
 
@@ -131,23 +129,6 @@ function boundedVecItems(record: Record<string, AbiDecoded>, type: Extract<AbiTy
 async function resolveFunction(artifact: ContractArtifact, call: DisplayCallInput): Promise<FunctionAbi | undefined> {
 	if (call.selector !== undefined) return findFunctionBySelector(artifact, call.selector).catch(() => undefined)
 	return call.name !== undefined ? findFunctionByName(artifact, call.name) : undefined
-}
-
-/** How many leaves a value of `type` decodes into, one per array slot. The ABI, not the argument
- *  count, sets what `decodeEachFromAbi` allocates — an array of empty structs needs zero fields — so
- *  the bound is taken on the type before decoding. */
-function abiNodes(type: AbiType, depth = 0): number {
-	if (depth > MAX_TYPE_DEPTH) return Number.POSITIVE_INFINITY
-	switch (type.kind) {
-		case "array":
-			return Math.max(1, type.length) * Math.max(1, abiNodes(type.type, depth + 1))
-		case "tuple":
-			return type.fields.reduce((n, f) => n + abiNodes(f, depth + 1), 1)
-		case "struct":
-			return type.fields.reduce((n, f) => n + abiNodes(f.type, depth + 1), 1)
-		default:
-			return 1
-	}
 }
 
 function toFields(args: readonly string[]): Fr[] | undefined {
