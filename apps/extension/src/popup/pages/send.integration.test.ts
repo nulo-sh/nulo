@@ -2189,6 +2189,30 @@ describe("Send — the estimate asks again only when its question changes", () =
 		w.unmount()
 	})
 
+	test("leaving's regroup during a requeue's pause keeps the queued row, its cap and Send on, and starts the requeue once", async () => {
+		const cap = { basis: "3577824000000000000", cap: "4472280000000000000" }
+		mocks.estimateTransferFee
+			.mockResolvedValueOnce({ queued: true, tokenSpent: false, cap })
+			.mockResolvedValueOnce({ queued: true, tokenSpent: true })
+			.mockReturnValueOnce(new Promise(() => {}))
+		const w = await typed("1234.5")
+		const stub = () => w.get('[data-testid="stub-fee-cost"]').attributes()
+		const queuedFee = () => [stub()["data-queued"], stub()["data-cap"], sendDisabled(w)]
+		await estimateLands()
+		await vi.advanceTimersByTimeAsync(2_000)
+		expect([asked(), ...queuedFee()]).toEqual([2, "true", "4.47228", false])
+		await vi.advanceTimersByTimeAsync(300)
+		leaveField(w)
+		await nextTask()
+		// Leaving starts whatever ask waits its pause: here the requeue, with the question it held.
+		expect([el(w).value, asked(), ...queuedFee()]).toEqual(["1,234.5", 3, "true", "4.47228", false])
+		const calls = mocks.estimateTransferFee.mock.calls
+		expect(calls[2]?.slice(0, 8)).toEqual(calls[0]?.slice(0, 8))
+		await vi.advanceTimersByTimeAsync(1_000)
+		expect([asked(), ...queuedFee()]).toEqual([3, "true", "4.47228", false])
+		w.unmount()
+	})
+
 	test("a regroup while the estimate runs leaves it running, and its answer lands", async () => {
 		const answer = deferred<typeof LANDED>()
 		mocks.estimateTransferFee.mockReturnValueOnce(answer.promise)

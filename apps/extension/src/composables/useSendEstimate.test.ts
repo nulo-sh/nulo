@@ -233,6 +233,45 @@ describe("useSendEstimate", () => {
 		h.scope.stop()
 	})
 
+	/** A capped queued answer, then a spent token's: at t = 2,000 the requeue waits its pause, to t = 2,800. */
+	async function requeuePaused(h: ReturnType<typeof setup>) {
+		h.estimateTransferFee.mockResolvedValueOnce(QUEUED_WITH_CAP).mockResolvedValueOnce(QUEUED_SPENT).mockReturnValueOnce(pending())
+		h.estimate.request()
+		await nextTask()
+		await vi.advanceTimersByTimeAsync(2_000)
+		expect([h.estimateTransferFee.mock.calls.length, h.estimate.feeQueued.value]).toEqual([2, true])
+		await vi.advanceTimersByTimeAsync(300)
+	}
+
+	test("requestSame during a requeue's pause keeps the queued answer, its cap and the slow clock; the requeue asks once", async () => {
+		const h = setup()
+		await requeuePaused(h)
+		h.estimate.requestSame()
+		await nextTick()
+		expect([h.estimate.feeQueued.value, h.estimate.queuedCap.value]).toEqual([true, { basis: "10", cap: "20" }])
+		await vi.advanceTimersByTimeAsync(499)
+		expect(h.estimateTransferFee).toHaveBeenCalledTimes(2)
+		await vi.advanceTimersByTimeAsync(1)
+		expect(h.estimateTransferFee).toHaveBeenCalledTimes(3)
+		expect(h.params).toHaveBeenCalledOnce()
+		expect([h.estimate.feeQueued.value, h.estimate.queuedCap.value]).toEqual([true, { basis: "10", cap: "20" }])
+		await vi.advanceTimersByTimeAsync(17_200)
+		expect(h.estimate.estimateSlow.value).toBe(true)
+		h.scope.stop()
+	})
+
+	test("a new question during a requeue's pause clears the queued answer and asks it in place of the requeue", async () => {
+		const h = setup()
+		await requeuePaused(h)
+		h.estimateTransferFee.mockReturnValueOnce(pending())
+		h.params.mockReturnValue({ ...PARAMS, amount: 6n })
+		h.estimate.request()
+		expect([h.estimate.feeQueued.value, h.estimate.queuedCap.value]).toEqual([false, null])
+		await vi.advanceTimersByTimeAsync(1_000)
+		expect(h.estimateTransferFee.mock.calls.map((call) => call[6])).toEqual([5n, 5n, 6n])
+		h.scope.stop()
+	})
+
 	test("a superseded question's queued answer sets nothing; the current one's does", async () => {
 		const h = setup()
 		const first = deferred<Answer>()

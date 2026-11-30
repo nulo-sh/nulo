@@ -127,12 +127,13 @@ export function useSendEstimate(deps: SendEstimateDeps) {
 	}
 
 	/** Asked when only the amount's text moved and the question did not ("1" then ".", a regroup). An
-	 *  ask still waiting its pause asks again, so the pause restarts; one that started or landed already
-	 *  answers this question, so nothing is asked and its answer stays; with none (a failure, a cancel)
-	 *  the question is asked. */
+	 *  ask with no answer yet, still waiting its pause, asks again, so the pause restarts; one that
+	 *  started, landed or answered queued (a requeue waiting its pause keeps that answer) already
+	 *  answers this question, so nothing is asked and its answer stays; with none (a failure, a
+	 *  cancel) the question is asked. */
 	function requestSame() {
-		const answered = !engine.isWaiting() && (isEstimating.value || engine.result.value !== null)
-		if (!answered) request()
+		const live = isEstimating.value && (feeQueued.value || !engine.isWaiting())
+		if (!live && engine.result.value === null) request()
 	}
 
 	return {
