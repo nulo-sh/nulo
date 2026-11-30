@@ -335,7 +335,7 @@ describe("ViewExecutor.executeAztecGetPrivateEvents — the answer the dApp's SD
 	}
 	const EVENT: AbiType = {
 		kind: "struct",
-		path: "app::RequestOpened",
+		path: "app::Deposited",
 		fields: [
 			{ name: "amount", type: { kind: "integer", sign: "unsigned", width: 128 } },
 			{ name: "owner", type: ADDRESS },
@@ -345,7 +345,7 @@ describe("ViewExecutor.executeAztecGetPrivateEvents — the answer the dApp's SD
 		],
 	}
 	const OWNER = AztecAddress.fromBigIntUnsafe(0xa11cen)
-	const SELECTOR = EventSelector.fromField(new Fr(0x2a2f3c58n))
+	const SELECTOR = EventSelector.fromField(new Fr(0x5e1ec7edn))
 	// As the dispatcher hands them on: the wire's own strings.
 	const FILTER = { contractAddress: AztecAddress.fromBigIntUnsafe(0xc0n).toString(), scopes: [OWNER.toString()] }
 	const metadataFor = (abiType: AbiType) => ({ eventSelector: SELECTOR.toString(), abiType, fieldNames: [] })
