@@ -20,10 +20,15 @@ import {
 } from "@nulo/extension-messaging/errors"
 import { ContractInitializationStatus, WalletSchema } from "@aztec-labs/aztec.js/wallet"
 import { Fr } from "@aztec-labs/foundation/curves/bn254"
+import { BlockNumber } from "@aztec-labs/foundation/branded-types"
 import { getSchemaReturnType } from "@aztec-labs/foundation/schemas"
-import { FunctionSelector, FunctionType } from "@aztec-labs/stdlib/abi"
+import type { PackedPrivateEvent } from "@aztec-labs/pxe/client/bundle"
+import { type AbiType, EventSelector, FunctionSelector, FunctionType } from "@aztec-labs/stdlib/abi"
 import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
-import { UtilityExecutionResult } from "@aztec-labs/stdlib/tx"
+import { BlockHash } from "@aztec-labs/stdlib/block"
+import { TxHash, UtilityExecutionResult } from "@aztec-labs/stdlib/tx"
+import { BaseWallet } from "@aztec-labs/wallet-sdk/base-wallet"
+import { toJsonSafe } from "@/wallet/services/wallet-sdk/to-json-safe"
 import { toAppFacingSimulationResult } from "./app-facing-results"
 import { simulationFixture } from "./app-facing-results.fixtures"
 import { ContractResolver } from "./contract-resolver"
@@ -319,6 +324,167 @@ describe("ViewExecutor.executeAztecGetAddressBook", () => {
 		])
 		const parsed = getSchemaReturnType(WalletSchema.getAddressBook).parse(wire) as { alias: string }[]
 		expect(parsed.map((entry) => entry.alias)).toEqual([shaped, "Ana"])
+	})
+})
+
+describe("ViewExecutor.executeAztecGetPrivateEvents — the answer the dApp's SDK parses", () => {
+	const ADDRESS: AbiType = {
+		kind: "struct",
+		path: "aztec::protocol_types::address::aztec_address::AztecAddress",
+		fields: [{ name: "inner", type: { kind: "field" } }],
+	}
+	const EVENT: AbiType = {
+		kind: "struct",
+		path: "app::Deposited",
+		fields: [
+			{ name: "amount", type: { kind: "integer", sign: "unsigned", width: 128 } },
+			{ name: "owner", type: ADDRESS },
+			{ name: "delta", type: { kind: "integer", sign: "signed", width: 64 } },
+			{ name: "open", type: { kind: "boolean" } },
+			{ name: "tags", type: { kind: "array", length: 2, type: { kind: "field" } } },
+		],
+	}
+	const OWNER = AztecAddress.fromBigIntUnsafe(0xa11cen)
+	const SELECTOR = EventSelector.fromField(new Fr(0x5e1ec7edn))
+	// As the dispatcher hands them on: the wire's own strings.
+	const FILTER = { contractAddress: AztecAddress.fromBigIntUnsafe(0xc0n).toString(), scopes: [OWNER.toString()] }
+	const metadataFor = (abiType: AbiType) => ({ eventSelector: SELECTOR.toString(), abiType, fieldNames: [] })
+	const op = (abiType: AbiType) =>
+		({ kind: "aztec_getPrivateEvents", networkId: "net-1", eventMetadata: metadataFor(abiType), eventFilter: FILTER }) as never
+
+	function stored(packedEvent: Fr[], block: number): PackedPrivateEvent {
+		return {
+			packedEvent,
+			l2BlockNumber: BlockNumber(block),
+			l2BlockHash: BlockHash.random(),
+			txHash: TxHash.random(),
+			eventSelector: SELECTOR,
+		}
+	}
+	/** Sent as the response line sends it, and read back as the SDK's extension client reads it. */
+	const sdkRead = (answer: unknown) =>
+		getSchemaReturnType(WalletSchema.getPrivateEvents).parseAsync(JSON.parse(JSON.stringify(toJsonSafe(answer)))) as Promise<
+			{ event: unknown; metadata: { l2BlockNumber: number; txHash: TxHash } }[]
+		>
+	function harnessWith(events: PackedPrivateEvent[]) {
+		const harness = makeHarness()
+		const getPrivateEvents = harness.deps.pxeService.getPrivateEvents as ReturnType<typeof vi.fn>
+		getPrivateEvents.mockResolvedValue(events)
+		return { ...harness, getPrivateEvents }
+	}
+
+	test("each event arrives decoded with the call's ABI and carries its block and tx, as the reference wallet answers", async () => {
+		const events = [
+			stored([new Fr(500n), OWNER.toField(), new Fr(2n ** 64n - 3n), new Fr(1n), new Fr(7n), new Fr(8n)], 27),
+			stored([new Fr(9n), OWNER.toField(), new Fr(4n), Fr.ZERO, Fr.ZERO, new Fr(2n)], 31),
+		]
+		const { executor, getPrivateEvents } = harnessWith(events)
+
+		const read = await sdkRead(await executor.executeAztecGetPrivateEvents(op(EVENT)))
+
+		expect(getPrivateEvents).toHaveBeenCalledWith(expect.anything(), SELECTOR.toString(), FILTER)
+		expect(read.map((entry) => entry.event)).toEqual([
+			{ amount: 500n, owner: OWNER.toBigInt(), delta: -3n, open: true, tags: [7n, 8n] },
+			{ amount: 9n, owner: OWNER.toBigInt(), delta: 4n, open: false, tags: [0n, 2n] },
+		])
+		expect(read.map((entry) => [entry.metadata.l2BlockNumber, entry.metadata.txHash.toString()])).toEqual(
+			events.map((event) => [event.l2BlockNumber, event.txHash.toString()]),
+		)
+		const referenceWallet = { pxe: { getPrivateEvents: async () => events } } as unknown as BaseWallet
+		const reference = await BaseWallet.prototype.getPrivateEvents.call(referenceWallet, metadataFor(EVENT) as never, FILTER as never)
+		expect(read).toEqual(await sdkRead(reference))
+	})
+
+	test("no stored event answers an empty list", async () => {
+		const { executor } = harnessWith([])
+		expect(await sdkRead(await executor.executeAztecGetPrivateEvents(op(EVENT)))).toEqual([])
+	})
+
+	test("an ABI narrower than the stored event reads its leading fields, as the reference wallet does", async () => {
+		const { executor } = harnessWith([stored([new Fr(5n), new Fr(6n)], 27)])
+		const read = await sdkRead(await executor.executeAztecGetPrivateEvents(op({ kind: "field" })))
+		expect(read.map((entry) => entry.event)).toEqual([5n])
+	})
+
+	async function refusalOf(run: Promise<unknown>): Promise<InvalidWalletArgumentsError> {
+		try {
+			await run
+		} catch (error) {
+			return error as InvalidWalletArgumentsError
+		}
+		throw new Error("expected a refusal")
+	}
+	function expectArgumentsRefusal(refused: InvalidWalletArgumentsError): void {
+		expect(refused).toBeInstanceOf(InvalidWalletArgumentsError)
+		expect(refused.message).toBe("Invalid arguments for wallet method: getPrivateEvents")
+		expect([refused.details, refused.cause]).toEqual([undefined, undefined])
+	}
+
+	const SELECTOR_TYPE: AbiType = {
+		kind: "struct",
+		path: "aztec::protocol_types::abis::function_selector::FunctionSelector",
+		fields: [{ name: "inner", type: { kind: "integer", sign: "unsigned", width: 32 } }],
+	}
+	test.each([
+		["an ABI wider than the stored event", EVENT],
+		// The decoder's own error quotes the field it could not hold.
+		["an ABI whose type cannot hold a stored field", SELECTOR_TYPE],
+	])("%s is refused as the dApp's arguments, with no cause", async (_label, abiType) => {
+		const { executor } = harnessWith([stored([new Fr(2n ** 40n + 0x5ec7n)], 27)])
+		expectArgumentsRefusal(await refusalOf(executor.executeAztecGetPrivateEvents(op(abiType))))
+	})
+
+	const EMPTY: AbiType = { kind: "struct", path: "app::Empty", fields: [] }
+	const slots = (length: number, type: AbiType): AbiType => ({ kind: "array", length, type })
+	const keyed = (name: string): AbiType => ({ kind: "struct", path: "app::Keyed", fields: [{ name, type: EMPTY }] })
+	const nested = (
+		depth: number,
+		wrap = (type: AbiType): AbiType => ({ kind: "tuple", fields: [type] }),
+		core: AbiType = { kind: "field" },
+	) => Array.from({ length: depth }).reduce<AbiType>(wrap, core)
+
+	test("an ABI at the value and key bounds decodes", async () => {
+		const { executor } = harnessWith([stored([], 27)])
+		// The array and its 255 empty structs.
+		const atLeaves = await sdkRead(await executor.executeAztecGetPrivateEvents(op(slots(255, EMPTY))))
+		// Eight keys of 126 characters serialize to 128 each, quotes included.
+		const atKeys = await sdkRead(await executor.executeAztecGetPrivateEvents(op(slots(8, keyed("k".repeat(126))))))
+		expect([atLeaves[0].event, atKeys[0].event].map((event) => (event as unknown[]).length)).toEqual([255, 8])
+	})
+
+	test.each([
+		// Zero fields decode into this many empty structs: no stored event bounds it.
+		["more values than the bound", slots(256, EMPTY)],
+		// Each of the 9 slots holds 30 nested arrays, every one a value the decoder allocates.
+		[
+			"more nested arrays than the bound",
+			slots(
+				9,
+				nested(30, (type) => slots(1, type), EMPTY),
+			),
+		],
+		// A serialized answer repeats each key in every slot.
+		["more key characters than the bound", slots(8, keyed("k".repeat(127)))],
+		// Each character serializes to a six-character escape.
+		["keys whose escapes pass the bound", keyed("\u0000".repeat(171))],
+		// The decoder's `i < length` loop runs twice on each of these.
+		["an array length that is not a whole number", slots(1.5, slots(1.5, slots(1.5, EMPTY)))],
+		[
+			"a struct key the decoder would take as the object's prototype",
+			{
+				kind: "struct",
+				path: "app::Proto",
+				fields: [
+					{ name: "__proto__", type: ADDRESS },
+					{ name: "toString", type: { kind: "field" } },
+				],
+			} as AbiType,
+		],
+		["nesting past the depth bound", nested(40)],
+	])("an ABI with %s is refused before the PXE is read", async (_label, abiType) => {
+		const { executor, getPrivateEvents } = harnessWith([stored([new Fr(1n), new Fr(2n)], 27)])
+		expectArgumentsRefusal(await refusalOf(executor.executeAztecGetPrivateEvents(op(abiType))))
+		expect(getPrivateEvents).not.toHaveBeenCalled()
 	})
 })
 

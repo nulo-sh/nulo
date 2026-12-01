@@ -131,6 +131,23 @@ describe("decodeCallForDisplay", () => {
 		})
 	})
 
+	const EMPTY: AbiType = { kind: "struct", path: "Empty", fields: [] }
+	const fractional = (depth: number): AbiType => (depth === 0 ? EMPTY : { kind: "array", length: 1.5, type: fractional(depth - 1) })
+	test.each([
+		// The decoder's `i < length` loop runs twice on each level: 4096 empty structs from no field.
+		["an array length that is not a whole number", fractional(12), []],
+		[
+			"a struct key the decoder would take as the object's prototype",
+			{ kind: "struct", path: "Proto", fields: [{ name: "__proto__", type: ADDRESS }] } as AbiType,
+			[`0x${"1".repeat(64)}`],
+		],
+	])("an interface with %s is refused before decoding", async (_label, type, args) => {
+		const hostile = { name: "Hostile", functions: [fn("hostile", [{ name: "value", type }])], nonDispatchPublicFunctions: [] }
+		expect(
+			await decodeCallForDisplay(lookup({ [TOKEN]: hostile as unknown as ContractArtifact }), { to: TOKEN, name: "hostile", args }),
+		).toEqual({ kind: "undecoded", reason: "unavailable" })
+	})
+
 	test("a selector is the truth: a dApp-supplied name cannot pick a different function", async () => {
 		const sweep = fn("sweep", [
 			{ name: "to", type: ADDRESS },
