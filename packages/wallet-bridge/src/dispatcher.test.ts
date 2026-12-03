@@ -4138,11 +4138,12 @@ describe("dispatcher — a chain the wallet does not serve answers CHAIN_NOT_SUP
 	})
 })
 
-describe("dispatcher — the request's trace id", () => {
+describe("dispatcher — the request's trace id and its session's end", () => {
 	const ACCOUNT = wireAddress("0a")
 	const TOKEN = wireAddress("0b")
 	const OTHER = wireAddress("0c")
-	const traced = { ...ctx, walletTraceId: "1a2b3c4d" }
+	const ended = new AbortController().signal
+	const traced = { ...ctx, walletTraceId: "1a2b3c4d", sessionEnded: ended }
 	const GRANTS = [
 		{ capability: { type: "accounts", canGet: true, canCreateAuthWit: true }, grantedAt: 1 },
 		{ capability: { type: "transaction", scope: "*" }, grantedAt: 1 },
@@ -4158,6 +4159,10 @@ describe("dispatcher — the request's trace id", () => {
 			execute: async (_params, _token, hooks) => {
 				seen.push({ via: "window", hooks })
 				return [{ status: "ok", result: "0xtx" }] as never
+			},
+			requestCapabilities: async (_params, _token, hooks) => {
+				seen.push({ via: "window", hooks })
+				throw new Error("window closed")
 			},
 		}
 		const execution: IExecutionRunner = {
@@ -4192,6 +4197,8 @@ describe("dispatcher — the request's trace id", () => {
 		expect(h.seen).toHaveLength(1)
 		expect(h.seen[0].via).toBe(via)
 		expect(h.seen[0].hooks?.walletTraceId).toBe("1a2b3c4d")
+		// Every window a call opens ends with its session; a call that opens none needs no end.
+		expect(h.seen[0].hooks?.sessionEnded).toBe(via === "window" ? ended : undefined)
 		// The baton release stays sendTx's; the journal callback goes only where a row is written.
 		expect(h.seen[0].hooks?.onExecutionEnqueued).toBe(method === "sendTx" ? enqueued : undefined)
 		const writesRow = method === "sendTx" || method === "grantPublicAuthwit"
@@ -4202,5 +4209,15 @@ describe("dispatcher — the request's trace id", () => {
 		const h = harness()
 		await h.dispatcher.dispatch("batch", [[{ name: "simulateTx", args: [wirePayload([]), { from: ACCOUNT }] }]], traced, top)
 		expect(h.seen).toEqual([{ via: "runner", hooks: { walletTraceId: "1a2b3c4d" } }])
+	})
+
+	test.each([
+		["on its own", (manifest: unknown) => ["requestCapabilities", [manifest]] as const],
+		["as a batch leg", (manifest: unknown) => ["batch", [[{ name: "requestCapabilities", args: [manifest] }]]] as const],
+	])("requestCapabilities %s hands its window ctx.sessionEnded", async (_name, call) => {
+		const h = harness()
+		const [method, args] = call(withHeader({ capabilities: [{ type: "data", addressBook: true }] }))
+		await expect(h.dispatcher.dispatch(method, [...args], traced, top)).rejects.toThrow("window closed")
+		expect(h.seen).toEqual([{ via: "window", hooks: { sessionEnded: ended } }])
 	})
 })

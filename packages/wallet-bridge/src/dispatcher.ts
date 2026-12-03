@@ -534,6 +534,7 @@ export class WalletSdkDispatcher {
 				originKey: ctx.origin,
 				onJournalCreated: hooks?.onJournalCreated,
 				walletTraceId: ctx.walletTraceId,
+				sessionEnded: ctx.sessionEnded,
 			},
 		)
 
@@ -594,6 +595,7 @@ export class WalletSdkDispatcher {
 		}
 		const results = await this.dappInteractionService.execute({ sessionId: dappSession.id, operations: [authwitReq] }, undefined, {
 			walletTraceId: ctx.walletTraceId,
+			sessionEnded: ctx.sessionEnded,
 		})
 		return unwrapOperationResult(results[0])
 	}
@@ -639,7 +641,7 @@ export class WalletSdkDispatcher {
 		const results: ExecutionResult = await this.dappInteractionService.execute(
 			{ sessionId: dappSession.id, operations: [registerOp] },
 			undefined,
-			{ walletTraceId: ctx.walletTraceId },
+			{ walletTraceId: ctx.walletTraceId, sessionEnded: ctx.sessionEnded },
 		)
 
 		return unwrapOperationResult(results[0])
@@ -693,7 +695,12 @@ export class WalletSdkDispatcher {
 			// matching sendTx; without it the execution lane buckets the grant
 			// under "__no_origin__" and loses per-origin fairness.
 			undefined,
-			{ originKey: ctx.origin, onJournalCreated: hooks?.onJournalCreated, walletTraceId: ctx.walletTraceId },
+			{
+				originKey: ctx.origin,
+				onJournalCreated: hooks?.onJournalCreated,
+				walletTraceId: ctx.walletTraceId,
+				sessionEnded: ctx.sessionEnded,
+			},
 		)
 
 		return unwrapOperationResult(results[0])
@@ -783,18 +790,22 @@ export class WalletSdkDispatcher {
 		plan.availableAccounts = availableAccounts
 		const consent = readConsent(dappSession.authorizationsWithoutAsking)
 		try {
-			return await this.dappInteractionService.requestCapabilities({
-				sessionId: dappSession.id,
-				manifest,
-				delta: plan.delta,
-				existingGrants: plan.existingCaps,
-				heldGrants: plan.existingGrants.map((g) => g.capability),
-				...(consent !== undefined ? { authorizationsWithoutAsking: consent } : {}),
-				reRequested: reRequestedTypes(plan),
-				availableAccounts,
-				grantedAccounts: plan.accountsWidening?.granted,
-				accountsMembershipOnly: plan.accountsWidening?.membershipOnly,
-			})
+			return await this.dappInteractionService.requestCapabilities(
+				{
+					sessionId: dappSession.id,
+					manifest,
+					delta: plan.delta,
+					existingGrants: plan.existingCaps,
+					heldGrants: plan.existingGrants.map((g) => g.capability),
+					...(consent !== undefined ? { authorizationsWithoutAsking: consent } : {}),
+					reRequested: reRequestedTypes(plan),
+					availableAccounts,
+					grantedAccounts: plan.accountsWidening?.granted,
+					accountsMembershipOnly: plan.accountsWidening?.membershipOnly,
+				},
+				undefined,
+				{ sessionEnded: ctx.sessionEnded },
+			)
 		} catch (err) {
 			await this.persistRejectionOnPopupFailure(dappSession.id, plan.delta)
 			throw err

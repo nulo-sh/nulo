@@ -155,8 +155,12 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 
 	private readonly storage: Map<string, DappInteraction> = new Map()
 	/** Each approved request while it executes, by interaction id, with the fee choices it was approved
-	 *  with: what a held send's question shows. Never in `storage`, so it is never approvable again. */
-	private readonly approved = new Map<string, { payload: ExecutionPayload; deltas: OperationApprovalDelta[] }>()
+	 *  with and its session's end: what a held send's question shows and ends on. Never in `storage`,
+	 *  so it is never approvable again. */
+	private readonly approved = new Map<
+		string,
+		{ payload: ExecutionPayload; deltas: OperationApprovalDelta[]; sessionEnded?: AbortSignal }
+	>()
 	private readonly lock = new Lock()
 	/** The window each locked discovery's site waits in; worker-internal, not an RPC method. */
 	public readonly unlockWindows: UnlockWindows
@@ -390,7 +394,7 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 		// no longer supplies an origin of its own.
 		const origin: LocalTxOrigin = { type: OriginType.DAPP, name: payload.session.dappMetadata.name }
 		this.logInfo(`executeAndResolve: starting [${kinds}] for ${origin.name}`)
-		this.approved.set(interaction.id, { payload, deltas })
+		this.approved.set(interaction.id, { payload, deltas, sessionEnded: interaction.hooks?.sessionEnded })
 		try {
 			// Taken in the tick the record was deleted, before any await: a snapshot alive when the
 			// worker accepted the approval stays the approval's until its execution ends.
@@ -452,6 +456,8 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 				})
 			}
 			await this.profileService.refreshSession()
+			// A session that ended since Confirm runs nothing, as its window would have ended first.
+			if (interaction.hooks?.sessionEnded?.aborted) throw appDisconnected()
 			// Forward hooks captured at interaction-creation time. Survives the
 			// popup handoff because we stash them on the interaction record.
 			const result = await this.executionService.executeOperations(
@@ -493,7 +499,8 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 			session: approved.payload.session,
 		}
 		const timeoutMs = Math.max(0, question.deadline - Date.now())
-		const result = await this.interaction("fee", payload, undefined, { queuedJournalId: question.journalId }, timeoutMs)
+		const hooks = { queuedJournalId: question.journalId, sessionEnded: approved.sessionEnded }
+		const result = await this.interaction("fee", payload, undefined, hooks, timeoutMs)
 		return (result as Partial<FeeQuestionResult> | undefined)?.accepted === true
 	}
 
@@ -624,11 +631,15 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 		return (await this.interaction("execute", payload, cancellationToken, hooks)) as ExecutionResult
 	}
 
-	public async requestCapabilities(params: CapabilityParams, cancellationToken?: string): Promise<CapabilityResult> {
+	public async requestCapabilities(
+		params: CapabilityParams,
+		cancellationToken?: string,
+		hooks?: Pick<ExecutionHooks, "sessionEnded">,
+	): Promise<CapabilityResult> {
 		await this.ensureInitialized()
 		const session = await this.dappSessionService.getDappSession(params.sessionId)
 		const payload: CapabilityPayload = { params: { ...params, knownContracts: await this.knownContractsOf(session) }, session }
-		return (await this.interaction("capabilities", payload, cancellationToken)) as CapabilityResult
+		return (await this.interaction("capabilities", payload, cancellationToken, hooks)) as CapabilityResult
 	}
 
 	public async getKnownContracts(sessionId: string): Promise<KnownContract[]> {
@@ -678,7 +689,10 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 		// promise after release.
 		let pending!: Promise<ExecutionResult | CapabilityResult | DiscoveryResult | FeeQuestionResult>
 		let registeredId!: string
+		const sessionEnded = hooks?.sessionEnded
 		await this.lock.withLock(async () => {
+			// Checked in the same turn the listener below is added, so no end falls between the two.
+			if (sessionEnded?.aborted) throw appDisconnected()
 			// 128-bit: the id names the request in a popup URL.
 			const id = randomIdNotIn((candidate) => this.storage.has(candidate), 16)
 
@@ -706,6 +720,11 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 			this.storage.set(id, interaction)
 			registeredId = id
 			if (hooks?.walletTraceId) this.requests?.alias(hooks.walletTraceId, { interactionId: id })
+			// The session's end ends a waiting request as a deleted row does; an approved one has left `storage`.
+			const endWithSession = () => {
+				if (this.storage.get(id) === interaction) this.endInteraction(interaction, appDisconnected())
+			}
+			sessionEnded?.addEventListener("abort", endWithSession, { once: true })
 
 			pending = handle.promise
 				.catch((error: unknown) => {
@@ -716,6 +735,7 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 				})
 				.finally(() => {
 					this.storage.delete(id)
+					sessionEnded?.removeEventListener("abort", endWithSession)
 				})
 		})
 		if (hooks?.queuedJournalId) void this.reconcileCancelledJournal(hooks.queuedJournalId)
