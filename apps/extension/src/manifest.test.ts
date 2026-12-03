@@ -28,9 +28,9 @@ type FirefoxManifest = {
 		gecko: { id: string; strict_min_version: string; data_collection_permissions: { required: string[] } }
 	}
 }
-const buildFirefox = () =>
-	(firefoxManifest as unknown as (env: { command: string; mode: string }) => FirefoxManifest)({ command: "build", mode: "production" })
 type ManifestEnv = { command: string; mode: string }
+const firefoxFor = (env: ManifestEnv) => (firefoxManifest as unknown as (env: ManifestEnv) => FirefoxManifest)(env)
+const buildFirefox = () => firefoxFor({ command: "build", mode: "production" })
 const chromeFor = (env: ManifestEnv) =>
 	(chromeManifest as unknown as (env: ManifestEnv) => { content_security_policy: unknown; side_panel: { default_path: string } })(env)
 
@@ -134,9 +134,9 @@ const EXTENSION_PAGES_CSP =
 describe("content security policy", () => {
 	test("the extension pages' policy is exactly the pinned one, on both browsers", () => {
 		expect(m.content_security_policy).toEqual({ extension_pages: EXTENSION_PAGES_CSP })
-		expect(buildFirefox().content_security_policy).toEqual({ extension_pages: EXTENSION_PAGES_CSP })
 		for (const mode of ["production", "development"]) {
 			expect(chromeFor({ command: "build", mode }).content_security_policy).toEqual({ extension_pages: EXTENSION_PAGES_CSP })
+			expect(firefoxFor({ command: "build", mode }).content_security_policy).toEqual({ extension_pages: EXTENSION_PAGES_CSP })
 		}
 	})
 

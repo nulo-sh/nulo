@@ -29,7 +29,7 @@ Vite emits next to it), and the prover's loader is replaced by a shim that fetch
 `/assets/barretenberg.wasm.gz` from the extension's own origin
 (`apps/extension/src/shims/bb-fetch-code.ts:15-18`). The content security policy,
 `script-src 'self' 'wasm-unsafe-eval'` under `default-src 'self'`
-(`apps/extension/manifest/manifest.config.ts:47-62`), forbids remote scripts, `eval` and
+(`apps/extension/manifest/manifest.config.ts:47-65`), forbids remote scripts, `eval` and
 `Function()`. The one upstream package that built a function from a string with no fallback,
 `function-bind`, is replaced by a stub for that reason
 (`apps/extension/src/shims/function-bind-stub.cjs:1-26`); zod's compiler is switched off before
