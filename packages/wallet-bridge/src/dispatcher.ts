@@ -807,7 +807,8 @@ export class WalletSdkDispatcher {
 				{ sessionEnded: ctx.sessionEnded },
 			)
 		} catch (err) {
-			await this.persistRejectionOnPopupFailure(dappSession.id, plan.delta)
+			// A window its session's end closed was declined by nobody, as when the app's row is deleted.
+			if (!ctx.sessionEnded?.aborted) await this.persistRejectionOnPopupFailure(dappSession.id, plan.delta)
 			throw err
 		}
 	}

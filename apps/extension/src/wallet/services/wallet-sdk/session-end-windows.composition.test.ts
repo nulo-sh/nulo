@@ -89,6 +89,7 @@ const sentTo = (tab: number, type: string) =>
 
 type TabListener = (tabId: number, changeInfo: { status?: string; url?: string }) => void
 let tabUpdated: TabListener[] = []
+let tabRemoved: Array<(tabId: number) => void> = []
 
 async function harness() {
 	const api = new FakeBrowserApi()
@@ -217,6 +218,7 @@ async function harness() {
 
 beforeEach(() => {
 	tabUpdated = []
+	tabRemoved = []
 	sendMessage.mockReset().mockResolvedValue(undefined)
 	// The setup's `chrome` keeps its runtime ports, which every background service subscribes to.
 	const base = globalThis.chrome
@@ -225,7 +227,7 @@ beforeEach(() => {
 		runtime: { ...base.runtime, getURL: (p: string) => p },
 		tabs: {
 			sendMessage,
-			onRemoved: { addListener: () => {} },
+			onRemoved: { addListener: (listener: (tabId: number) => void) => tabRemoved.push(listener) },
 			onUpdated: { addListener: (listener: TabListener) => tabUpdated.push(listener) },
 		},
 		action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
@@ -251,6 +253,12 @@ describe("a dApp session's end ends the approval window its call opened", () => 
 			"a secure message past the size bound",
 			(h: Harness) =>
 				h.deliver(envelope("secure-message", "s1", { iv: "", ciphertext: "A".repeat(MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS + 1) })),
+		],
+		[
+			"its tab closing",
+			() => {
+				for (const listener of tabRemoved) listener(TAB)
+			},
 		],
 		[
 			"its tab navigating to another origin",

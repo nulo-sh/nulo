@@ -203,6 +203,26 @@ describe("dispatcher.requestCapabilities reject persistence", () => {
 		expect(calls.setGrants).toHaveLength(0)
 	})
 
+	test("a window its session's end closed records no rejection: nobody declined", async () => {
+		const { writer, calls } = makeSessionWriter(makeSession())
+		const session = new AbortController()
+		const dispatcher = makeDispatcher({
+			sessionWriter: writer,
+			interaction: {
+				requestCapabilities: async () => {
+					session.abort()
+					throw new UserRejectedError("The app was disconnected")
+				},
+			},
+		})
+
+		const manifest = withHeader({ capabilities: [{ type: "data", addressBook: true }] })
+		await expect(dispatcher.dispatch("requestCapabilities", [manifest], { ...ctx, sessionEnded: session.signal })).rejects.toThrow()
+
+		expect(calls.setRejections).toHaveLength(0)
+		expect(calls.setGrants).toHaveLength(0)
+	})
+
 	test("re-request after rejection sets reRequested for previously-rejected types", async () => {
 		const session = makeSession({
 			capabilityRejections: [{ capabilityType: "data", rejectedAt: 1000 }],
