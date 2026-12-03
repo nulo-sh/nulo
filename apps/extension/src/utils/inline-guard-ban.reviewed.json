@@ -1,5 +1,5 @@
 {
-	"apps/extension/src/content-script/is-object-like.ts": [
+	"apps/extension/src/content-script/approval-filter.ts": [
 		{
 			"text": "typeof value === \"object\" && value !== null",
 			"why": "content script: its bundle carries no workspace code, so it keeps a local isObjectLike"

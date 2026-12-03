@@ -5,7 +5,7 @@
  * background honours only from the tab that holds the session. Any other refusal is rethrown.
  */
 
-import { isObjectLike } from "./is-object-like"
+import { isObjectLike } from "./approval-filter"
 
 /** `InternalMessageType` values; the SDK's package entry does not export the enum. */
 const SECURE_MESSAGE = "secure-message"
