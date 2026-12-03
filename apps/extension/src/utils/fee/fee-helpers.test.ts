@@ -8,6 +8,7 @@ import {
 	type FeeMethodOption,
 	feeJuiceBridgeUrl,
 	feePayerOf,
+	feeQuestionKey,
 	type GasBalances,
 	feeScopeKey,
 	formatGasBalance,
@@ -110,6 +111,49 @@ describe("fee-helpers/settingsForMethod", () => {
 		expect(settingsForMethod(m, "normal", known("1"))).toEqual({
 			paymentMethod: { kind: "fpc", fpcId: "s1" },
 		})
+	})
+})
+
+describe("fee-helpers/feeQuestionKey", () => {
+	const ADDRESS = `0x${"0a".repeat(32)}`
+	const sponsor = (over = {}): FeeMethodOption => ({
+		type: "fpc",
+		title: "Mine",
+		subtitle: "sponsored",
+		fpc: { id: "s2", type: FpcType.DefaultSponsoredFpc, name: "Mine", isProtocol: false, address: ADDRESS, ...over },
+	})
+	const fj: FeeMethodOption = { type: "fj", title: "Fee Juice", subtitle: "public" }
+	const privateFj: FeeMethodOption = {
+		type: "private_fpc",
+		title: "Private",
+		subtitle: "private",
+		fpc: { id: "p1", type: FpcType.PrivateFpc },
+	}
+	const gas = (publicFeeJuice: string | null, privateFeeJuice: string | null): GasBalances => ({ publicFeeJuice, privateFeeJuice })
+	const key = (m: FeeMethodOption, priority: string, balances: GasBalances | undefined) =>
+		feeQuestionKey(m, settingsForMethod(m, priority, balances)!, balances)
+
+	test("a sponsor's question ignores its name and the account's balances", () => {
+		const asked = key(sponsor(), "normal", gas("5", "5"))
+		expect(key(sponsor({ name: "Renamed" }), "normal", gas("5", "5"))).toBe(asked)
+		expect(key(sponsor(), "normal", undefined)).toBe(asked)
+		expect(key(sponsor(), "normal", gas("0", null))).toBe(asked)
+	})
+
+	test.each([
+		["another priority", sponsor(), "fast", gas("5", "5")],
+		["another row", sponsor({ id: "s3" }), "normal", gas("5", "5")],
+		["the row's address edited", sponsor({ address: `0x${"0b".repeat(32)}` }), "normal", gas("5", "5")],
+		["the row's protocol mark flipped", sponsor({ isProtocol: true }), "normal", gas("5", "5")],
+	])("%s asks another estimate", (_, method, priority, balances) => {
+		expect(key(method, priority, balances)).not.toBe(key(sponsor(), "normal", gas("5", "5")))
+	})
+
+	test("the account's own payers ask again when the balance they pay from changes, never the other one", () => {
+		expect(key(fj, "normal", gas("5", "1"))).not.toBe(key(fj, "normal", gas("4", "1")))
+		expect(key(fj, "normal", gas("5", "1"))).toBe(key(fj, "normal", gas("5", "2")))
+		expect(key(privateFj, "normal", gas("1", "5"))).not.toBe(key(privateFj, "normal", gas("1", "4")))
+		expect(key(privateFj, "normal", gas("1", "5"))).toBe(key(privateFj, "normal", gas("2", "5")))
 	})
 })
 
