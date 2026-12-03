@@ -213,8 +213,9 @@ function refuseOversized(verdict: OversizedSecureMessage, tabId: number | undefi
 	const { sessionId, ciphertextChars, boundChars } = verdict
 	if (replyIfStale({ type: "secure-message", sessionId }, tabId, deps)) return
 	if (sessionId === undefined || tabId === undefined) return
-	// Info, so the reason reaches a bug report with no flag on; a line per ended session, which
-	// discovery pacing bounds. Sizes only: the origin is browsing history and the id names the page.
+	// Info, as the wallet's other terminations of a live session log: it is the only trace of why the
+	// dApp saw a disconnect. A tab repeats it once per session it opens, and each session takes a
+	// paced discovery. Sizes only: the origin is browsing history and the id names the page.
 	deps.logger.log("wallet-sdk", LogLevel.Info, "Ending a dApp session: its message exceeds the size bound", {
 		ciphertextChars,
 		boundChars,
