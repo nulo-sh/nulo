@@ -212,7 +212,8 @@ describe("useFeeSnapshot", () => {
 		t.props.account = { address: "0xb" }
 		await vi.advanceTimersByTimeAsync(INIT_RETRY_BACKOFF_MS[0])
 		expect(mocks.getGasBalances).toHaveBeenCalledTimes(2)
-		expect([t.selection.reload.mock.calls.length, t.recovered.mock.calls.length]).toEqual([0, 0])
+		expect(t.selection.reload).not.toHaveBeenCalled()
+		expect(t.recovered).not.toHaveBeenCalled()
 		t.snapshot.dispose()
 		t.scope.stop()
 	})
