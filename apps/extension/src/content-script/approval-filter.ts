@@ -41,6 +41,7 @@ function discoveryRequestId(message: unknown): string | undefined {
 	return typeof requestId === "string" ? requestId : undefined
 }
 
-function isObjectLike(value: unknown): value is Record<string, unknown> {
+/** The content script's bundle carries no workspace code, so its modules share this guard. */
+export function isObjectLike(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null
 }

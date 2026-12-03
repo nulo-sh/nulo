@@ -1,9 +1,13 @@
-/** Inert window + real-timer clock ports for tests that boot the SDK handler without opening windows. */
+/** Inert window + real-timer clock ports, Developer Mode off unless given, for tests that boot the SDK handler without opening windows. */
 import type { ClockPort, WindowPort } from "@nulo/wallet-core/ports"
 import { type TrackedWindowPort, trackOpenWindows } from "@/wallet/services/window-manager/restart-ended-windows"
 
-export function fakeSdkPorts(over: Partial<WindowPort> = {}): { windows: TrackedWindowPort; clock: ClockPort } {
+export function fakeSdkPorts(
+	over: Partial<WindowPort> = {},
+	developerMode: () => boolean = () => false,
+): { windows: TrackedWindowPort; clock: ClockPort; developerMode: () => boolean } {
 	return {
+		developerMode,
 		windows: trackOpenWindows(
 			{
 				create: async () => ({ id: 1 }),
