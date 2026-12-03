@@ -303,6 +303,7 @@ async function runEstablishedMessage(
 			message,
 			live,
 			walletTraceId: live.walletTraceId,
+			sessionEnded: call.hold.ended,
 			hooks: {
 				// The FIFO releases once ExecutionService enqueues the approved request on the execution
 				// mutex, which keeps the session's sends in arrival order.
@@ -349,10 +350,18 @@ export type WalletMessageDeps = {
  * record is failed.
  */
 export async function handleWalletMessage(
-	request: { session: ActiveSession; message: WalletMessage; live: LiveSession; hooks?: DispatchHooks; walletTraceId?: string },
+	request: {
+		session: ActiveSession
+		message: WalletMessage
+		live: LiveSession
+		hooks?: DispatchHooks
+		walletTraceId?: string
+		/** The call's own session's end, captured on arrival with its hold. */
+		sessionEnded?: AbortSignal
+	},
 	deps: WalletMessageDeps,
 ): Promise<void> {
-	const { session, message, live, hooks, walletTraceId } = request
+	const { session, message, live, hooks, walletTraceId, sessionEnded } = request
 	const { dispatcher, profileService, operationJournal, sessionProfiles, switchEpoch, logger, legal, resetRun } = deps
 	const response: WalletResponse = {
 		messageId: message.messageId,
@@ -408,6 +417,7 @@ export async function handleWalletMessage(
 			sessionId: session.sessionId,
 			fence,
 			walletTraceId,
+			sessionEnded,
 		}
 
 		// Once per top-level request, before the dispatcher sees a method name: no dApp request is

@@ -10,7 +10,7 @@ import { describe, expect, test, vi } from "vitest"
 import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
 import { JobCancelledError, UserRejectedError } from "@nulo/extension-messaging/errors"
 import { JobCancelledSentinel } from "@nulo/wallet-core/jobs"
-import { FakeBrowserApi, MockClock } from "@nulo/wallet-core/testing"
+import { FakeBrowserApi, MockClock, trackAbortListeners } from "@nulo/wallet-core/testing"
 import { EventHandler } from "@nulo/wallet-core/utils"
 import { ConfigStore } from "@/wallet/config"
 import { LoggerStore } from "@/wallet/logger"
@@ -114,7 +114,8 @@ async function makeHarness() {
 			onVerificationRefused,
 		}),
 	)
-	collection.add(svc(ExecutionService.name, { executeOperations: vi.fn(async () => []) }))
+	const executeOperations = vi.fn(async () => [])
+	collection.add(svc(ExecutionService.name, { executeOperations, claimPreviews: () => () => {} }))
 	collection.add(svc(FpcService.name, { getOrComputeProtocolAddresses: async () => ({ sponsored: "0x01", private: "0x02" }) }))
 	collection.add(svc(TokenService.name, { getVerifiedDefaults: async () => [] }))
 	collection.add(journal)
@@ -135,8 +136,9 @@ async function makeHarness() {
 			sessionId: SESSION.id,
 			initialStage: { stage: "queued" },
 		})
-	const execute = (queuedJournalId: string) =>
-		settleOf(dapp.execute({ sessionId: SESSION.id, operations: [] }, undefined, { queuedJournalId }))
+	/** The dApp's call, made on a transport session whose end `sessionEnded` reports. */
+	const execute = (queuedJournalId: string, sessionEnded?: AbortSignal) =>
+		settleOf(dapp.execute({ sessionId: SESSION.id, operations: [] }, undefined, { queuedJournalId, sessionEnded }))
 	const windowIdOf = async (createIndex: number) => (await createSpy.mock.results[createIndex]?.value)?.id as number | undefined
 	const windowOf = (interaction: DappInteraction) =>
 		windowIdOf(createSpy.mock.calls.findIndex(([options]) => options.url?.endsWith(`requestId=${interaction.id}`)))
@@ -146,6 +148,7 @@ async function makeHarness() {
 		dapp,
 		storage,
 		removeSpy,
+		executeOperations,
 		onDappSessionDeleted,
 		onVerificationRefused,
 		/** Deletes the app's row as the dApp-session service does: gone, then the event. */
@@ -250,17 +253,19 @@ describe("DappInteractionService × OperationJournalService × WindowManager (fe
 	})
 })
 
+/** Resolves with the window of the request `find` returns, once it is open. */
+const opened = async (h: Awaited<ReturnType<typeof makeHarness>>, find: () => DappInteraction | undefined) => {
+	let windowId: number | undefined
+	await vi.waitFor(async () => {
+		const interaction = find()
+		expect(interaction).toBeDefined()
+		windowId = await h.windowOf(interaction as DappInteraction)
+		expect(windowId).toBeTypeOf("number")
+	})
+	return windowId as number
+}
+
 describe("DappInteractionService × DappSessionService (a revoked app's requests end)", () => {
-	const opened = async (h: Awaited<ReturnType<typeof makeHarness>>, find: () => DappInteraction | undefined) => {
-		let windowId: number | undefined
-		await vi.waitFor(async () => {
-			const interaction = find()
-			expect(interaction).toBeDefined()
-			windowId = await h.windowOf(interaction as DappInteraction)
-			expect(windowId).toBeTypeOf("number")
-		})
-		return windowId as number
-	}
 	const isCapabilities = (x: DappInteraction) => "knownContracts" in ((x.payload as { params?: object }).params ?? {})
 
 	test("deleting the app's row closes its send and capabilities windows, and the send's row reads as refused", async () => {
@@ -349,6 +354,50 @@ describe("DappInteractionService × DappSessionService (a revoked app's requests
 	})
 })
 
+describe("DappInteractionService × a dApp's transport session (its end ends the request as a deleted row does)", () => {
+	test("a Confirm claimed as the session ends runs nothing, and the row reads as refused", async () => {
+		const h = await makeHarness()
+		const rec = await h.queuedRecord()
+		const session = new AbortController()
+		const sent = h.execute(rec.id, session.signal)
+		await opened(h, () => h.interactionFor(rec.id))
+
+		const approving = h.dapp.approveInteraction((h.interactionFor(rec.id) as DappInteraction).id, [])
+		session.abort()
+		await approving
+
+		const outcome = await sent
+		const err = "err" in outcome ? outcome.err : undefined
+		expect((err as WindowEndedError).end).toBe("disconnect")
+		expect(h.executeOperations).not.toHaveBeenCalled()
+		await failQueuedForError(h.journal, rec.id, err, new LoggerStore(new ConfigStore()))
+		expect((await h.journal.getOperation(rec.id))?.error?.kind).toBe("wallet_refused")
+	})
+
+	test("the session's listener leaves with each window: rejected, approved, or ended by the session", async () => {
+		const h = await makeHarness()
+		const session = new AbortController()
+		const listeners = trackAbortListeners(session.signal)
+		const [rejected, approved, ended] = [await h.queuedRecord(), await h.queuedRecord(), await h.queuedRecord()]
+		const outcomes = [rejected, approved].map((rec) => h.execute(rec.id, session.signal))
+		for (const rec of [rejected, approved]) await opened(h, () => h.interactionFor(rec.id))
+		expect(listeners()).toBe(2)
+
+		await h.dapp.rejectInteraction((h.interactionFor(rejected.id) as DappInteraction).id, "User rejected", "reject")
+		await h.dapp.approveInteraction((h.interactionFor(approved.id) as DappInteraction).id, [])
+		await Promise.all(outcomes)
+		expect(listeners()).toBe(0)
+		expect(h.executeOperations).toHaveBeenCalledTimes(1)
+
+		const last = h.execute(ended.id, session.signal)
+		await opened(h, () => h.interactionFor(ended.id))
+		session.abort()
+		expect("err" in (await last)).toBe(true)
+		expect(listeners()).toBe(0)
+		expect(h.storage.size).toBe(0)
+	})
+})
+
 describe("DappInteractionService × ExecutionService (a disconnect answers the fee question as a decline)", () => {
 	const OWNER = AztecAddress.fromNumberUnsafe(0x1234).toString()
 	const NETWORK = { id: "net-1", chainId: 1, name: "N", profileId: "p1" }
@@ -368,6 +417,7 @@ describe("DappInteractionService × ExecutionService (a disconnect answers the f
 			session: 1,
 		})
 		let row: typeof APP | undefined = APP
+		const transport = new AbortController()
 		const onDappSessionDeleted = new EventHandler<typeof APP>()
 		const onVerificationRefused = new EventHandler<{ origin: string; chainId: string; profileId: string }>()
 		let manager!: WindowManager
@@ -462,7 +512,9 @@ describe("DappInteractionService × ExecutionService (a disconnect answers the f
 		/** Opens the send's window and approves it at the cap; the build then runs. Returns the dApp's
 		 *  pending call wrapped, so awaiting the approval never awaits the whole send. */
 		const approve = async () => {
-			const sent = settleOf(dapp.execute({ sessionId: APP.id, operations: [SEND] } as never))
+			const sent = settleOf(
+				dapp.execute({ sessionId: APP.id, operations: [SEND] } as never, undefined, { sessionEnded: transport.signal }),
+			)
 			await vi.waitFor(async () => {
 				const execute = [...storage.values()].find((x) => !isFeeQuestion(x))
 				expect(execute && (await windowOf(execute.id))).toBeTypeOf("number")
@@ -506,6 +558,8 @@ describe("DappInteractionService × ExecutionService (a disconnect answers the f
 				row = undefined
 				onDappSessionDeleted.invoke(APP)
 			},
+			/** The transport session the send arrived on ends; its row stays. */
+			endSession: () => transport.abort(),
 			refuseCheck: () =>
 				onVerificationRefused.invoke({ origin: APP.dappMetadata.url, chainId: APP.chainId, profileId: APP.profileId }),
 			/** Holds the build until `release()`; `reached` settles once it waits. */
@@ -537,6 +591,7 @@ describe("DappInteractionService × ExecutionService (a disconnect answers the f
 	test.each([
 		["the app's disconnect", (h: Held) => h.deleteRow()],
 		["the app's refused check, its row left in place", (h: Held) => h.refuseCheck()],
+		["the end of the send's transport session, its row left in place", (h: Held) => h.endSession()],
 		["the person's decline", (h: Held, id: string) => h.dapp.rejectInteraction(id, "User rejected", "reject")],
 	])(
 		"%s closes the window and cancels the held send, unproven, as a declined question reads; a late accept is refused",
@@ -607,6 +662,25 @@ describe("DappInteractionService × ExecutionService (a disconnect answers the f
 				const id = (await h.createSpy.mock.results[index]?.value)?.id
 				expect(h.removeSpy).toHaveBeenCalledWith(id)
 			}
+			expect("err" in (await sent)).toBe(true)
+		} finally {
+			await h.dispose()
+		}
+	})
+
+	test("a session that ends while the build runs opens no question and cancels the held send", async () => {
+		const h = await heldDappSend()
+		try {
+			const { release, reached } = h.holdBuild()
+			const { sent } = await h.approve()
+			await reached
+			h.endSession()
+			release()
+
+			await vi.waitFor(async () => expect((await h.record())?.progress.stage).toBe("cancelled"))
+			const held = await h.held.outcome
+			expect(held && "err" in held && held.err).toBeInstanceOf(JobCancelledSentinel)
+			expect(h.openSpy).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "fee" }))
 			expect("err" in (await sent)).toBe(true)
 		} finally {
 			await h.dispose()

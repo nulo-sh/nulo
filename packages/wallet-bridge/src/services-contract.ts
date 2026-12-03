@@ -77,6 +77,8 @@ export interface IExecutionHooks {
 	onJournalCreated?: (journalId: string) => void
 	/** The dApp request's `SessionContext.walletTraceId`; the operation's root task carries it. */
 	walletTraceId?: string
+	/** The dApp request's `SessionContext.sessionEnded`; read by the confirmation window only. */
+	sessionEnded?: AbortSignal
 }
 
 export interface IExecutionRunner {
@@ -95,7 +97,11 @@ export interface IExecutionRunner {
 
 export interface IDappInteractionRunner {
 	execute(params: ExecutionParams, cancellationToken?: string, hooks?: IExecutionHooks): Promise<ExecutionResult>
-	requestCapabilities(params: CapabilityParams, cancellationToken?: string): Promise<CapabilityResult>
+	requestCapabilities(
+		params: CapabilityParams,
+		cancellationToken?: string,
+		hooks?: Pick<IExecutionHooks, "sessionEnded">,
+	): Promise<CapabilityResult>
 }
 
 /** Wallet-local token-registry read for the `isTokenRegistered` custom RPC (no prompt). */
