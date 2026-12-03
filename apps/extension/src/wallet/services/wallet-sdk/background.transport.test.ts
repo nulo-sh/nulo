@@ -26,11 +26,12 @@ vi.mock("./tab-lifecycle", () => ({ wireTabLifecycle: () => {} }))
 vi.mock("@nulo/wallet-sdk-schema-patch/register", () => ({}))
 
 import { initWalletSdkHandler } from "./background"
-import { MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS } from "./content-script-validator"
+import { DEVELOPER_MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS, MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS } from "./content-script-validator"
 import { DISCOVERY_BURST, DISCOVERY_REFILL_MS } from "./discovery-pacing"
 import { SESSION_DISCONNECTED } from "./stale-session"
 import { fakeSdkPorts } from "./test-ports"
 import { FAKE_DAPP_ORIGIN, fakeSdkServices } from "./test-services"
+import { LogLevel } from "@/wallet/logger"
 
 const noopLogger = { log: () => {} } as never
 const TAB = 7
@@ -76,9 +77,10 @@ let sdkListener: ReturnType<typeof vi.fn<Listener>> | undefined
 function boot(
 	ports = fakeSdkPorts(),
 	services: Parameters<typeof fakeSdkServices>[0] = { remembered: true },
+	logger: { log: (...args: unknown[]) => void } = noopLogger,
 ): { handler: BackgroundConnectionHandler; deliver: Deliver } {
 	attached = undefined
-	const handler = initWalletSdkHandler(fakeSdkServices(services).services, noopLogger, ports)
+	const handler = initWalletSdkHandler(fakeSdkServices(services).services, logger as never, ports)
 	// `initWalletSdkHandler` assigned it through the mock; the control-flow analysis cannot see that.
 	const wrapper = attached as Listener | undefined
 	if (!wrapper) throw new Error("the wrapper was not attached to the relay")
@@ -265,17 +267,6 @@ describe("a live session, established through the real key exchange", () => {
 		expect(disconnectsSent()).toEqual([])
 	})
 
-	test("its secure message over the ciphertext budget is dropped before the SDK sees it", async () => {
-		const { deliver } = boot()
-		await establish(deliver, "s1")
-		const ciphertext = "A".repeat(MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS + 1)
-		deliver({ ...secure("s1"), content: { iv: "", ciphertext } })
-		await flush()
-		expect(sdkListener).not.toHaveBeenCalled()
-		expect(encrypted).not.toHaveBeenCalled()
-		expect(sendMessage).not.toHaveBeenCalled()
-	})
-
 	test("its id sent from another tab is answered in that tab only: not forwarded, the owning tab untouched and still live", async () => {
 		const { deliver } = boot()
 		await establish(deliver, "s1")
@@ -333,6 +324,109 @@ describe("a live session, established through the real key exchange", () => {
 			[TAB, disconnect("s1")],
 			[TAB, disconnect("s1")],
 		])
+	})
+})
+
+describe("a secure message past the size bound", () => {
+	/** A session id that appears in no other string a test can log. */
+	const ID = "sess-5d7e"
+	const sized = (sessionId: string, chars: number) => ({ ...secure(sessionId), content: { iv: "", ciphertext: "A".repeat(chars) } })
+	const ended = (handler: BackgroundConnectionHandler) => {
+		expect(sdkListener).not.toHaveBeenCalled()
+		expect(encrypted).not.toHaveBeenCalled()
+		expect(sentTo(TAB)).toEqual([disconnect(ID)])
+		expect(handler.getSession(ID)).toBeUndefined()
+	}
+	const live = (handler: BackgroundConnectionHandler) => {
+		expect(sentTo(TAB)).toEqual([])
+		expect(handler.getSession(ID)?.tabId).toBe(TAB)
+	}
+
+	test("from its session's tab ends that session: never forwarded or decrypted, the tab told session-disconnected", async () => {
+		const { handler, deliver } = boot()
+		await establish(deliver, ID)
+		deliver(sized(ID, MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS + 1))
+		await flush()
+		ended(handler)
+	})
+
+	test("at the bound is forwarded to the handler and its session stays live (control)", async () => {
+		const { handler, deliver } = boot()
+		await establish(deliver, ID)
+		deliver(sized(ID, MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS))
+		await flush()
+		expect(encrypted).toHaveBeenCalledWith(ID, expect.anything())
+		live(handler)
+	})
+
+	test("naming a session another tab holds ends nothing: only the sender's tab is told", async () => {
+		const { handler, deliver } = boot()
+		await establish(deliver, ID)
+		deliver(sized(ID, MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS + 1), sender(OTHER_TAB))
+		await flush()
+		expect(sdkListener).not.toHaveBeenCalled()
+		expect(sentTo(OTHER_TAB)).toEqual([disconnect(ID)])
+		live(handler)
+	})
+
+	test("from a subframe of its session's tab ends nothing and is not answered", async () => {
+		const { handler, deliver } = boot()
+		await establish(deliver, ID)
+		deliver(sized(ID, MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS + 1), sender(TAB, 3))
+		await flush()
+		expect(sdkListener).not.toHaveBeenCalled()
+		live(handler)
+	})
+
+	test("logs one line, with the size and the bound and never the origin, the session id or the content", async () => {
+		const lines: unknown[][] = []
+		const { deliver } = boot(fakeSdkPorts(), { remembered: true }, { log: (...args: unknown[]) => lines.push(args) })
+		await establish(deliver, ID)
+		const before = lines.length
+		deliver(sized(ID, MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS + 1))
+		// The refusal is synchronous, so every line it writes is in by now.
+		const written = lines.slice(before)
+		expect(written).toEqual([
+			[
+				"wallet-sdk",
+				LogLevel.Info,
+				expect.any(String),
+				{ ciphertextChars: MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS + 1, boundChars: MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS },
+			],
+		])
+		expect(JSON.stringify(written)).not.toMatch(new RegExp(`${ID}|dapp\\.example|AAAA`))
+	})
+
+	describe("with developer mode on", () => {
+		test("past the default bound is forwarded, and the next one ends the session once the mode is off", async () => {
+			let developerMode = true
+			const { handler, deliver } = boot(fakeSdkPorts({}, () => developerMode))
+			await establish(deliver, ID)
+			deliver(sized(ID, MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS + 1))
+			await flush()
+			expect(encrypted).toHaveBeenCalledTimes(1)
+			live(handler)
+			developerMode = false
+			encrypted.mockClear()
+			sdkListener?.mockClear()
+			deliver(sized(ID, MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS + 1))
+			await flush()
+			ended(handler)
+		})
+
+		test("past the developer bound ends the session, and at it is forwarded (control)", async () => {
+			const { handler, deliver } = boot(fakeSdkPorts({}, () => true))
+			await establish(deliver, ID)
+			deliver(sized(ID, DEVELOPER_MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS))
+			await flush()
+			expect(encrypted).toHaveBeenCalledTimes(1)
+			live(handler)
+			encrypted.mockClear()
+			sdkListener?.mockClear()
+			deliver(sized(ID, DEVELOPER_MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS + 1))
+			await flush()
+			ended(handler)
+		})
 	})
 })
 

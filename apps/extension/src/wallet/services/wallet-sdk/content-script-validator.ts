@@ -18,9 +18,11 @@
  *     receiver does its own filter on `origin === "background"` etc.
  *
  * It holds two invariants of its own: a secure message's ciphertext is
- * bounded, and a discovery request carries only the SDK's fields, each
- * bounded. Beyond them it is noise reduction (the upstream handler also
- * filters), catching malformed dispatches before they reach upstream code.
+ * bounded (an otherwise well-formed one past the bound is `oversized`, for
+ * the caller to refuse), and a discovery request carries only the SDK's
+ * fields, each bounded. Beyond them it is noise reduction (the upstream
+ * handler also filters), catching malformed dispatches before they reach
+ * upstream code.
  *
  * Pure function — no chrome.*, no globals. Tested directly with
  * synthetic payloads.
@@ -55,11 +57,19 @@ const CONTENT_SCRIPT_MESSAGE_TYPES = ["discovery-request", "key-exchange-request
 /**
  * The longest secure-message ciphertext admitted, in base64 characters (one byte each), per
  * message, a batch included. A connected page's call is decrypted, queued and possibly held
- * whole, and its id is inside the ciphertext, so an oversized one is dropped unanswered here.
- * Twice the largest call the bundled artifacts produce (a `registerContract` carrying the
- * artifact), which a test re-measures.
+ * whole, so each admitted message is a share of the worker's memory. Twice the largest call the
+ * bundled artifacts produce (a `registerContract` carrying the artifact), which a test re-measures.
  */
 export const MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS = 16 * 1024 * 1024
+
+/**
+ * The bound while Developer Mode is on, for every site: room for an artifact that keeps its debug
+ * data. Under the largest message both browsers carry from a page to the worker, with a margin.
+ */
+export const DEVELOPER_MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS = 48 * 1024 * 1024
+
+export const secureMessageCiphertextBound = (developerMode: boolean): number =>
+	developerMode ? DEVELOPER_MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS : MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS
 
 /** Twice AES-GCM's 12-byte IV, which is 16 base64 characters. */
 const MAX_SECURE_MESSAGE_IV_CHARS = 32
@@ -89,9 +99,10 @@ const ContentScriptMessageSchema = z.discriminatedUnion("type", [
 		// Upstream queues the whole `content` for the session's decrypt, so any other key would carry
 		// data past the bound.
 		content: z.custom<object>(onlyOwnKeys(SECURE_MESSAGE_CONTENT_KEYS)).pipe(
+			// The ciphertext's bound depends on the caller, so it is checked after the parse.
 			z.object({
 				iv: boundedString(MAX_SECURE_MESSAGE_IV_CHARS),
-				ciphertext: boundedString(MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS),
+				ciphertext: z.string(),
 			}),
 		),
 	}),
@@ -120,20 +131,15 @@ const ContentScriptMessageSchema = z.discriminatedUnion("type", [
 
 export type ContentScriptMessageEnvelope = z.infer<typeof ContentScriptMessageSchema>
 
+/** A well-formed secure message whose ciphertext, `ciphertextChars` UTF-16 units, is past `boundChars`. */
+export type OversizedSecureMessage = { kind: "oversized"; sessionId: string | undefined; ciphertextChars: number; boundChars: number }
+
 export type ValidationResult =
 	| { kind: "passthrough" } // not a content-script message; let other listeners handle
 	| { kind: "valid"; message: ContentScriptMessageEnvelope }
+	| OversizedSecureMessage
 	| { kind: "invalid"; reason: string; details?: unknown }
 
-/**
- * Inspect an arbitrary chrome.runtime message and return one of:
- *   - `passthrough`: the message is NOT a content-script-originated
- *     envelope (it might be a ServiceClient response, offscreen ping,
- *     etc.). The caller should still forward it to other listeners.
- *   - `valid`: the message is a well-formed content-script envelope.
- *   - `invalid`: the message claims to be from content-script but
- *     fails the shape check. The caller should drop it.
- */
 /**
  * Classify a `chrome.runtime.MessageSender` as top-frame
  * or subframe.
@@ -154,7 +160,21 @@ export function isSubframeSender(sender: { tab?: unknown; frameId?: number }): b
 	return sender.tab !== undefined && sender.frameId !== undefined && sender.frameId !== 0
 }
 
-export function validateContentScriptMessage(message: unknown): ValidationResult {
+/**
+ * Inspect an arbitrary chrome.runtime message and return one of:
+ *   - `passthrough`: the message is NOT a content-script-originated
+ *     envelope (it might be a ServiceClient response, offscreen ping,
+ *     etc.). The caller should still forward it to other listeners.
+ *   - `valid`: the message is a well-formed content-script envelope.
+ *   - `oversized`: a well-formed secure message whose ciphertext is past
+ *     `maxCiphertextChars`. Nothing of it is decrypted or kept.
+ *   - `invalid`: the message claims to be from content-script but
+ *     fails the shape check. The caller should drop it.
+ */
+export function validateContentScriptMessage(
+	message: unknown,
+	maxCiphertextChars: number = MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS,
+): ValidationResult {
 	if (!isObjectLike(message)) {
 		return { kind: "passthrough" }
 	}
@@ -170,5 +190,10 @@ export function validateContentScriptMessage(message: unknown): ValidationResult
 			details: parsed.error.issues,
 		}
 	}
-	return { kind: "valid", message: parsed.data }
+	const envelope = parsed.data
+	if (envelope.type === "secure-message" && envelope.content.ciphertext.length > maxCiphertextChars) {
+		const ciphertextChars = envelope.content.ciphertext.length
+		return { kind: "oversized", sessionId: envelope.sessionId, ciphertextChars, boundChars: maxCiphertextChars }
+	}
+	return { kind: "valid", message: envelope }
 }

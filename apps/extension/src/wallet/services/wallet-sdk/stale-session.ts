@@ -31,7 +31,7 @@ export type StaleSessionVerdict = "forward" | { disconnectTab: number; sessionId
  * session-bound type that names a session.
  */
 export function staleSessionVerdict(
-	envelope: ContentScriptMessageEnvelope,
+	envelope: Pick<ContentScriptMessageEnvelope, "type" | "sessionId">,
 	tabId: number | undefined,
 	sessionBoundToTab: (sessionId: string, tabId: number) => boolean,
 ): StaleSessionVerdict {

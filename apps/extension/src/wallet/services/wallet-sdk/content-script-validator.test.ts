@@ -10,7 +10,13 @@ import { ExtensionProvider } from "@aztec-labs/wallet-sdk/extension/provider"
 import { wireInstance } from "@nulo/wallet-bridge/testing"
 import { resolvePackageRoot } from "@nulo/resolve-asset"
 import { describe, expect, it, vi } from "vitest"
-import { MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS, isSubframeSender, validateContentScriptMessage } from "./content-script-validator"
+import {
+	DEVELOPER_MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS,
+	MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS,
+	isSubframeSender,
+	secureMessageCiphertextBound,
+	validateContentScriptMessage,
+} from "./content-script-validator"
 
 describe("isSubframeSender (defense-in-depth)", () => {
 	it("returns false for top-frame messages (frameId === 0)", () => {
@@ -238,16 +244,38 @@ describe("validateContentScriptMessage — a secure message's content", () => {
 	const secure = (content: unknown) => ({ origin: "content-script", type: "secure-message", sessionId: "sess-1", content })
 	const IV = "A".repeat(16)
 
-	it("admits a ciphertext at the budget and refuses one a character over it", () => {
-		const atBudget = "A".repeat(MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS)
-		expect(validateContentScriptMessage(secure({ iv: IV, ciphertext: atBudget })).kind).toBe("valid")
-		expect(validateContentScriptMessage(secure({ iv: IV, ciphertext: `${atBudget}A` })).kind).toBe("invalid")
+	const oversized = (ciphertextChars: number, boundChars: number) => ({
+		kind: "oversized",
+		sessionId: "sess-1",
+		ciphertextChars,
+		boundChars,
+	})
+
+	it.each([
+		["the default bound", MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS, undefined],
+		["the developer bound", DEVELOPER_MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS, DEVELOPER_MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS],
+	])("admits a ciphertext at %s and reports one a character over it as oversized, with its size only", (_label, bound, given) => {
+		const atBound = "A".repeat(bound)
+		expect(validateContentScriptMessage(secure({ iv: IV, ciphertext: atBound }), given).kind).toBe("valid")
+		expect(validateContentScriptMessage(secure({ iv: IV, ciphertext: `${atBound}A` }), given)).toEqual(oversized(bound + 1, bound))
+	})
+
+	it("sizes Developer Mode's bound for every site, above the default", () => {
+		expect(secureMessageCiphertextBound(false)).toBe(MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS)
+		expect(secureMessageCiphertextBound(true)).toBe(DEVELOPER_MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS)
+		expect(DEVELOPER_MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS).toBeGreaterThan(MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS)
+	})
+
+	it("refuses a malformed secure message past the bound as invalid, never as oversized", () => {
+		const past = "A".repeat(MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS + 1)
+		expect(validateContentScriptMessage(secure({ iv: IV, ciphertext: past, padding: "A" })).kind).toBe("invalid")
+		expect(validateContentScriptMessage({ ...secure({ iv: IV, ciphertext: past }), sessionId: 5 }).kind).toBe("invalid")
 	})
 
 	it("counts the iv and ciphertext budgets in UTF-16 units, so astral characters pass at half the count", () => {
 		const atBudget = "😀".repeat(MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS / 2)
 		expect(validateContentScriptMessage(secure({ iv: "😀".repeat(16), ciphertext: atBudget })).kind).toBe("valid")
-		expect(validateContentScriptMessage(secure({ iv: IV, ciphertext: `${atBudget}😀` })).kind).toBe("invalid")
+		expect(validateContentScriptMessage(secure({ iv: IV, ciphertext: `${atBudget}😀` })).kind).toBe("oversized")
 		expect(validateContentScriptMessage(secure({ iv: "😀".repeat(17), ciphertext: "" })).kind).toBe("invalid")
 	})
 

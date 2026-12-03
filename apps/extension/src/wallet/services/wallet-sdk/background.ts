@@ -31,6 +31,7 @@ import logoDataUri from "@/assets/logo.png?inline"
 import { BackgroundConnectionHandler, type PendingDiscovery } from "@aztec-labs/wallet-sdk/extension/handlers"
 import { NOOP_LOGGER } from "@aztec-labs/wallet-sdk/types"
 import { buildContentTransport } from "./content-admission"
+import { secureMessageCiphertextBound } from "./content-script-validator"
 import { sessionKnownTo } from "./stale-session"
 import { cancelPendingVerification, deletePendingVerificationForTab, type PendingVerificationEntry } from "./pending-verification"
 import {
@@ -90,7 +91,13 @@ declare const __VERSION__: string
 export function initWalletSdkHandler(
 	services: ServiceCollection,
 	logger: ILogger,
-	ports: { windows: TrackedWindowPort; clock: ClockPort; requests?: RequestLog },
+	ports: {
+		windows: TrackedWindowPort
+		clock: ClockPort
+		requests?: RequestLog
+		/** Whether Developer Mode is on now, which raises the secure-message bound for every site. */
+		developerMode: () => boolean
+	},
 ): BackgroundConnectionHandler {
 	const deps = { ...resolveSdkDeps(services, logger), requests: ports.requests }
 	const state = createSdkHandlerState(ports)
@@ -115,6 +122,9 @@ export function initWalletSdkHandler(
 				return held !== undefined && (held.getSession(id) !== undefined || held.getPendingDiscovery(id) !== undefined)
 			},
 			discoveryPaced: (tabId) => state.discoveryPacing.admit(tabId),
+			maxCiphertextChars: () => secureMessageCiphertextBound(ports.developerMode()),
+			// Called only once the handler exists, so `endSession` below is bound by then.
+			endSession: (sessionId) => endSession(sessionId),
 		}),
 		buildHandlerCallbacks(deps, state, ports.windows),
 	)

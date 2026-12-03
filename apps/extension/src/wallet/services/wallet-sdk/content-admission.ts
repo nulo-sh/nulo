@@ -7,7 +7,12 @@ import type { BackgroundTransport, PendingDiscovery } from "@aztec-labs/wallet-s
 import { describeExternalId } from "@nulo/wallet-bridge"
 import { isReceiverGoneRejection } from "@nulo/extension-messaging/errors"
 import { attachContentListener } from "./content-message-relay"
-import { type ContentScriptMessageEnvelope, isSubframeSender, validateContentScriptMessage } from "./content-script-validator"
+import {
+	type ContentScriptMessageEnvelope,
+	isSubframeSender,
+	type OversizedSecureMessage,
+	validateContentScriptMessage,
+} from "./content-script-validator"
 import { sessionDisconnectedMessage, staleSessionVerdict } from "./stale-session"
 import type { ILogger } from "@/wallet/logger"
 import { LogLevel } from "@/wallet/logger"
@@ -25,18 +30,19 @@ type ContentWrapperDeps = {
 	idHeld: (id: string) => boolean
 	/** Spends one of the tab's discovery tokens (see `discovery-pacing.ts`); `false` when it has none left. */
 	discoveryPaced: (tabId: number) => boolean
+	/** The longest secure-message ciphertext admitted right now; read once per message. */
+	maxCiphertextChars: () => number
+	/** Ends a live session the way every wallet decision does: its held calls first, then the transport. */
+	endSession: (sessionId: string) => void
 	sendToTab: BackgroundTransport["sendToTab"]
 }
 
-export function buildContentTransport(
-	logger: ILogger,
-	{
-		sessionKnown,
-		discoveryCredit,
-		idHeld,
-		discoveryPaced,
-	}: Pick<ContentWrapperDeps, "sessionKnown" | "discoveryCredit" | "idHeld" | "discoveryPaced">,
-): BackgroundTransport {
+type TransportDeps = Pick<
+	ContentWrapperDeps,
+	"sessionKnown" | "discoveryCredit" | "idHeld" | "discoveryPaced" | "maxCiphertextChars" | "endSession"
+>
+
+export function buildContentTransport(logger: ILogger, deps: TransportDeps): BackgroundTransport {
 	// The handler's `sendToTab` returns void, so the send's rejection is nobody's to observe. A
 	// tab that navigated away (or lost its content script) has nowhere to deliver to; every
 	// other failure still surfaces as an unhandled rejection.
@@ -53,9 +59,7 @@ export function buildContentTransport(
 			// listener here would double-deliver, and a duplicate secure-message
 			// double-journals a sendTx. Attach to the relay instead; buffered
 			// cold-wake messages flush through this same validated wrapper.
-			attachContentListener(
-				admitContentMessage(listener, { logger, sessionKnown, discoveryCredit, idHeld, discoveryPaced, sendToTab }),
-			)
+			attachContentListener(admitContentMessage(listener, { ...deps, logger, sendToTab }))
 		},
 	}
 }
@@ -117,9 +121,13 @@ function admitContentMessage(
 		// responses, offscreen pings, etc.) — the upstream handler
 		// filters those by `origin`. `invalid` drops adversarial /
 		// malformed envelopes early with a structured debug log.
-		const verdict = validateContentScriptMessage(message)
+		const verdict = validateContentScriptMessage(message, deps.maxCiphertextChars())
 		if (verdict.kind === "invalid") {
 			logger.log("wallet-sdk", LogLevel.Debug, "Dropping malformed content-script envelope", verdict.reason)
+			return undefined
+		}
+		if (verdict.kind === "oversized") {
+			refuseOversized(verdict, sender.tab?.id, deps)
 			return undefined
 		}
 		if (verdict.kind === "valid" && !admitEnvelope(verdict.message, sender, deps)) return undefined
@@ -195,12 +203,36 @@ function senderDocumentOrigin(sender: chrome.runtime.MessageSender): string | un
 }
 
 /**
+ * A secure message past the bound is never decrypted, and its request id is inside the ciphertext,
+ * so no reply can name it: the sender's own session ends instead, and the page's SDK rejects every
+ * call it has pending. The session is the one the browser's `sender.tab.id` holds, never one the
+ * page's `sessionId` reaches in another tab; a name the tab does not hold is answered as any stale
+ * one is, and ends nothing.
+ */
+function refuseOversized(verdict: OversizedSecureMessage, tabId: number | undefined, deps: ContentWrapperDeps): void {
+	const { sessionId, ciphertextChars, boundChars } = verdict
+	if (replyIfStale({ type: "secure-message", sessionId }, tabId, deps)) return
+	if (sessionId === undefined || tabId === undefined) return
+	// Info, so the reason reaches a bug report with no flag on; a line per ended session, which
+	// discovery pacing bounds. Sizes only: the origin is browsing history and the id names the page.
+	deps.logger.log("wallet-sdk", LogLevel.Info, "Ending a dApp session: its message exceeds the size bound", {
+		ciphertextChars,
+		boundChars,
+	})
+	deps.endSession(sessionId)
+}
+
+/**
  * A validated message for a session the sender's tab does not hold is answered with the SDK's
  * own disconnect instead of being forwarded: the handler would drop it in silence, and the page
  * would wait out its 300 s ceiling for a background that forgot it (see `stale-session.ts`).
  * Returns whether the message was answered here.
  */
-function replyIfStale(envelope: ContentScriptMessageEnvelope, tabId: number | undefined, deps: ContentWrapperDeps): boolean {
+function replyIfStale(
+	envelope: Pick<ContentScriptMessageEnvelope, "type" | "sessionId">,
+	tabId: number | undefined,
+	deps: ContentWrapperDeps,
+): boolean {
 	const stale = staleSessionVerdict(envelope, tabId, deps.sessionKnown)
 	if (stale === "forward") return false
 	// A connected page repeats this every heartbeat until it reconnects; debug keeps it out of
