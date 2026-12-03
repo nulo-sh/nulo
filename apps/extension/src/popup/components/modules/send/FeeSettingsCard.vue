@@ -26,6 +26,7 @@ import {
 	buildFeeMethods,
 	feeJuiceBridgeUrl,
 	feePayerOf,
+	feeQuestionKey,
 	formatGasBalance,
 	liveFeeScope,
 	settingsForMethod,
@@ -294,13 +295,17 @@ const sponsorFunding = computed(() => {
 	return verdict?.funded && effectiveMethod.value?.fpc?.id === verdict.fpcId ? "funded" : undefined
 })
 
-/** `undefined` until init commits a whole snapshot, so the parent never estimates against a partial one. */
-const derivedSettings = computed(() => {
+/** `undefined` until init commits a whole snapshot, so the parent never estimates against a partial one.
+ *  The same object while the estimate it asks stays the same: each page asks again on a new one. */
+const feeQuestion = computed((previous) => {
 	if (!isInitComplete.value) return undefined
 	const m = effectiveMethod.value
-	if (!m) return undefined
-	return settingsForMethod(m, selectedPriority.value, gasBalances.value)
+	const settings = m && settingsForMethod(m, selectedPriority.value, gasBalances.value)
+	if (!settings) return undefined
+	const key = feeQuestionKey(m, settings, gasBalances.value)
+	return previous?.key === key ? previous : { settings, key }
 })
+const derivedSettings = computed(() => feeQuestion.value?.settings)
 
 /** An app window cannot tell whether the app's calls are public, so it gives Send's warning for a
  *  private send, read off the same settings it submits: never absent while they pay from public Fee
@@ -465,6 +470,16 @@ watch(
 
 // Keep this order: watchers one dependency triggers run in creation order.
 watchFeeSnapshot(snapshot)
+/** The degraded line promises a retry, and the settings a recovered read publishes can be the same
+ *  object: an estimate that failed meanwhile is asked again. After the render, so `estimateFailed` is
+ *  the page's answer to whatever the recovery changed. */
+watch(
+	failure,
+	(now, before) => {
+		if (before === "degraded" && now === null && props.estimateFailed) emit("retryEstimate")
+	},
+	{ flush: "post" },
+)
 watchSponsorVerdicts(verdicts, {
 	verdict: () => props.feeEstimate?.sponsorFunding,
 	txShape: () => props.txShape,

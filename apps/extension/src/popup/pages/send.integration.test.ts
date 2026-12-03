@@ -2228,3 +2228,88 @@ describe("Send — the estimate asks again only when its question changes", () =
 		w.unmount()
 	})
 })
+
+describe("Send — the estimate asks again only when the fee settings change", () => {
+	const asked = () => mocks.estimateTransferFee.mock.calls.length
+	const payers = () => mocks.estimateTransferFee.mock.calls.map((call) => (call[7] as { paymentMethod: unknown }).paymentMethod)
+	const feeFigure = (w: W) => w.get('[data-testid="send-fee-line-value"]').text()
+	const sendDisabled = (w: W) => submit(w).attributes("disabled") !== undefined
+	const NULO = { ...SPONSOR, address: `0x${"0a".repeat(32)}` }
+	const MINE = { ...HAND_ADDED, address: `0x${"0b".repeat(32)}` }
+	const SPONSORED: Funding = { gas: { publicFeeJuice: "0", privateFeeJuice: "0" }, fpcs: [PRIVATE_FPC, NULO, MINE] }
+
+	/** The form with its estimate landed: the figure the fee line shows for it. */
+	async function landed(funding: Funding) {
+		const { w } = await mountSend(funding)
+		await fillForm(w)
+		await estimateLands()
+		const figure = feeFigure(w)
+		expect([asked(), sendDisabled(w), figure]).toEqual([1, false, expect.stringMatching(/\S/)])
+		return { w, figure }
+	}
+	/** After `act`, at once and past the pause: the landed figure stays, Send stays on, nothing is asked. */
+	async function holds(w: W, figure: string, act: () => unknown) {
+		await act()
+		await nextTick()
+		expect([feeFigure(w), sendDisabled(w), asked()]).toEqual([figure, false, 1])
+		await vi.advanceTimersByTimeAsync(1000)
+		expect([feeFigure(w), sendDisabled(w), asked()]).toEqual([figure, false, 1])
+	}
+
+	test("a sponsor event about another sponsor, or a rename of the one paying, keeps the fee", async () => {
+		const { w, figure } = await landed(SPONSORED)
+		await holds(w, figure, () => fpcEvents.onFpcUpdated.invoke({ ...MINE, name: "Mine, renamed" }))
+		await holds(w, figure, () => fpcEvents.onFpcUpdated.invoke({ ...NULO, name: "Nulo, renamed" }))
+		expect(payers()).toEqual([{ kind: "fpc", fpcId: "s1" }])
+		w.unmount()
+	})
+
+	test("a degraded balance read that recovers while a sponsor pays keeps the fee", async () => {
+		mocks.getGasBalances.mockRejectedValueOnce(new Error("boom"))
+		const { w, figure } = await landed(SPONSORED)
+		expect(w.find('[data-testid="fee-init-degraded"]').exists()).toBe(true)
+		await holds(w, figure, () => vi.advanceTimersByTimeAsync(INIT_RETRY_BACKOFF_MS[0]))
+		expect(mocks.getGasBalances).toHaveBeenCalledTimes(2)
+		expect(w.find('[data-testid="fee-init-degraded"]').exists()).toBe(false)
+		w.unmount()
+	})
+
+	test("the paying sponsor's address edited under its id, or another payer picked, drops the fee and asks again", async () => {
+		const { w } = await landed({ ...SPONSORED, storage: { [SEND_PICKS]: HAND_ADDED_PICKED } })
+		fpcEvents.onFpcUpdated.invoke({ ...MINE, address: ANA })
+		await nextTick()
+		expect(sendDisabled(w)).toBe(true)
+		await estimateLands()
+		expect(payers()).toEqual([
+			{ kind: "fpc", fpcId: "s2" },
+			{ kind: "fpc", fpcId: "s2" },
+		])
+		expect(sendDisabled(w)).toBe(false)
+		w.unmount()
+
+		mocks.estimateTransferFee.mockClear()
+		const picked = await landed(FUNDING["both Fee Juices"])
+		await pickFee(picked.w, "public")
+		expect(sendDisabled(picked.w)).toBe(true)
+		await estimateLands()
+		expect(payers()).toEqual([{ kind: "fpc", fpcId: "p1" }, { kind: "fj" }])
+		expect(sendDisabled(picked.w)).toBe(false)
+		picked.w.unmount()
+	})
+
+	test("the card's re-read of its Fee Juice after a shortfall asks again, once the pause is out", async () => {
+		const short = { maxFee: "2100000000000000", feeJuiceShortfall: { maxFee: "2100000000000000", balance: "1500000000000000" } }
+		mocks.estimateTransferFee.mockResolvedValueOnce({ ...LANDED, ...short })
+		const { w } = await mountSend(FUNDING["public Fee Juice only"])
+		await fillForm(w)
+		mocks.getGasBalances.mockResolvedValue({ publicFeeJuice: "1500000000000000", privateFeeJuice: "0" })
+		await estimateLands()
+		expect(mocks.getGasBalances).toHaveBeenCalledTimes(2)
+		expect(asked()).toBe(1)
+		await vi.advanceTimersByTimeAsync(799)
+		expect(asked()).toBe(1)
+		await vi.advanceTimersByTimeAsync(1)
+		expect(payers()).toEqual([{ kind: "fj" }, { kind: "fj" }])
+		w.unmount()
+	})
+})

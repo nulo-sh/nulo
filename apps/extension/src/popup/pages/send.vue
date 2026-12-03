@@ -789,11 +789,11 @@ function estimateParams() {
 // Every input the estimate is asked with is a source here, so a landed estimate is always the
 // current input's: each change re-asks (clearing the result) or cancels. Every source but the fee
 // settings is a primitive, so a re-read of the same token or amount never asks again; the settings
-// are compared by reference, and the fee card writes a new object each time it derives them. A
-// balance that starts or stops covering the amount changes `askedUnits`. The amount's text is a
-// source for the typing pause alone: `requestSame` restarts an ask still waiting with no answer and
-// keeps one that started, landed or answered queued. It must stay the first source: the callback
-// drops it by position.
+// are compared by reference, and the fee card writes a new object only when the estimate they ask
+// changes. A balance that starts or stops covering the amount changes `askedUnits`. The amount's
+// text is a source for the typing pause alone: `requestSame` restarts an ask still waiting with no
+// answer and keeps one that started, landed or answered queued. It must stay the first source: the
+// callback drops it by position.
 watch(
 	[
 		amountTerm,

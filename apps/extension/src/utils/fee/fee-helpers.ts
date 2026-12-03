@@ -142,6 +142,17 @@ export function settingsForMethod(
 }
 
 /**
+ * What one estimate asks with `settings`: the settings whole, the contract of the row their `fpcId`
+ * names (an edit keeps the id), and the balance the account pays from. Equal keys ask the same
+ * estimate; a row's name is no part of it.
+ */
+export function feeQuestionKey(method: FeeMethodOption, settings: FeeSettings, balances: GasBalances | undefined): string {
+	const { fpc } = method
+	const balance = method.type === "fj" ? balances?.publicFeeJuice : method.type === "private_fpc" ? balances?.privateFeeJuice : undefined
+	return JSON.stringify([settings, fpc?.type, fpc?.address, fpc?.isProtocol, balance])
+}
+
+/**
  * Resolve a previously persisted selection against the freshly-built
  * `methods` list. Never trust the stored snapshot for `fpc.name` — that
  * can drift between save and reopen. Returns `undefined` when the saved
