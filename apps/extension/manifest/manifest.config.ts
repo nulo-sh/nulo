@@ -57,6 +57,10 @@ export default {
 			// No page carries an inline stylesheet: the viewers' CodeMirror adopts its sheets into their
 			// shadow roots.
 			"style-src 'self'",
+			// Neither falls back to `default-src`. No page sets a base URL, and every form, CodeMirror's
+			// go-to-line dialog included, cancels its submit in script.
+			"base-uri 'none'",
+			"form-action 'none'",
 		].join("; "),
 	},
 	cross_origin_embedder_policy: {

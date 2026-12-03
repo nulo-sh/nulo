@@ -28,9 +28,9 @@ type FirefoxManifest = {
 		gecko: { id: string; strict_min_version: string; data_collection_permissions: { required: string[] } }
 	}
 }
-const buildFirefox = () =>
-	(firefoxManifest as unknown as (env: { command: string; mode: string }) => FirefoxManifest)({ command: "build", mode: "production" })
 type ManifestEnv = { command: string; mode: string }
+const firefoxFor = (env: ManifestEnv) => (firefoxManifest as unknown as (env: ManifestEnv) => FirefoxManifest)(env)
+const buildFirefox = () => firefoxFor({ command: "build", mode: "production" })
 const chromeFor = (env: ManifestEnv) =>
 	(chromeManifest as unknown as (env: ManifestEnv) => { content_security_policy: unknown; side_panel: { default_path: string } })(env)
 
@@ -129,14 +129,14 @@ describe("passkey relying party", () => {
 /** Every extension page, the background and the PXE host run under this one policy; Firefox
  *  inherits it. */
 const EXTENSION_PAGES_CSP =
-	"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; connect-src 'self' blob: https: http://localhost:* http://127.0.0.1:*; style-src 'self'"
+	"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; connect-src 'self' blob: https: http://localhost:* http://127.0.0.1:*; style-src 'self'; base-uri 'none'; form-action 'none'"
 
 describe("content security policy", () => {
 	test("the extension pages' policy is exactly the pinned one, on both browsers", () => {
 		expect(m.content_security_policy).toEqual({ extension_pages: EXTENSION_PAGES_CSP })
-		expect(buildFirefox().content_security_policy).toEqual({ extension_pages: EXTENSION_PAGES_CSP })
 		for (const mode of ["production", "development"]) {
 			expect(chromeFor({ command: "build", mode }).content_security_policy).toEqual({ extension_pages: EXTENSION_PAGES_CSP })
+			expect(firefoxFor({ command: "build", mode }).content_security_policy).toEqual({ extension_pages: EXTENSION_PAGES_CSP })
 		}
 	})
 
