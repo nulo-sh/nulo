@@ -469,16 +469,12 @@ watch(
 )
 
 // Keep this order: watchers one dependency triggers run in creation order.
-watchFeeSnapshot(snapshot)
-/** The degraded line promises a retry, and the settings a recovered read publishes can be the same
- *  object: an estimate that failed meanwhile is asked again. After the render, so `estimateFailed` is
- *  the page's answer to whatever the recovery changed. */
-watch(
-	failure,
-	(now, before) => {
-		if (before === "degraded" && now === null && props.estimateFailed) emit("retryEstimate")
-	},
-	{ flush: "post" },
+/** The degraded line promises a retry, and a recovered read can publish the same settings object: an
+ *  estimate that failed meanwhile is asked again, once the page has answered what the read changed. */
+watchFeeSnapshot(snapshot, () =>
+	nextTick(() => {
+		if (props.estimateFailed) emit("retryEstimate")
+	}),
 )
 watchSponsorVerdicts(verdicts, {
 	verdict: () => props.feeEstimate?.sponsorFunding,

@@ -2274,6 +2274,21 @@ describe("Send — the estimate asks again only when the fee settings change", (
 		w.unmount()
 	})
 
+	test("a recovered read that also moves the payer, after a failed estimate, asks once, for the new payer", async () => {
+		mocks.getGasBalances.mockRejectedValueOnce(new Error("boom"))
+		mocks.estimateTransferFee.mockRejectedValueOnce(new Error("node down"))
+		const { w } = await mountSend(FUNDING["public Fee Juice only"])
+		await fillForm(w)
+		await estimateLands()
+		expect([asked(), w.find('[data-testid="fee-init-degraded"]').exists()]).toEqual([1, true])
+
+		await vi.advanceTimersByTimeAsync(INIT_RETRY_BACKOFF_MS[0])
+		await estimateLands()
+		expect(payers()).toEqual([{ kind: "fpc", fpcId: "s1" }, { kind: "fj" }])
+		expect(sendDisabled(w)).toBe(false)
+		w.unmount()
+	})
+
 	test("the paying sponsor's address edited under its id, or another payer picked, drops the fee and asks again", async () => {
 		const { w } = await landed({ ...SPONSORED, storage: { [SEND_PICKS]: HAND_ADDED_PICKED } })
 		fpcEvents.onFpcUpdated.invoke({ ...MINE, address: ANA })
