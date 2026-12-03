@@ -4,6 +4,8 @@
  * background's key-exchange check is the boundary.
  */
 
+import { isObjectLike } from "./is-object-like"
+
 /** `InternalMessageType` values; the SDK's package entry does not export the enum. */
 const DISCOVERY_REQUEST = "discovery-request"
 const DISCOVERY_APPROVED = "discovery-approved"
@@ -39,8 +41,4 @@ function discoveryRequestId(message: unknown): string | undefined {
 	if (!isObjectLike(message) || message.type !== DISCOVERY_REQUEST || !isObjectLike(message.content)) return undefined
 	const { requestId } = message.content
 	return typeof requestId === "string" ? requestId : undefined
-}
-
-function isObjectLike(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null
 }

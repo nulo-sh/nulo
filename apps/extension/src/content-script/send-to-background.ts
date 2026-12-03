@@ -5,6 +5,8 @@
  * background honours only from the tab that holds the session. Any other refusal is rethrown.
  */
 
+import { isObjectLike } from "./is-object-like"
+
 /** `InternalMessageType` values; the SDK's package entry does not export the enum. */
 const SECURE_MESSAGE = "secure-message"
 const DISCONNECT_REQUEST = "disconnect-request"
@@ -20,7 +22,7 @@ export function sendOrEndSession<T>(message: unknown, send: (message: unknown) =
 }
 
 function secureMessageSession(message: unknown): string | undefined {
-	if (typeof message !== "object" || message === null) return undefined
-	const { type, sessionId } = message as Record<string, unknown>
+	if (!isObjectLike(message)) return undefined
+	const { type, sessionId } = message
 	return type === SECURE_MESSAGE && typeof sessionId === "string" ? sessionId : undefined
 }
