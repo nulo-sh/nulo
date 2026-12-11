@@ -28,8 +28,8 @@ Revision 1 was put to the owner as asks O1–O6. The owner's answers of 2026-12-
 - Earlier the same day, on timing: "yeah, no bump until 6.2.0 aztec.js exists, but all the other work we've
   talked about (freezing artifacts) should go in either way. I had been postponing it."
 
-The owner reversed D1 (tokens: B, artifacts beside the signed list) and D3 (the PrivateFPC package stays;
-the freeze happens in it); this revision follows. It awaits approval again; `OWNER-ASKS.md` leads with O7.
+The owner reversed D1 (tokens: B, artifacts beside the list) and D3 (the PrivateFPC package stays and freezes
+its artifact); this revision follows and awaits approval again. `OWNER-ASKS.md` leads with O7.
 
 ## Summary
 
@@ -200,8 +200,8 @@ with every listed class prefetched (f), reveals only what the public list says.
   list kept before an upgrade is acted on too (`token-list/service.ts:127-132` loads it without an event).
 - **Resolution.** The `ArtifactRegistry` gains a `listed` source between `known` and `pxe-local`
   (`artifact-registry.ts:15`): it reads the file, rechecks its digest, parses it, checks the oracle major and
-  recomputes the class id once per object; for a named class whose file is missing it downloads first, with
-  a deadline. `registerContract` (`pxe/service.ts:450-454`) and a restore's class lookup
+  recomputes the class id once per object; a named class with no file first runs the whole prefetch (f),
+  so requests stay the list's, with a deadline. `registerContract` (`pxe/service.ts:450-454`) and a restore's class lookup
   (`account-state/service.ts:583-593`) go through it, so a supplied artifact is never written for a listed
   class: the signed copy is, or the registration fails.
 - **A PXE store that already holds the class.** Upstream keeps the first copy registered
@@ -314,8 +314,7 @@ PXE in a sandboxed page, for Chrome's exemption: no extension APIs there; a rewr
 
 ## Arcs, phases and validation gates
 
-Arcs 1–2 ship on 6.0.0 and change no address, class, listed entry, stored shape, screen or public contract.
-A phase is ✓ only when its gate passes.
+Arcs 1–2 ship on 6.0.0 and change no address, class, listed entry, stored shape, screen or public contract; a phase is ✓ only when its gate passes.
 
 - **Gate G** (every phase), from the root, each alone, each exit 0 at retry 0: `bun run lint`,
   `bun run typecheck:all`, `bun run test`, `bun run test:all`, `bun run test:ci-gating`. G fails if any
@@ -349,9 +348,11 @@ A phase is ✓ only when its gate passes.
    `canary-expectations.json`, nightly's leg (`nightly.yml:210`) and `behavior-gating.test.ts:1610-1620,1696-1705`.
    Failure mode: the 6.0.0 bytecode fails to simulate or prove on a later PXE or bb; today `pay_fee` runs
    only proverless in CI (`_extension-network-e2e-lane.yml:72-79,122`). Estimate 3–6 min per browser.
+2. `fixtures/aztec.ts:645-653` derives the instance from the wrapper's artifact and funds it: assert it
+   equals `PRIVATE_FPC_ADDRESS` (`fpc/private-fpc-address.ts`) before registering or funding.
 - Gate: G; `bun run lint:actions`; `bun run test:release`; `NULO_E2E_PROVERLESS=1 bun run e2e:agent
-  tests/e2e/network/fee-methods.test.ts`; the new spec prover-ON once per browser by the runbook's canary
-  procedure (Presto, a `Proving succeeded`). Pass: green at retry 0; CI's wall-clock in the PR.
+  tests/e2e/network/fee-methods.test.ts`, on Firefox too (a fixture changed); the new spec prover-ON once per
+  browser by the runbook's canary procedure (Presto, a `Proving succeeded`). Pass: green at retry 0.
 
 **Phase 1.3 — docs.** The `aztec-update` skill: the package moves with the line, its artifact never (pins
 green with zero edits, its release under the line's age-gate excludes); the exact-peer Gotcha replaced by
@@ -543,8 +544,8 @@ the package's declaration (O8).
 audit and final passes: Codex, Fable and Gemini conditional approve (Gemini once unavailable), every finding
 applied, then Codex and Gemini `approve` after two verification rounds. Details in `lessons/phase-0.md`.
 
-**Revision 2** (this design; one Codex pass, `gpt-6.1-sol` high read-only, and one Gemini run, neon high,
-on one prompt file). Every finding was opened at its cited lines before it was applied.
+**Revision 2** (this design; one Codex pass, `gpt-6.1-sol` high, and one Gemini run, neon high, one prompt
+file; every finding opened at its cited lines first).
 - Codex: conditional approve. Blocking, all applied: F1 seeding simulates private metadata getters before
   any check (§ e, the drafts, O9); F2 upstream keeps the first copy of a class (D18); F3 the first-digest
   rule had no durable home (D17); F4 the cache had no lifetime bound (D17). Should-fix, applied: download
@@ -554,27 +555,26 @@ on one prompt file). Every finding was opened at its cited lines before it was a
   decoding, deadline, one download at a time (f), Q4-1 the raw digest read from every declaring workspace,
   not one (Phase 1.1). Should-fix, applied: fake balances and history in § e; the sequence-floor bound;
   listed classes shed first and restore through the `listed` source; classes pushed at host start; the e2e
-  host's per-path headers and artifact route; per-entry tolerance; citations. Not applied: Q4-2 (pin
-  `PrivateFPCContract.artifact` in a unit test): the fixture and the playground both refuse a derived address
-  other than the canonical one at run time (`fixtures/aztec.ts:638`, `phase.ts:99`), and the e2e canary runs
-  it; importing the package's JavaScript in a unit test is what `fixtures/aztec.ts:632` warns against.
-- Verification round: below.
+  host's per-path headers and artifact route; per-entry tolerance; citations. Q4-2 (the wrapper's artifact
+  unpinned): first refused on a claimed run-time guard that Codex showed does not exist; now the fixture
+  asserts the canonical address before funding (Phase 1.2), the playground's drift reds `selfpay-phase`,
+  and no unit test imports the package's JavaScript (`fixtures/aztec.ts:631-633` explains why).
+- Verification round (both resumed once): Gemini `approve`, every blocking finding fixed. Codex: F1–F4
+  fixed; one new blocking finding, the Q4-2 disposition above, applied as stated.
 
 ## Known limits
 
 Each becomes a closed `known-limit` issue at close-out:
 1. **Oracle-major move.** A PXE with another major refuses every artifact compiled for the old one,
    bundled or listed. Reopen: a PXE release with a new major.
-2. **First copy wins in a PXE store.** Add-by-address of an unlisted class works only after a dApp
-   registered it in that profile, and that dApp's copy fixes the class's uncommitted metadata there
-   (`contract_store.js:85-100,133-147`); a listed class meeting such a copy stays unsupported in that store.
-   Reopen: a user report.
-3. **Sample contracts on public networks** lose bundled support at each bump. Reopen: value held in one.
-4. **One Transfer ABI and sentinel across classes**; a class that differs is not listed. Reopen: a
-   standards release that changes either. 5. **A delisted class shed from a backup** cannot be restored
-   from the list. Reopen: a user report.
-6. **Linker leniency.** A held package with unmet exact peers works today only because Bun binds them to
-   the workspace's copy; no document promises it. Reopen: a Bun release that changes it (O8 removes the case).
+2. **First copy wins in a PXE store** (`contract_store.js:85-100,133-147`): an unlisted class added by
+   address only after a dApp registered it, with that dApp's metadata; a listed class meeting another copy
+   stays unsupported there. Reopen: a user report. 3. **Sample contracts on public networks** lose bundled
+   support at each bump. Reopen: value held in one.
+4. **One Transfer ABI and sentinel across classes**; a class that differs is not listed. Reopen: a standards
+   release that changes either. 5. **A delisted class shed from a backup** cannot come back from the list.
+6. **Linker leniency** (only under O8's C): unmet exact peers bind to the workspace's copy by undocumented
+   behaviour. Reopen: a Bun release that changes it.
 
 ## Delivery
 

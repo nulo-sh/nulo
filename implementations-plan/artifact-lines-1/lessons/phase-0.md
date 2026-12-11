@@ -160,3 +160,13 @@ PrivateFPC package stays and freezes its own artifact). Evidence gathered for th
   run time (`fixtures/aztec.ts:638`, `phase.ts:99`). Gemini's claim that a material privacy bump forces
   re-acceptance does not hold: CLAUDE.md § Terms acceptance derives status from the Terms alone.
 - No `tree=` mark; no file was edited while either leg ran.
+- A first resume call was started with a mistyped follow-up path while the prompt file was still being
+  created; `resume-agy.sh` refused it before sending (the run dir gained no turn files, checked by listing
+  it). The real resume followed. Write the follow-up file, then start the call, never in parallel.
+- Verification round (both resumed once on one follow-up file):
+  Codex: F1–F4 fixed; one new blocking finding, verified: the Q4-2 disposition cited run-time guards that do
+  not exist (`fixtures/aztec.ts:645-653` funds whatever the wrapper derives; `phase.ts:95-99` compares only
+  optional input). Applied: the fixture asserts `PRIVATE_FPC_ADDRESS` before registering or funding (Phase
+  1.2); the disposition corrected. Not re-verified by a second resume (one per leg, as briefed).
+  Gemini: `GEMINI: answered (neon high rev=77abcde in=53804 out=7206 cached=900914 tools=4 1m6s)`, `approve`;
+  its note that an on-demand download should join the whole prefetch was applied (§ c).
