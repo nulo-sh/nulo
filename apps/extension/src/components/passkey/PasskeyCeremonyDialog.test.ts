@@ -181,21 +181,20 @@ describe("PasskeyCeremonyDialog", () => {
 
 	test("does NOT double-emit when unmount runs after a successful settle", async () => {
 		runPasskeyCeremonyMock.mockResolvedValueOnce(fakeData)
-		const w = mount(PasskeyCeremonyDialog, { props: { request: fakeRequest } })
+		// Listeners, not `emitted()`: test-utils drops a wrapper's event history when it unmounts.
+		const onResolve = vi.fn()
+		const onReject = vi.fn()
+		const w = mount(PasskeyCeremonyDialog, { props: { request: fakeRequest, onResolve, onReject } })
 		await flushPromises()
-		// Snapshot emits BEFORE unmount; w.emitted() is rebuilt after
-		// unmount in vue-test-utils and the post-unmount snapshot loses
-		// pre-unmount events.
-		const resolveEmitsBefore = w.emitted("resolve")
-		expect(resolveEmitsBefore?.length).toBe(1)
+		expect(onResolve).toHaveBeenCalledTimes(1)
 
 		// Helper already resolved; unmount triggers cancel internally — must
 		// short-circuit because `settled === true`.
 		w.unmount()
 		await flushPromises()
 
-		// No new events fired between snapshot and unmount.
-		expect(w.emitted("reject")).toBeUndefined()
+		expect(onResolve).toHaveBeenCalledTimes(1)
+		expect(onReject).not.toHaveBeenCalled()
 	})
 
 	test("the card names the request's step and profile", async () => {

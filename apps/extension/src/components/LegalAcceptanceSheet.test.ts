@@ -179,13 +179,16 @@ describe("LegalAcceptanceSheet", () => {
 	})
 
 	test("tells the shell when it shows and when it goes, and that it has no verdict before its read and after it unmounts", async () => {
-		const w = await mountSheet()
-		expect(w.emitted("visibility")).toEqual([[undefined], [true]])
+		// A listener, not `emitted()`: test-utils drops a wrapper's event history when it unmounts.
+		const visibility = vi.fn()
+		const w = mount(LegalAcceptanceSheet, { global: { stubs: STUBS }, props: { onVisibility: visibility } })
+		await flushPromises()
+		expect(visibility.mock.calls).toEqual([[undefined], [true]])
 		await w.get('[data-testid="stub-consent"]').trigger("click")
 		await flushPromises()
-		expect(w.emitted("visibility")).toEqual([[undefined], [true], [false]])
+		expect(visibility.mock.calls).toEqual([[undefined], [true], [false]])
 		w.unmount()
-		expect(w.emitted("visibility")?.at(-1)).toEqual([undefined])
+		expect(visibility.mock.calls).toEqual([[undefined], [true], [false], [undefined]])
 	})
 
 	test("a refused accept opens the error snack and the sheet stays", async () => {
