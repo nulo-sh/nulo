@@ -138,3 +138,25 @@ PrivateFPC package stays and freezes its own artifact). Evidence gathered for th
   closing brace (the messaging listener is at `:24`); Arc 4.3 refreshes it.
 - **Not done:** no public node was read (the rules forbid it); the nodes' 6.1.0 versions stay the
   orchestrator's reading.
+
+### Revision 2 review (one prompt file to both legs)
+
+- Codex (`gpt-6.1-sol`, high, read-only), session `01a2665a-ccc5-…`: conditional approve. Blocking F1 (seeding
+  simulates private metadata getters under the account before any check: `descriptors.ts:150-169`,
+  `token/service.ts:859-907`, `seeder.ts:655-676`), F2 (upstream keeps the first copy of a class:
+  `contract_store.js:85-100,133-147`), F3 (the first-digest rule had no durable home), F4 (cache unbounded
+  over successive lists). Should-fix: download deadlines and isolation; the mutation gate (a flag change keeps
+  the class id); the store-policy framing. Q4 and Q5: no finding. All verified at the cited lines; applied.
+- Gemini: `GEMINI: answered (neon high rev=30c7f67 in=280955 out=62504 cached=3961141 tools=100 9m8s)`.
+  Conditional approve. Blocking Q1-1 (= F1), Q2-1 (= F3), Q2-2 (= F2), Q3-1 (`read-capped.ts:15-39`
+  returns decoded text, so hashing it is not hashing the wire bytes; no deadline), Q4-1 (pins read from one
+  workspace while three declare the package; today all three resolve one store entry, checked with
+  `readlink -f`, but a later peer context could split them, so the digest is read from each). Should-fix,
+  applied: fake balances and history in § e, the floor bound, backup shedding and restore through the
+  `listed` source, classes pushed at host start (`token-list/service.ts:127-132` loads without an event), the
+  e2e host's flattened `_headers` (`fixtures/token-list.ts:145-150`), per-entry tolerance, citations
+  (`privacy.md:451`, `selfpay-phase.ts:83`, `pxe/artifact-debug-info.ts`). Not applied: Q4-2 (a unit pin of
+  `PrivateFPCContract.artifact`): the fixture and the playground refuse a non-canonical derived address at
+  run time (`fixtures/aztec.ts:638`, `phase.ts:99`). Gemini's claim that a material privacy bump forces
+  re-acceptance does not hold: CLAUDE.md § Terms acceptance derives status from the Terms alone.
+- No `tree=` mark; no file was edited while either leg ran.

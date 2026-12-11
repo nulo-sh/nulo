@@ -53,8 +53,9 @@ the reviewers will say until asked, and a rejected update blocks every later upd
 
 - **A (recommended): freeze now, ask first, build when it is needed.** Ship Arcs 1–2 now. Put the question,
   with the drafted store text, to Mozilla's reviewers and to Chrome's developer support. Build the download
-  (Arcs 3–5) when the first later token release exists and neither store has objected. Today no later
-  token release exists, so nothing is lost by waiting.
+  (Arcs 3–5) only when the first later token release exists and both stores have answered yes; silence is
+  not a yes, and without one you choose again between B and C. Today no later token release exists, so
+  nothing is lost by waiting.
 - **B: build it right after the freeze.** Test it with the 6.0.0 Token served as if it came from the list,
   in a test-only build. Declare it at the next store submission and accept the rejection risk.
 - **C: freeze now, and build later releases' Tokens into the extension instead** (the plan's first
@@ -78,11 +79,13 @@ newer Aztec.
 ## O9. Limiting what the token list's key can do once it can name contract code
 
 Today the list's signing key can only point at token contracts whose code ships inside Nulo. Under B, the
-key, with the server, can make every wallet download a contract of its choosing and run its read-only
-functions (the balance check) with no click, because listed tokens are added to every profile
-automatically. That code stays inside the contract sandbox, but it reads what any contract can read and
-can leak it through the node queries it makes; and the descriptions the wallet uses to show a send come
-with it. A send still needs your approval in its window.
+key, with the server, can make every wallet download a contract of its choosing and run it with no click,
+because listed tokens are added to every profile automatically: reading the token's name, symbol, decimals
+and balance runs the contract's code under the person's account, and the symbol check happens only after.
+That code stays inside the contract sandbox, but it reads what any contract can read and can leak it
+through the node queries it makes. It also decides what the wallet shows for that token: any balance, any
+incoming transfers, and what Send's ordinary-looking transfer really does. A send still needs approval in
+its window.
 
 - **A (recommended): a second key, kept offline, must also sign every contract entry.** The online key
   that signs routine list updates can then no longer add code. You sign once per new token release (about
@@ -94,10 +97,14 @@ with it. A send still needs your approval in its window.
 
 ## O10. Where downloaded contract files are kept
 
-- **A (recommended): one shared copy on the device,** outside every profile, reused by all of them. The
-  files are public and, with O11's A, every wallet holds the same ones, so this reveals nothing beyond the
-  public list. Profile and network resets keep it. Backups do not change: a contract a profile uses travels
-  in the full backup as today, and is the first thing left out when a backup is too large.
+- **A (recommended): one shared copy on the device,** outside every profile, reused by all of them: at most
+  the 8 files the current list names, plus a small permanent record of which file each contract version
+  had, so a later list can never swap one. The files are public and, with O11's A, every wallet holds the
+  same ones, so this reveals nothing beyond the public list. Profile and network resets keep it. A full
+  backup carries a listed contract a profile uses, and leaves it out first when the backup is too large,
+  since the list can supply it again. If an app registered a different copy of that contract in a profile
+  before the list named it, that profile does not use the listed token (Nulo keeps the first copy it was
+  given there).
 - **B: inside each profile's encrypted per-network store.** Downloaded again per profile and network, and a
   copy an app registered earlier would win over the signed one.
 - **C: a new encrypted storage entry per profile.** One more stored format to version and migrate,
