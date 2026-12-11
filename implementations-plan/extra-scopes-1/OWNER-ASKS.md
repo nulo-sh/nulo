@@ -13,7 +13,7 @@ Surface: what an app may reach. Option B adds a line to the window where you app
   - You observe: nothing new.
   - Stored: for each app, the list of addresses it registered with a key (32 at most per network), sealed with the registration count the wallet already keeps. It is never in a backup and never in a log.
 - **B. As A, and only for the calls whose permission lists them (recommended).**
-  - The app observes: when it asks for permissions, it adds the escrows to the call's permission, or "all of mine" (`'*'`). A send that names its own escrow for that call reaches the approval window. The permission it gets back says exactly what the wallet allows. An app with one escrow per bid asks for "all of mine" once.
+  - The app observes: when it asks for permissions, it adds the escrows to the call's permission, or "all of mine" (`'*'`). A send that names its own escrow reaches the approval window when every call in it has that permission. An app whose permission covers every call (`'*'`) must ask again with the escrows listed. The permission it gets back says exactly what the wallet allows. An app with one escrow per bid asks for "all of mine" once.
   - You observe: one new line under that call's permission. A wording to approve or change: "Can also use the funds of contracts this app registered with their own keys." That is a screen change, so it needs your sign-off.
   - Stored: A's list, plus that field on the stored permission.
   - Why recommended: Aztec's standard puts this permission on the call's permission. B is that standard, with your other accounts and other apps' keys always kept out.

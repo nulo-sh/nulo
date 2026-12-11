@@ -25,7 +25,7 @@ post_implementation_hardening: not scheduled
 ## Outcome & Quality Bar
 
 - **For whom:** a dApp that keeps funds in contracts with keys of their own (the aztec-standards `Escrow` pattern), and the person who sends through it.
-- **Excellent:** (1) a send naming a contract the same app registered with its key reaches the approval window, is estimated and proves; (2) a send naming the person's unapproved account, a key another app registered, or an address the app never registered with a key, is refused with 4100 before any window or PXE work, even when the app's grant lists it. The tests below prove both.
+- **Excellent:** (1) a send naming a contract the same app registered with its key reaches the approval window, is estimated and proves; (2) a send naming the person's unapproved account, a key another app registered, or an address the app never registered with a key, is refused with 4100 before any window or PXE work, even when the app's grant lists it. The red test proves the admission and refusal at the dispatcher and the scopes it forwards; estimation and proving are the e2e's (phase 3).
 - **Good enough:** a contract whose keys the PXE lost (a restore on another device, a network reset) is refused until the app registers it again.
 
 ## Reproduction
@@ -55,8 +55,8 @@ Every option keeps session accounts admitted in any scope field, as today, and l
 
 | | A. Own keys | B. Own keys, as the grant lists them (recommended) | C. Any non-person key the wallet holds |
 |---|---|---|---|
-| A non-session entry of `additionalScopes` (sendTx, simulateTx) or of executeUtility's `scopes` is admitted when | this app registered that address with its key on this profile and chain | as A, and a granted pattern matching one of the call's or send's calls, in the grant that covers them all, lists it or `'*'` | the PXE holds its keys and it is not one of the person's accounts |
-| Grant | cannot be honest: aztec.js reads no field as "none", a list as "only these", `'*'` as "all known"; A admits by key, whatever the grant says | the approved list or `'*'`, echoed and enforced; `'*'` admits only A's set; a grant with no field admits none | as A |
+| A non-session entry of `additionalScopes` (sendTx, simulateTx) or of executeUtility's `scopes` is admitted when | this app registered that address with its key on this profile and chain | as A, and in one grant covering every call, each call's matching pattern lists it or `'*'` (the PXE gets one scope set for the whole send, `tx-request-builder.ts:255`) | the PXE holds its keys and it is not one of the person's accounts |
+| Grant | cannot be honest: aztec.js reads no field as "none", a list as "only these", `'*'` as "all known"; A admits by key, whatever the grant says | the approved list or `'*'`, echoed and enforced; `'*'` admits only A's set; no field admits no non-session scope; an outer `scope: '*'` grants none | as A |
 | Stores | per profile, chain and app: the addresses it registered with a key (≤ 32, in the sealed registration-counts row; additive mark) | A's record, plus the field on stored grant patterns (`capabilityGrants` is kept as stored, `dapp-session/spec.ts:116`: a golden carrying it) | nothing |
 | Window | nothing new | one line under a pattern with the field (wording: Q1) | nothing new |
 | Boundary | held: only keys the app supplied | held, as A, and per pattern | **crossed**: app X names app Y's escrow and the shared PXE uses Y's keys in X's call (`aztec-runtime/src/pxe/scope-guard.ts:11-15` checks registration, not the app) |
@@ -64,12 +64,12 @@ Every option keeps session accounts admitted in any scope field, as today, and l
 
 **Baseline, not an option:** keep refusing. The pattern stays impossible on Nulo; #2055 closes as a known limit.
 
-**Recommendation: B.** aztec.js puts this permission on the capability pattern, per function. Under B the request, the window, the stored grant, coverage and the send check read one value, and the record keeps the key boundary under it. Under A the grant misstates what the wallet admits, under any echo. C cannot tell whose key a PXE account is. B costs over A one field through projection and coverage, one check in the send's scope path and a window line. An app with one escrow per bid asks `'*'` once.
+**Recommendation: B.** aztec.js puts this permission on the capability pattern, per function. Under B the request, the window, the stored grant, coverage and the send check read one value, and the record keeps the key boundary under it. One deliberate exception to aztec.js, kept from today: session accounts pass without being listed (the standard says "beyond the sender's"). Under A the grant misstates what the wallet admits, under any echo. C cannot tell whose key a PXE account is. B costs over A one field through projection and coverage, one check in the send's scope path and a window line. An app with one escrow per bid asks `'*'` once.
 
 ## Architecture & Implementation (option B; after the owner's word)
 
 - **Record.** `RegistrationAllowance.admit` takes the keyed address and adds it to the app's list in the same locked write that spends the count; `ChainCountsSchema` gains an optional `keyed: Record<origin, address[]>`; `keyedOf(profileId, chainId, origin)` reads it. Recording before the PXE write records a verified key (`registration-executor.ts:206-214`), not a completed registration; a missing key fails the PXE scope guard. Lifecycle: `purgeForChain` on a network reset (`network-reset/service.ts:547`) and the profile purge clear it. A deleted network keeps it, as it keeps sessions and counts (`dapp-session/service.ts:563-566`).
-- **Bridge.** `patternOf` keeps `additionalScopes` (field addresses or `'*'`); `scopeCovers` covers a requested list only from a held `'*'` or a superset. `IDappSessionWriter` gains `keyedRegistrationsOf(origin, profileId, chainId)`, read once per dispatch, only when a scope field names a non-session entry. `enforceScopeWithSession` checks such an entry against that set and the grant, compared as field addresses (`sameFieldAddress`).
+- **Bridge.** `patternOf` keeps `additionalScopes` (field addresses or `'*'`); `scopeCovers` covers a requested pattern's field only from a held pattern whose field is `'*'` or a superset; an outer `scope: '*'` (`capability-negotiation.ts:61`) covers the call targets but never a requested field, for transactions and both simulation holders alike. `IDappSessionWriter` gains `keyedRegistrationsOf(origin, profileId, chainId)`, read once per dispatch, only when a scope field names a non-session entry. `enforceScopeWithSession` checks such an entry against that set and the grant, compared as field addresses (`sameFieldAddress`): one grant must cover every call with a pattern that lists the entry or `'*'`.
 - **Downstream:** each place that assumes every scope is a wallet account changes (upstream `EmbeddedWallet.buildAccountOverrides` filters the same way).
   1. `tx-request-builder.ts:302-313` resolves only scopes with an account row. A lookup tells "no row" from a storage or derivation failure.
   2. The stub lists of classic and NO_FROM discovery (`authwit-discoverer.ts:126-135`, `dapp-send-estimation.ts:390-394`) keep only wallet accounts.
@@ -94,7 +94,7 @@ Every option keeps session accounts admitted in any scope field, as today, and l
 
 ## Phases (after the owner's answer; option B)
 
-1. **Record and rule.** Record, bridge rule, projection, coverage and the storage mark with goldens. Tests: the red file goes green; `scope-enforcement.test.ts` gets one case per refused class and the grant-not-listed case; `capability-negotiation` coverage gets the field; `registration-allowance.test.ts` covers the record and its clear. **Gate:** `bun run lint && bun run typecheck:all && bun run test:all`; `bun run baseline:storage -- --additive "<why>"` green.
+1. **Record and rule.** Record, bridge rule, projection, coverage and the storage mark with goldens. Tests: the red file goes green; `scope-enforcement.test.ts` gets one case per refused class, the grant-not-listed case and a two-call send where only one call's pattern lists the entry; coverage tests get the field and a held outer `'*'` that must re-ask; `registration-allowance.test.ts` covers the record and its clear. **Gate:** `bun run lint && bun run typecheck:all && bun run test:all`; `bun run baseline:storage -- --additive "<why>"` green.
 2. **Downstream and window.** The downstream changes, each with a unit test: the stub lists without the escrow; the build skips it; a mixed `[account, escrow]` scope list through the registrar. The window line on the owner's wording, with a component test on a wire-shaped grant and a screenshot. **Gate:** as phase 1, plus `bun run --cwd apps/extension build-storybook` if an import moves.
 3. **E2E.** One network scenario (I2): an escrow named in `additionalScopes` is estimated, proven and spent. A cheaper layer cannot prove the PXE's use of the keys (COMPOSITION-TESTS D2). Estimate 90 s. **Gate:** `NODE_OPTIONS=--dns-result-order=ipv4first bun run e2e:agent tests/e2e/network/<file>.test.ts`; Firefox twin if a fixture changes.
 
@@ -107,10 +107,12 @@ Every option keeps session accounts admitted in any scope field, as today, and l
 | D3 | Each refused address is listed in the grant; an unregistered listed address is a control | controls with unlisted addresses | Codex r1: a grant-only rule would pass the weaker controls |
 | D4 | Registrar skips held scopes, registers wallet accounts, refuses a missing non-wallet scope | refuse any scope with no account row | Codex r1: a mixed `[account, escrow]` list would be refused while valid (`client.ts:272`) |
 | D5 | No -32603 change here | a typed assertion envelope | a new dApp-facing contract; the cause is the missing scope |
+| D6 | Every call's pattern must list a non-session entry; an outer `'*'` never covers a requested field | one matching call admits it; outer `'*'` covers all | Codex r2: one scope set serves every call, so one listing call would hand the entry to an unlisted one; an outer `'*'` would mark the request covered and strand it |
 
 ## Audit verdicts
 
 - **Codex r1** (gpt-6.1-sol, high): approve with changes; recommends B. Accepted, verified in the tree: A's grant cannot be honest (D1); coverage and the stored-grant answer drop the field (Claims); the registrar's mixed-scope refusal (D4); weak controls and unchecked forwarded scopes (D3, test updated); the -32603 trace (corrected); deletion keeps counts (Record); "the app could already spend it" too strong (Security); F2/F3 precision; `decode-authwit-effects.ts` comment; I3 narrowed. Q4 added from its asks.
+- **Codex r2** (resume, verification): approve with changes. Accepted and applied, no further round: per-call listing (D6), outer `'*'` coverage (D6), the session-account exception stated, the red test's reach stated. Every round-1 fix verified correct.
 - **Gemini** (neon): `GEMINI: unavailable (limit …)`; out of this loop (lessons/phase-0.md).
 
 ## Post-implementation
