@@ -11,7 +11,6 @@ const network = {
 	pxeGeneration: "gen-A",
 }
 
-/** A PXE holding the keys of `held`. */
 const pxeHolding = (...held: string[]) =>
 	({ getRegisteredAccounts: async () => held.map((address) => ({ address: { toString: () => address } })) }) as unknown as IPXE
 
@@ -47,7 +46,7 @@ describe("createScopeRegistrar", () => {
 
 	test("a scope the PXE lacks with no account row is refused as unregistered and registers nothing", async () => {
 		const deps = makeDeps()
-		await expect(createScopeRegistrar(deps, deps)(pxeHolding(), network, ["0xforeign", "0xa"])).rejects.toBeInstanceOf(
+		await expect(createScopeRegistrar(deps, deps)(pxeHolding(), network, ["0xa", "0xforeign"])).rejects.toBeInstanceOf(
 			ContractNotRegisteredError,
 		)
 		expect(deps.ensureRegistered).not.toHaveBeenCalled()

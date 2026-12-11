@@ -314,7 +314,10 @@ export class TxRequestBuilder {
 		const accounts = [sender]
 		for (const scope of scopes) {
 			if (scope.toString() === sender.toString()) continue
-			if (!(await this.accountService.getAccount(fence.profileId, chainId, scope.toString()))) continue
+			const row = await this.accountService.getAccount(fence.profileId, chainId, scope.toString())
+			// A deleted profile's rows read as absent, which must never pass for a keyed contract.
+			fenceChecks(this.profileService, fence).assertLive()
+			if (!row) continue
 			const account = await this.resolveAccount(fence, chainId, scope.toString())
 			await account.ensureContractRegistered(pxe)
 			accounts.push(scope)

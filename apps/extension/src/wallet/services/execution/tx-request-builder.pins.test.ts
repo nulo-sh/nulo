@@ -572,6 +572,15 @@ describe("each scope account's contract is in the PXE before a run stubs it", ()
 		})
 		expect(noFrom.accountScopes).toEqual([ACCOUNT_ADDR])
 	})
+
+	test("a session that ends while a scope's account row is read throws, never reading the scope as keyed", async () => {
+		withOther()
+		h.deps.accountService.getAccount.mockImplementation((async () => {
+			h.deps.profileService.isFenceLive.mockReturnValue(false)
+			return undefined
+		}) as never)
+		await expect(standard([OTHER.toString()])).rejects.toBeInstanceOf(SessionEndedError)
+	})
 })
 
 describe("selector binding: the dApp's name must be the selector's function", () => {

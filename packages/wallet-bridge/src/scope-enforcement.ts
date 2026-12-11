@@ -64,8 +64,8 @@ function validateAccountScopes(
 	}
 }
 
-/** Whether the method's request names, in any account list, an entry that is not a session account:
- *  only then does the dispatcher read the app's keyed contracts. */
+/** Whether the method's keyed scope field names an entry outside the session: only then does the
+ *  dispatcher read the app's keyed contracts. */
 export function namesNonSessionScope(methodName: MethodName, args: unknown[], sessionAccounts: Set<string>): boolean {
 	const rule = Object.hasOwn(KEYED_SCOPE_RULES, methodName) ? KEYED_SCOPE_RULES[methodName] : undefined
 	if (!rule) return false

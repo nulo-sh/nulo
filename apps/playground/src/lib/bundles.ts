@@ -115,8 +115,6 @@ function buildCapabilities(id: BundleId): unknown[] {
 			]
 		}
 		case "transaction-keyed":
-			// An app keeping funds in contracts with keys of its own: their withdraw may use every
-			// contract the app registered with its key.
 			return [
 				{ type: "accounts", canGet: true, canCreateAuthWit: true },
 				{ type: "contracts", contracts: "*", canRegister: true, canGetMetadata: true },

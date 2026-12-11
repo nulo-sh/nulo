@@ -109,6 +109,19 @@ describe("RegistrationAllowance", () => {
 		expect(await allowance.keyedOf("p1", 2, APP)).toEqual([])
 	})
 
+	test("a plaintext row's keyed list is never read nor sealed; its counts are, and a write drops the list", async () => {
+		const { area, allowance, spend, stored } = setup()
+		const escrow = `0x${"0e".repeat(32)}`
+		await area.set({ [KEY]: JSON.stringify({ "1": { total: 1, apps: { [APP]: 1 }, keyed: { [APP]: [escrow] } } }) })
+		expect(await allowance.keyedOf("p1", 1, APP)).toEqual([])
+		expect(await allowance.sealLegacy("p1")).toBe(0)
+		expect(isSealedText((await area.get(KEY))[KEY])).toBe(false)
+		expect(await allowance.keyedOf("p1", 1, APP)).toEqual([])
+		await spend(1)
+		expect(isSealedText((await area.get(KEY))[KEY])).toBe(true)
+		expect(await stored()).toEqual({ "1": { total: 2, apps: { [APP]: 2 } } })
+	})
+
 	test("clearChain removes one chain's counts and purgeProfile one profile's", async () => {
 		const { allowance, spend, stored } = setup()
 		await spend(2, APP, 1)

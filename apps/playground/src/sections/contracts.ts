@@ -51,9 +51,7 @@ export function renderContracts(): string {
 	`
 }
 
-/** An aztec-standards Escrow whose salt is the acting account, so only that account may withdraw,
- *  with keys of its own from `pg-input-escrowSecret` (random when empty), registered with its secret
- *  key so the wallet can read and spend its notes. Not deployed: it has no initializer. */
+/** Escrow lets only its salt withdraw and needs no deployment: it has no initializer. */
 async function registerEscrow(): Promise<{ address: string }> {
 	const wallet = getWallet()!
 	const owner = getInput("simFrom") || getState().selectedAccount

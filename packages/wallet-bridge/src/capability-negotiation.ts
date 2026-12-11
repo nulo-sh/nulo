@@ -53,7 +53,7 @@ function listCovered(requested: "*" | readonly unknown[], held: ReadonlyArray<"*
 	return requested.every((id) => held.some((list) => list === "*" || list.some((x) => sameFieldAddress(String(x), String(id)))))
 }
 
-/** Whether a held pattern's `additionalScopes` admits every address a requested one names. */
+/** An empty requested list asks for no address, as an absent field does. */
 function additionalScopesCover(held: ScopePattern["additionalScopes"], requested: ScopePattern["additionalScopes"]): boolean {
 	if (requested === undefined || requested.length === 0) return true
 	if (held === "*") return true

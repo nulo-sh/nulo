@@ -1,6 +1,6 @@
 import { ScopeViolationError } from "@nulo/extension-messaging/errors"
 import { z } from "zod"
-import type { SealedEntityStorage } from "@/wallet/storage/sealed-entity-storage"
+import { isSealedText, type SealedEntityStorage } from "@/wallet/storage/sealed-entity-storage"
 import { Lock } from "@/wallet/utils"
 import { isRecord } from "@nulo/wallet-core/guards"
 
@@ -42,6 +42,22 @@ function keyedOf(chain: RegistrationCounts[string] | undefined, origin: string):
 	return chain?.keyed !== undefined && Object.hasOwn(chain.keyed, origin) ? chain.keyed[origin] : []
 }
 
+/** Keyed lists postdate this root's seal, so a plaintext row holding one was planted by a storage
+ *  writer: its counts read, its list never does and is never sealed. */
+function plaintextHoldsKeyed(raw: string | undefined): boolean {
+	if (raw === undefined || isSealedText(raw)) return false
+	try {
+		const parsed: unknown = JSON.parse(raw)
+		return isRecord(parsed) && Object.values(parsed).some((chain) => isRecord(chain) && Object.hasOwn(chain, "keyed"))
+	} catch {
+		return false
+	}
+}
+
+function withoutKeyed(counts: RegistrationCounts): RegistrationCounts {
+	return Object.fromEntries(Object.entries(counts).map(([chainId, { keyed: _planted, ...chain }]) => [chainId, chain]))
+}
+
 /**
  * The registrations dApps have made on each of a profile's chains. Every admitted call spends one,
  * a repeat included, except a keyed registration of an address already on the app's list, so whether
@@ -53,9 +69,15 @@ export class RegistrationAllowance {
 	/** `rows` is the sealed counts root, one row per profile at the profile's id. */
 	public constructor(private readonly rows: SealedEntityStorage<unknown>) {}
 
-	/** Seals the profile's plaintext counts under the lock every writer holds. */
-	public sealLegacy(profileId: string): Promise<number> {
-		return this.rows.sealLegacy(profileId, (fn) => this.lock.withLock(fn))
+	/** Seals the profile's plaintext counts under the lock every writer holds; a planted keyed list
+	 *  stays plaintext until the next write drops it. */
+	public async sealLegacy(profileId: string): Promise<number> {
+		const planted = plaintextHoldsKeyed(await this.rows.rawValue(profileId))
+		return this.rows.sealLegacy(
+			profileId,
+			(fn) => this.lock.withLock(fn),
+			(id) => planted && id === profileId,
+		)
 	}
 
 	/** Spends one of `origin`'s registrations on the chain, or refuses, writing nothing, once the app's
@@ -103,6 +125,8 @@ export class RegistrationAllowance {
 	/** A row that does not parse or open reads as none; a failed storage read propagates, so it never
 	 *  resets the counts. With no row keys every write refuses, so no reset follows a keyless read. */
 	private async read(profileId: string): Promise<RegistrationCounts> {
-		return decodeRegistrationCounts(await this.rows.get(profileId))
+		const stored = await this.rows.readStorageId(profileId)
+		const counts = decodeRegistrationCounts(stored?.row)
+		return stored?.located.sealed ? counts : withoutKeyed(counts)
 	}
 }
