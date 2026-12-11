@@ -8,3 +8,4 @@
 2026-12-11T15:58:16Z step 4 triple audit closed; step 5 final fresh passes
 2026-12-11T16:10:12Z step 5 final passes closed: codex approve, gemini approve
 2026-12-11T16:10:57Z approval gate: plan staged, check:plans green
+- 2026-12-11T18:25:01Z revision 2: owner answers applied (D1, D3 reversed); plan and OWNER-ASKS rewritten; review next

@@ -1,8 +1,8 @@
 ---
 plan: artifact-lines-1
 tier: deep
-status: awaiting owner approval
-base: dev @ d43142b30
+status: awaiting owner approval (revision 2, after the owner's answers of 2026-12-11)
+base: dev @ d43142b30 (facts re-read at dev 9e0609210; the two commits between touch no artifact path)
 trunk: dev
 driver: claude-code
 claude_model: opus
@@ -16,584 +16,581 @@ post_implementation_standard: implementations-plan/README.md § Post-implementat
 
 # Carry contract artifacts across Aztec version lines
 
+## Status
+
+Revision 1 was put to the owner as asks O1–O6. The owner's answers of 2026-12-11, quoted in full:
+
+- O1: "Download beside the list, but we should have one pointer per version, bc if not it will be huge."
+- O6: "Do we then need to do this? If I'm the owner of private-fee-juice, maybe there is a better way? And
+  actually I need to freeze the artifact on private-fee-juice, and just update it's javascript part. Thoughts? "
+- O5: "Read my previous answer"
+- Approval: "Read my previous messages, and adjust the plan if needed?"
+- Earlier the same day, on timing: "yeah, no bump until 6.2.0 aztec.js exists, but all the other work we've
+  talked about (freezing artifacts) should go in either way. I had been postponing it."
+
+The owner reversed D1 (tokens: B, artifacts beside the signed list) and D3 (the PrivateFPC package stays;
+the freeze happens in it); this revision follows. It awaits approval again; `OWNER-ASKS.md` leads with O7.
+
 ## Summary
 
-The wallet takes every contract artifact from npm packages pinned to the Aztec line, so a line bump
-replaces all of them. That is right for code that must agree with the network (the PXE, the protocol
-and standard contracts) and wrong for bytecode that an existing address or deployed instance commits
-to. This plan freezes the second kind on the 6.0.0 line, now; the line bump comes later and is not an
-arc:
+The wallet takes every contract artifact from npm packages on the Aztec line, so a line bump replaces
+all of them. That is right for code that must agree with the network, and wrong for bytecode an address
+or a deployed instance commits to. Four arcs, in order:
 
-1. **Arc 1 — PrivateFPC freeze.** Vendor the 6.0.0 PrivateFPC artifact byte-exact into
-   `packages/aztec-runtime`, read it everywhere, remove `@alejoamiras/private-fee-juice` from the
-   repository, and prove the frozen bytes natively in the prover-ON canary job.
-2. **Arc 2 — standards-token catalog.** Vendor the aztec-standards 6.0.0 Token as the one entry of an
-   append-only record keyed by class id, and route every consumer through that record. A later
-   standards release is then one appended entry, and 6.0.0 tokens keep working beside it.
+1. **Arc 1 — PrivateFPC pins and native canary (now).** The package stays and keeps the bytes (§ Handoff);
+   the wallet adds raw-digest, class-id and oracle pins to the address and digest it already pins, and a
+   prover-ON canary proves the 6.0.0 bytecode on each line.
+2. **Arc 2 — the 6.0.0 Token freeze (now).** The 6.0.0 Token stays compiled in, from
+   `@aztec-foundation/aztec-standards` held at `6.0.0` under the same pins; production stops running the
+   package's generated TypeScript.
+3. **Arc 3 — class entries on the signed list.** An additive revision of `nulo-token-list/1`: one entry
+   per token class, naming the sha256 and size of a file under `tokens.nulo.sh/v1/artifacts/`; publisher
+   checks and host.
+4. **Arc 4 — the wallet's download path.** Fetch, verify (size, digest, class id, oracle major), keep, and
+   support the listed classes; the store declarations and Privacy Policy change in the same arc. Screens
+   change only as the owner picks (O12, Arc 5).
 
-A token class outside the record keeps today's path: a dApp registers its artifact. Delivering
-artifacts beside the signed token list is rejected (§ Token classes across lines). The SponsoredFPC
-question belongs to the bump, because its answer depends on what the Testnet funds then.
+Arcs 1–2 depend on nothing in B and start on approval; Arcs 3–4 wait for O7 (store policy, timing) and O9–O11.
 
 ## Outcome & Quality Bar
 
-- **For whom.** A person holding funds in a 6.0.0 account, Private Fee Juice credit or a listed token
-  when the wallet moves to a later Aztec line; and the maintainer who runs the next `aztec-update`.
-- **Excellent looks like:**
-  - After a JavaScript-only bump, no frozen address, class id or artifact byte moves: the freeze tests
-    pass with zero pin edits, and the prover-ON canaries prove the account, the PrivateFPC and the
-    standards Token on both browsers.
-  - Admitting a token class from a later standards release is one appended entry plus its evidence,
-    and leaves every earlier entry and every listed token working.
-  - Each frozen file states where it came from (package, tarball integrity, and its SLSA source commit
-    where the package has one) and what pins it, so a reviewer can re-derive it without trusting the
-    repository. The account's record keeps its honest "no attestation" line.
-  - No arc changes a screen, a stored shape, the token-list format, a published package, the
-    extension's shipped size or a store declaration.
-- **Good enough.** No new delivery channel, no screen work, no contract upgrades, and no answer to an
-  oracle-major move (§ Known limits).
+- **For whom.** A person holding a 6.0.0 account, Private Fee Juice credit or a listed token when the
+  wallet moves to a later line; the list's publisher; the next `aztec-update`'s maintainer.
+- **Excellent looks like:** after a JavaScript-only bump no address, class id or artifact byte the wallet
+  depends on moves (pins green with zero edits; prover-ON canaries for the account, the PrivateFPC and the
+  standards Token on both browsers); a package release with other artifact bytes reds a test before any
+  address moves; a later standards class reaches wallets by a signed list entry, with no release, while
+  every bundled class, listed token and older wallet keeps working; the list key's added authority is
+  stated, bounded as the owner picks (O9), and declared in the release that ships it.
+- **Good enough.** No answer to an oracle-major move (§ Known limits); no contract upgrades.
 
 ## Inventory
 
-"Bump" means a move of the Aztec line with no network reset. Class ids are measured in `recon.md`.
+"Bump" means a move of the Aztec line with no network reset. Class ids in `recon.md`.
 
-| Artifact (source today) | Identity it fixes | Who depends on it | A bump today | Caught by | Disposition |
+| Artifact (source) | Identity it fixes | Who depends on it | A bump today | Caught by | Disposition |
 |---|---|---|---|---|---|
-| SchnorrAccount (vendored) | every account address | accounts, funds, account files, backups | nothing moves | `artifact-freeze.test.ts`, `derivation-vectors.test.ts`, two canaries | frozen already |
-| PrivateFPC (`private-fee-juice` `target/`) | address `0x0516…6915` (class `0x2288…`, salt 1, deployer zero) | Private Fee Juice credit (notes under that address), unleashed's bridge, stored PrivateFpc rows (`fpc/service.ts:301-314`), the fee window | the package must move (exact Aztec peers) and its own manifest moves the address with each bump | `protocol-fpcs.test.ts` | **freeze** (Arc 1) |
-| aztec-standards Token (alias + `Token.js`, one file loaded twice) | class `0x2ff0…ea9f`; slots 3/5; balance-note slot `0x7`; Transfer event | seven listed tokens (three on Mainnet), user-added tokens, public-transfer scanning, the Send check | holdable (no Aztec deps); a standards bump replaces the class and strands every deployed token | `default-tokens.test.ts`, `token-list-pins.test.ts` | **freeze, append-only** (Arc 2) |
-| SponsoredFPC (`noir-contracts.js`, salt 0) | `0x2d8fff…69d3` on Testnet; the sandbox's genesis sponsor locally | sponsored fees on Testnet and the Local Network, stored sponsor rows | moves to `0x2d6d5d…c761` at 6.1.0; the Local Network follows correctly, the Testnet may not | `protocol-fpcs.test.ts` | decide at the bump (§ The bump) |
-| FeeJuice, Class/Instance registries (`protocol-contracts`) | protocol classes at addresses 1–3 | the network; the PrivateFPC calls FeeJuice | unchanged 6.0.0 → 6.1.0 | rollupVersion probe (runbook Phase 0) | follow the line |
-| AuthRegistry, MultiCallEntrypoint, HandshakeRegistry (`standard-contracts`) | the PXE's three preloaded canonical instances (`pxe-provided.test.ts:13-26`) | authwits, entrypoint, handshake sync | unchanged 6.0.0 → 6.1.0 | `pxe-provided.test.ts`, `handshake-delivery.sources.test.ts`, canaries | follow the line |
-| PublicChecks (`standard-contracts`) | a catalog class, not preloaded | public checks a dApp call reaches | unchanged 6.0.0 → 6.1.0 | catalog wiring only | follow the line |
-| Sample Token, NFT, FPC (`noir-contracts.js`) | sample classes | dApps that skip registration; the notes viewer's labels | every class moves at 6.1.0 | none for identity | follow the line (O3) |
-| Stub Schnorr account (`accounts`) | none (simulation only) | fee estimation | follows | `stub-overrides.test.ts` | follow the line |
-| dApp- or backup-supplied artifacts | the class an instance commits to | contracts outside the bundle | stay in the per-profile, per-chain PXE store | `registration-executor.ts:201`, `account-state/service.ts:560` | unchanged |
+| SchnorrAccount (vendored) | every account address | accounts, funds, files, backups | nothing moves | `artifact-freeze.test.ts`, KAT, two canaries | frozen already |
+| PrivateFPC (`private-fee-juice` `target/`, alias `@private-fpc-artifact`) | address `0x0516…6915` (class `0x2288…`, salt 1, deployer zero) | Private Fee Juice credit, unleashed's bridge, stored PrivateFpc rows, the fee window | a release for the new line moves the address unless the package keeps the bytes | `protocol-fpcs.test.ts` (address, normalized digest) | **package-held, pinned** (Arc 1) |
+| aztec-standards Token (alias `@wonderland-token-artifact` + `Token.js`) | class `0x2ff0…ea9f`; Transfer event | all seven listed tokens, user-added tokens, public-transfer scanning, the Send check | no Aztec deps, holdable; a standards release replaces the class | `default-tokens.test.ts`, `token-list-pins.test.ts` | **compiled in, held at 6.0.0** (Arc 2) |
+| Later token classes | their class ids | tokens deployed from later standards releases | not supported unless a dApp registers the artifact | none | **list-delivered** (Arcs 3–4) |
+| SponsoredFPC (`noir-contracts.js`, salt 0) | `0x2d8fff…69d3` on Testnet | sponsored fees, stored sponsor rows | moves at 6.1.0 | `protocol-fpcs.test.ts` | decide at the bump |
+| Protocol (FeeJuice, registries) and standard contracts (AuthRegistry, MultiCall, Handshake, PublicChecks) | protocol and preloaded classes | the network, authwits, entrypoint | unchanged 6.0.0 → 6.1.0 | rollupVersion probe, `pxe-provided.test.ts`, canaries | follow the line |
+| Sample Token, NFT, FPC (`noir-contracts.js`) | sample classes | dApps that skip registration; note labels | every class moves at 6.1.0 | none | follow the line (O3) |
+| dApp- or backup-supplied artifacts | the class an instance commits to | contracts outside the bundle | per-profile, per-chain PXE store | `registration-executor.ts:201` | unchanged |
 
 ## Architecture & Implementation
 
 ### Principle
 
-**Line-bound runtime** follows the Aztec line: everything that must agree with the node and the
-prover. **Deployment-bound bytecode** never follows it: an artifact whose class id an instance or a
-derived address commits to. The second kind becomes vendored data with provenance, pinned by the raw
-sha256 of its file and the class id of its loaded form. Whether it still runs on a new PXE is a
-separate question: the oracle-major tripwire is necessary, the prover-ON canaries are sufficient for
-the paths they run.
+**Line-bound runtime** follows the Aztec line: everything that must agree with the node and the prover.
+**Deployment-bound bytecode** never does: an artifact whose class id an instance or a derived address
+commits to. Its bytes are pinned by the raw sha256 of the file and the class id of its loaded form,
+whatever delivers them (a held npm version, the vendored account, a signed list entry). Whether it still
+runs on a new PXE is separate: the oracle-major tripwire is necessary, the prover-ON canaries are
+sufficient for the paths they run.
 
-### Home and shape of a frozen artifact
+What a class id commits to (`@aztec-labs/stdlib` `dest/contract/artifact_hash.js`, installed 6.0.0): the
+private and utility functions' selectors, bytecode and return types; the contract `name` and `outputs`
+(the events); the public bytecode; each private function's verification-key hash
+(`contract_class.js:33`). It does **not** commit to function flags (`isStatic`, `isInitializer`,
+`isOnlySelf`), parameter names, `errorTypes` or the non-dispatch public ABI. A raw file's `storageLayout`
+is derived from the committed `outputs` on load (`contract_artifact.js:201-225,253`). A class match proves
+the code, not the metadata the wallet reads to build and show calls; a raw-file sha256 proves both.
 
-All new frozen files live under one root, so the chunk rule, the debug-strip list, Biome's ignore
-list, the home-path guard's allowlist and the oracle check name one glob,
-`packages/aztec-runtime/src/artifacts/**/*.json` (the root also holds code, which stays linted):
+### PrivateFPC: the package keeps the bytes, the wallet pins them
 
+The owner's model: every later `@alejoamiras/private-fee-juice` release ships the 6.0.0 artifact byte for
+byte; only its TypeScript and its Aztec peers move. The wallet's production code reads only the artifact
+file (the alias in `apps/extension/vite.shared.ts:64`, `protocol-fpcs.ts:8`, `artifact-catalog.ts`); the
+package's JavaScript runs only in the e2e fixtures (`tests/e2e/fixtures/aztec.ts:635`) and the playground
+(`apps/playground/src/sections/phase.ts:93,110`). Both verified at dev `9e0609210`.
+
+**What the wallet pins.** Exists today in `protocol-fpcs.test.ts`: the derived address, salt and deployer;
+the sha256 of the key-sorted artifact without `file_map` (`e527c5dd…`); the package's
+`canonical-deployment.json` naming the same address and salt; `dist/target` equal to `target/` without
+`file_map`. New, in Arc 1: the raw sha256 of the `target/` file (`bc1e27b0…`, equal to unleashed's pin);
+the class id of its loaded form (`0x2288f658…0c90`); its oracle major equal to the installed PXE's. Order of
+detection on a release with other bytes: the raw digest reds on any byte (even a flag or a reformatted
+file that keeps the address), the normalized digest on any non-debug change, the class id on executable
+code, the address last. A red pin holds the bump; it is never re-pinned to match.
+
+**What the isolated linker does (demonstrated, Bun 1.4.2, the repository's pin).** Probes in a scratch
+tree with `linker = "isolated"` and `@alejoamiras/private-fee-juice@6.0.0` beside the 6.1.0 line: a
+workspace declaring all three peers at 6.1.0 (the extension's shape), one declaring `aztec.js` and `stdlib`
+only (the playground's), and a two-workspace monorepo of both. In each, Bun warns `incorrect peer
+dependency` and binds every peer to the 6.1.0 copy in the workspace's tree; the lockfile holds no 6.0.0
+Aztec package, and after a full install the package's peer links and the workspace's reach the same store
+entries. Only a workspace with no Aztec package at all gets the peers at 6.0.0.
+
+So the runbook's "nests that version's generation beneath it" (`aztec-update` § Gotchas) and the residue
+check's header ("only re-binds … when the consuming workspace DECLARES that package") do not hold on Bun
+1.4.2 for a peer in the workspace's tree, as in all three consumers; Arc 1 corrects both. The real cost of
+holding `6.0.0` is quieter: 6.0.0-built JavaScript on a later `aztec.js` behind a warning, on linker
+behaviour no document promises. What the package declares is O8.
+
+**The bump afterwards.** The wallet takes the package's release for the new line; the pins stay green with
+zero edits. The release is as young as the line, which the bump already resolves under the `aztec-update`
+exception to the age gate (`bunfig.toml` `minimumReleaseAgeExcludes`, naming the package when it moves,
+removed in the same PR and proven by `bun install --frozen-lockfile --force`; `SECURITY.md` § Dependency
+policy). The pins make the artifact independent of the gate; what it lets through unaged is the package's
+JavaScript, which reaches CI's fixtures and the playground, not the shipped wallet. Publishing the release
+seven days before the bump avoids even that.
+
+### The 6.0.0 Token: compiled in, from the held package
+
+**a. The 6.0.0 class stays compiled in.** All seven listed tokens use it (`list.source.json`: four on chain
+`685146337`, three on `2070860441`, every `classId` `0x2ff0939914ff…`), so a fresh install shows them with
+no download and offline, and the freeze the owner wants now does not wait for the download path. Its
+cost is already paid: one class is about 1.2 MB of the 37.1 MB release zip (`nulo-chrome-1.3.0.zip`
+37,149,784 bytes, `nulo-firefox-1.3.0.zip` 37,149,938), about 3 %. Every class from the list instead would
+make a first run depend on `tokens.nulo.sh` for the tokens it shows today and make the PR that removes the
+class a regression for offline use, for no gain.
+
+**b. Frozen by holding the package, not by vendoring.** `@aztec-foundation/aztec-standards@6.0.0` declares no
+dependency and no `exports` (read from the installed `package.json`), an npm version is immutable, and
+`bun.lock` holds its integrity. Holding it at `6.0.0` (the residue check's `STANDARDS_LINE` already does)
+under a raw-sha256 pin (`f18cccf8…`), a class-id pin and the oracle tripwire gives the guarantee
+vendoring gave: the bytes can change only by a reviewed version edit, and then a pin reds. What vendoring
+cost and holding does not: a 5.1 MB file in the repository, the home-path allowlist widened for 132
+runner paths in its `file_map`, a `DERIVED` notices record, a chunk-rule change, an alias rewrite. The
+strongest case for vendoring, surviving registry loss, buys nothing: Mozilla's source rebuild installs
+every other package from npm anyway. A later standards class arrives through the list, never here.
+
+**The wrapper leaves production.** `pxe/public-events.ts:36` imports the package's generated
+`Token.js`, which imports `aztec.js` while the package declares no dependency, so it resolves through the
+store fallback (CLAUDE.md, the linker rule). After a bump that is 6.0.0-generated code on a later
+`aztec.js` in the service worker's indexing path. Arc 2 reads the artifact JSON by its deep path (the
+module the catalog's alias already names, so the build keeps one copy) and takes the Transfer event from
+its committed `outputs`.
+
+### Later token classes: artifacts beside the signed list
+
+The owner chose B with a shape: the list points at one artifact per token contract class and never
+carries, or points at, code per token.
+
+**d. The list format.** An additive revision of `nulo-token-list/1`, not `/v2/`: today's reader ignores an
+unknown payload key (`parse.ts:92-95`) and skips an entry whose class it does not bundle
+(`parse.ts:296-311`), while an unknown `format` refuses the whole list (`parse.ts:244`). A wallet that
+predates the revision therefore reads a newer list exactly as today: every bundled-class token kept, the
+new class's tokens skipped. The payload gains `classes`, an optional array of at most 8:
+
+```json
+{ "classId": "0x…", "release": "@aztec-foundation/aztec-standards@6.2.0", "sha256": "…64 hex…",
+  "bytes": 5098645, "oracleMajor": 33, "metadataSlots": { "symbol": 3, "decimals": 5 } }
 ```
-packages/aztec-runtime/src/artifacts/
-├── frozen.ts                  # FrozenArtifact type only (`import type`); imports no JSON
-├── oracle-major.test-helper.ts        # test-only: reads `file_map` and the installed PXE's major
-├── private-fpc.ts (+ .test.ts)        # FROZEN_PRIVATE_FPC; imports only its JSON      — Arc 1
-├── standards-tokens.ts (+ .test.ts)   # STANDARDS_TOKENS; imports only its entries' JSON — Arc 2
-├── private-fpc/PrivateFPC.json + PROVENANCE.md
-└── standards-tokens/6.0.0/Token.json + standards-tokens/PROVENANCE.md   # one section per entry
-```
 
-One record per module, so a module that reads one record never pulls the other's JSON into its
-graph: the popup reaches `public-events.ts` for a constant (`received-display.ts:9`), and must not
-gain the PrivateFPC through it. Each test pins, per record, the raw sha256, the loaded class id and
-the oracle major against the installed PXE; each starts with `// @vitest-environment node`, because
-the extension's jsdom aggregate also runs `aztec-runtime` tests and bb.js poseidon2 fails under
-jsdom (`apps/extension/vitest.config.ts:46,65`, `default-tokens.test.ts:1-2`).
+- The file is served at `https://tokens.nulo.sh/v1/artifacts/<sha256>.json`; the wallet derives the path
+  from the digest, so the list names no URL and no host. Each class appears once; a token entry's `classId`
+  is bundled or named in `classes`; a `classes` entry names no bundled class and is named by at least one
+  token; `bytes` is at most 16 MiB (a compiled-in ceiling; the largest artifact measured is 7.51 MB raw).
+- The file is the upstream artifact **byte for byte**, as its npm tarball ships it. Its sha256 then equals
+  the tarball file's, which anyone can check against `npm pack`, and the wallet reads the oracle major and
+  the private-address sentinel from its own `file_map` rather than trusting a field. The cost is 0.8 MB on
+  the wire per class (2.00 MB gzip raw against 1.20 MB stripped), once per device; the wallet strips debug
+  info in memory before registering, which keeps the class id (`strip-artifact-debug-info.test.ts`).
+- `oracleMajor` lets a wallet skip a file its PXE cannot run before downloading it; the wallet checks it
+  against `file_map` after. `metadataSlots` serve the publisher's live check (`live-check.ts:100-117`); the
+  wallet ignores them. The balance-note slot is not carried: the wallet derives it from the verified
+  artifact's `storageLayout`, which the class id commits.
+- **Immutability.** A published `classId` keeps its `sha256`, `bytes` and `release` forever; its file is
+  never deleted from `public/`; a class entry leaves the list only with its last token, which raises the
+  floor as any delisting does (`infra/token-list/README.md` § Invariants). A wallet enforces its half:
+  a class keeps the first digest it accepted, and a later list naming another digest for it is refused
+  for that class. The sequence floor already refuses an older list.
+- **Host.** Workers static assets allow 25 MiB a file. `check.ts`'s `SERVED` (`:18`) admits
+  `v1/artifacts/<sha256>.json` when the file's digest is its name and a `README.md` § Artifacts row records
+  it (release, npm tarball integrity, upstream path, sha256, class id, oracle, date), append-only like
+  § Pictures. `_headers` gains `/v1/artifacts/*` with `Cache-Control: public, max-age=31536000, immutable`.
+  The source PR adds the file and its row, so Workers Builds serves the file before any signed list names it.
+- **Publisher checks** (Phase 3.2): the strict parser (`parse.ts:190`) and `checkSource` (`:270`) admit
+  listed classes; a repository test recomputes each class id and checks it fits the wallet's one decoder.
 
-The account stays in `src/account/artifacts/` (its regime record, KAT generator and Mozilla source
-note name that path) and shares only the oracle-major helper. Inside `aztec-runtime` the files are
-imported relatively, as `frozen-artifact.ts` imports the account; the two Vite aliases
-(`vite.shared.ts:63-66`) go. Outside it, three new exports serve the bytes: `./artifacts/private-fpc`
-and `./artifacts/standards-tokens` (the records, for `apps/extension`), and `./artifacts/*.json` (the
-raw files, for the e2e fixtures and the playground). A Biome `noRestrictedImports` override on
-`apps/playground/src/**` allows only the `.json` subpath of `@nulo/aztec-runtime`. The fixtures import
-JSON `with { type: "json" }`, which Node 24 requires outside Vite's transform.
+**c. Where a fetched artifact lives** (recommended; O10). A content-addressed cache in the PXE host's
+origin-private file system, one file per digest under a root of its own, outside every encrypted
+`pxe/<profile>/<chain>` store (`opfs-store.ts`, `chain-coordinates.ts:14,27-29`), shared by every profile:
+it holds public files and, with every listed class prefetched (f), reveals only what the public list says.
+The `ArtifactRegistry` gains a `listed` source between `known` and `pxe-local`
+(`artifact-registry.ts:15`): it reads the file, rechecks its digest, parses it, checks the oracle major and
+recomputes the class id once per object, so the signed copy wins over any dApp's copy at resolution and at
+registration (`pxe/service.ts:450-454` writes the wallet's own copy first). No `chrome.storage` key family
+is added: the class-to-digest map is the kept, signed list (`nulo:core:token-list`), handed to the PXE host
+by the token-list service after each accepted list (an internal message, not a dApp RPC). The cache never
+shrinks (bounded by the classes ever listed); profile and network resets keep it (no profile data), and the
+PXE stores re-register from it on use. Backups are unchanged:
+a listed class registered in a PXE store travels as an app class and is shed first under the size budget
+(`normalize.ts:338-379`, #2003); a restore re-fetches it while the list names it.
 
-```ts
-type FrozenArtifact = {
-  json: NoirCompiledContract  // raw, as vendored; the build strips debug info, which keeps the class id
-  sha256: string              // of the vendored file's bytes
-  classId: string             // of loadContractArtifact(json)
-}
+**f. Privacy of the fetch** (recommended; O11). The PXE host downloads every listed class whose oracle
+major it supports, at its next start after a list naming an uncached class, so every wallet requests the
+same files and `legal/privacy.md:302` (§ 5.11), "every wallet requests the same file", stays true. Fetching on
+need would tell the host which kind of token a person adds or holds: today one class, later one per line,
+so the request nearly names the token. Cost of prefetching: about 2 MB per new class per device, once.
+The request uses `privateFetchInit` (`packages/wallet-core/src/utils/private-fetch.ts:8-16`: no
+credentials, no referrer, no redirect) and a body capped at the entry's `bytes` (`readBodyCapped`).
 
-/** Append-only. An entry is never edited; removing one is an owner decision. */
-type StandardsTokenEntry = FrozenArtifact & {
-  release: string                                   // "aztec-standards@6.0.0"
-  metadataSlots: { symbol: number; decimals: number }
-  balanceNoteSlot: string                           // "0x7"
-}
-export const FROZEN_PRIVATE_FPC: FrozenArtifact
-export const STANDARDS_TOKENS: readonly StandardsTokenEntry[]
-```
+**e. What the list key gains.** In the terms of `store/remote-code.md` § What the bytecode can reach:
+today the key can name a bundled class at an address, flag tokens and set price bands; the code that runs
+is code the release shipped. After Arc 4 the key, with the host serving the file, can make every wallet
+download and keep a class of its choosing and, because listed tokens are seeded into every profile
+(`default-tokens.ts:35`, `seeder.ts`), run that class's utility functions (the balance read,
+`descriptors.ts:125`) with no click, in every wallet that accepted the list. Inside the VM such code
+reaches what any contract reaches: its own notes and app-siloed keys, nested utility calls, and node reads
+it chooses, sent to the configured node, a channel that can carry what it read; and the uncommitted
+metadata the wallet builds and shows calls from is the key holder's choice. A send still needs the
+approval window. What bounds it: the VM's reach (unchanged), the on-chain checks (the token must be
+deployed with that class and match symbol and decimals), 16 tokens a chain, 8 classes, 16 MiB a file.
+What does not bound it: the class id, which binds the bytes to the instance but lets the key choose the
+class. Mitigations are O9: a second, offline key that must sign every class entry (recommended); listed
+classes run nothing until the person adds a token of that class; or a compiled-in allowlist of digests,
+which keeps the download but needs a release per class.
 
-### Token classes across lines
+**g. The store declarations** (drafts for O11). `remote-code.md` § The token list ends "it cannot supply
+bytecode, a script, or a host to call", and `store/listing.md:150-153` (Chrome) and `:264-268` (Firefox)
+and `legal/privacy.md:452-453` (§ 13) rest on it. Drafts, for sign-off:
+- `remote-code.md`, replacing that sentence: "So a list can name which token contract to track at which
+  address, which tokens to warn about, and which contract classes' artifacts to download. An artifact is
+  data of the kind an application registers (§ What arrives): the wallet fetches it only from
+  `tokens.nulo.sh/v1/artifacts/<sha256>.json`, keeps it only when its size and SHA-256 equal the signed
+  entry and its recomputed class id equals the entry's, and the PXE runs it in the bundled virtual machine
+  described above. A list cannot supply a script, WebAssembly, or a host to call." Plus, in § When it runs
+  without a click: "A token the list names is added to every profile, and its balance read runs that
+  class's utility function with no window."
+- Chrome justification: "The package bundles all of its code. Applications, and the signed token list,
+  supply contract artifacts as data; a bundled WASM virtual machine interprets them under a
+  `script-src 'self' 'wasm-unsafe-eval'` policy, with no `eval`, no script injection and no fetched
+  JavaScript or WebAssembly. A listed artifact is accepted only when its SHA-256 matches the signed list.
+  Details: `store/remote-code.md` in the repository."
+- Firefox notes, after "verified before use": "It may name a contract artifact by SHA-256; the wallet
+  downloads it from tokens.nulo.sh, checks size, digest and class id, and the same bundled virtual
+  machine interprets it."
+- `privacy.md` § 13: "The extension loads no remote code. The token list it downloads is data, used only
+  after its signature is checked (§ 5.11), and so are the contract files the list names, which the wallet
+  downloads beside it and checks against the list before use." § 5.11 gains: "When the list names a
+  contract version the wallet can run, the wallet downloads that version's contract file from
+  `tokens.nulo.sh` once. Every wallet downloads the same files; the request carries no wallet data."
+- Patch or minor: a new download is "what leaves the device" (`legal/README.md:124-127`), so a minor,
+  `material: true` bump, recommended; status derives from the Terms alone, so it blocks nothing and shows
+  the non-blocking notice in Settings → About. Fetching on need would make it plainly material.
 
-A token class is fully supported today when: its artifact resolves by class id
-(`artifact-registry.ts:96`); its functions match by ABI shape (`descriptors.ts`); the seeder knows its
-metadata slots (`packages/token-list/src/class-ids.ts`); a balance-note schema names it
-(`note-schemas.ts:71`); the public-transfer gate admits it (`public-events.ts:183,441`); and the Send
-check admits it (`token-class.ts:9`). The signed list may name only bundled classes
-(`parse.ts:190`), and an older wallet skips a class it lacks (`parse.ts:296`).
+**The store policies (read 2026-12-11).** Chrome Web Store, Additional Requirements for Manifest V3: "the
+full functionality of an extension must be easily discernible from its submitted code"; "The extension may
+reference and load data and other information sources that are external to the extension, but these
+external resources must not contain any logic"; and among common violations, "Building an interpreter to
+run complex commands fetched from a remote source, even if those commands are fetched as data". The
+exemption is narrow: "code run in contexts that are isolated from extension APIs (such as iframes and
+sandboxed pages)"; the PXE host is the offscreen document, which talks over `chrome.runtime`
+(`apps/extension/src/offscreen/index.ts:24`). Chrome's migration page pulls the other way: remotely hosted
+code is "anything that is executed by the browser that is loaded from someplace other than the extension's
+own files. Things like JavaScript and WASM. It *does not* include data or things like JSON or CSS." Firefox
+Add-on Policies (last update Dec 01, 2026): "Add-ons must be self-contained and not load remote code for
+execution", and "If external resources are used in combination with add-on code, the functionality of the
+code must not be obscured."
 
-What a class id commits to (`@aztec-labs/stdlib` `dest/contract/artifact_hash.js`, installed 6.0.0):
-the private and utility functions' selectors (name and parameter types), bytecode and return type;
-the contract `name` and `outputs` (which hold the events, so the Transfer event is committed); and the
-public bytecode; and each private function's verification-key hash (`contract_class.js:33`). It does
-**not** commit to function flags (`isStatic`, `isInitializer`, `isOnlySelf`), parameter names,
-`errorTypes`, or the non-dispatch public functions' ABI. `storageLayout` is derived from the committed
-`outputs` when a raw file loads (`contract_artifact.js:201-225,253`), but a dApp sends a loaded
-artifact whose `storageLayout` is its own, uncommitted field. A class match proves the executable code,
-not all the metadata the wallet reads to build and show calls.
+The risk as it is: the wallet already declares "No remote code" on both stores for artifacts an
+application sends, on the reading that ACIR and Brillig bytecode, interpreted by bundled WASM that reaches
+only the oracle, is data. A list artifact differs in source and consent: it comes from the publisher's
+own server, chosen after review, and runs in every wallet without anyone connecting an application, which
+is the case "full functionality … discernible from its submitted code" and the interpreter example
+describe most directly. Neither text settles it, and the reviewers' answer is unknown until asked. A
+rejected update blocks every later update until it is withdrawn. This is O7, the first ask.
 
-| | A. Vendored, append-only catalog | B. Artifacts beside the signed list | C. dApp-supplied only (today) | D. A + C |
-|---|---|---|---|---|
-| **Trust** | the release review, with exact bytes pinned | the list signing key (`nulo-ci-1`) gains authority over code the wallet runs and over the uncommitted metadata | the first dApp to register a class in that PXE (`pxe/service.ts:453`), bounded by the class binding and the session's consent | A for admitted classes, C for the rest |
-| **Cost** | +2.09 MB stripped, +1.20 MB gzip per admitted class; no upkeep per bump unless the oracle major moves | no size growth; a fetch path, size bound, cache (a new stored key family), failure states, a publishing job, a list format change | none | A's, for admitted classes only |
-| **Policy** | unchanged: `store/remote-code.md` ("it cannot supply bytecode"), both store declarations, `legal/privacy.md` § 13; a `DERIVED` notices record | rewrites `remote-code.md`, the Chrome justification, the Firefox reviewer notes and `FORMAT.md`; the stores' reviewers decide | unchanged | unchanged |
-| **Delivery** | a new class needs a store release, and the list can name it after that; a backup over its size budget sheds app classes first and keeps the wallet's own (`normalize.ts:319-326`) | no release; fetched classes travel in backups as app classes, shed first under size pressure (#2003) | per dApp, per profile and chain; shed first under size pressure | a release per admitted class |
-| **Adding a token of an unknown class** | "Something went wrong. Try again." (`useTokenImport.ts:59`) unless admitted, or a dApp registered it in that profile | could work after a download, with new download and offline screens | works only after a dApp registered it | as C for unadmitted classes (O2) |
-| **Limits** | oracle-major move; release lag | oracle-major move; a key compromise now ships code metadata | oracle-major move; no listing; add-by-address only after a dApp | as A |
-
-**Decision: D.** It extends the resolver the wallet already has, keeps every public statement true,
-and puts the uncommitted metadata under the same review as the code. B's only advantage, no release
-lag, has no demonstrated need: aztec-standards publishes one final release per Aztec line (5.0.1,
-5.2.0, 6.0.0), and a list entry cannot name a class before a reviewed artifact exists anyway. A
-6.2.0-compiled token is not shut out under D: any dApp can register it on the standard surface,
-provided its oracle major matches, and a person can then add it by address in that profile
-(`token/service.ts:808-815` resolves the PXE's copy); only listing, add-by-address before any dApp
-registered it, receipts, note labels and the caveat-free Send wait for admission.
-
-### Data and control flow (after Arc 2)
-
-1. `STANDARDS_TOKENS` → `artifact-catalog.ts` registers one catalog key per entry (lazy, memoized, as
-   today) → `known-artifacts.ts` maps class id → artifact → `ArtifactRegistry.resolve` serves it before
-   any PXE copy (`artifact-registry.ts:15`), and `registerContract` prefers it over a dApp's copy
-   (`pxe/service.ts:453`).
-2. `note-schemas.ts` adds one row per entry at its `balanceNoteSlot`.
-3. `public-events.ts` takes the Transfer event from the entry's committed `outputs` and the admitted
-   classes from the record. Its rule stays: a contract's original and current class are equal, and the
-   same at both anchors (`public-events.ts:430-467`). Set membership replaces equality with one class;
-   two explicit checks replace what one class made implicit: original == current at each anchor, and
-   the class at the checkpoint equal to the class at `finalized`. The Transfer selector comes from the
-   event's ABI (`EventSelector.fromSignature`, inside the existing memo), not the wrapper's literal
-   `0x70a1894e`, which the record test pins. The popup reaches `public-events.ts` (and so the Token
-   chunk) today, through `received-display.ts:9` and `incoming-transfer/spec.ts:43`; that stays. Before
-   a second entry lands, Phase 2.4's procedure moves those JSON-free exports to their own module, so
-   the popup does not grow per class.
-4. `packages/token-list/src/class-ids.ts` keeps its literal `TOKEN_METADATA_SLOTS` (that package must
-   not depend on the Aztec runtime); `token-list-pins.test.ts` pins its keys and slots to the record.
-
-### Non-obvious mechanics
-
-- **Chunking.** `vendor-chunks.ts:6,20-35` cuts a JSON module into its own chunk only under
-  `node_modules/` for the heavy scopes. A workspace file joins a code chunk; the account JSON (1.73 MB,
-  unstripped) already does. Arc 1 extends the rule to `packages/aztec-runtime/src/**/artifacts/**/*.json`,
-  so each frozen file has a chunk of its own and the 4.5 MiB parse guard (`parse-limit-guard.ts:9`)
-  judges it alone. The account JSON moves to its own chunk too; no behaviour changes.
-- **Debug info.** `debugStrippedArtifacts` (`vite.shared.ts:69`) lists the two alias targets today; it
-  lists the vendored files instead. The repository keeps raw bytes (the oracle check reads `file_map`);
-  only the build strips (`strip-artifact-debug-info.test.ts` proves the class id survives).
-- **Oracle check.** The PXE throws on another `ORACLE_VERSION_MAJOR` when a contract runs, never at
-  registration (`utility_execution_oracle.js:104-116`, `pxe.js:673-680`); a newer contract minor is only
-  recorded. The helper parses `aztec/src/oracle/version.nr` from each file's `file_map`, as
-  `artifact-freeze.test.ts:35-46` does for the account.
-- **One Aztec generation.** `private-fee-juice` peers exactly on `aztec.js`, `stdlib` and
-  `protocol-contracts` 6.0.0; held across a bump, the isolated linker nests a second generation under it
-  (runbook Gotchas). It must leave the lockfile, the playground included. aztec-standards declares no
-  dependency, so the e2e fixtures and the playground may keep its typed wrapper, held at 6.0.0, under a
-  test that its artifact bytes equal the frozen entry.
-- **One Token copy in the bundle.** `public-events.ts:36` imports `Token.js`, which loads the same JSON
-  as the alias. If the alias goes but that import stays, the build ships a second, unstripped 5.1 MB
-  copy, which the parse guard refuses. Arc 2 drops both in one change and checks for one copy.
+**h. UI impact** (Arc 4 changes no screen; Arc 5 builds what O12 picks). Every surface B can change:
+1. Holdings → Add token, a token of a listed class whose file is still downloading. Today: "Something went
+   wrong. Try again." (`useTokenImport.ts:59`).
+2. The same, download failed or offline; 3. a listed class this wallet cannot run (another oracle major,
+   a refused file). Today, both: the same text.
+4. Send, the note `TOKEN_CAVEAT` ("Nulo can't check this token's contract. What a send publishes depends
+   on its code.", `utils/fee/publish-facts.ts:65`, `send.vue:451,956`) for a listed class: keep it, drop it,
+   or reword it.
+5. Home and Holdings: a listed token of a new class appears only once its file is cached, so minutes after
+   the others on a new list; the bundled ones appear as today. A behaviour, not a layout.
+6. Optional: a notice that the list names tokens this version cannot show (oracle major), today silent.
+Three candidate wordings for each are in `OWNER-ASKS.md` O12.
 
 ### Trade-offs and alternatives not taken
 
-- **B, or A + B** — rejected (above). **C alone** — rejected: it cannot list a 6.2.0 token.
-- **No multi-class code until a second class exists** (Fable) — rejected: Arc 2 rewires every consumer
-  to the frozen copy anyway, and reading a one-entry record costs no more than reading one key. The
-  public-transfer admission rule is subtle enough to settle with tests now, not in a release under
-  time pressure. The production record still has one entry.
-- **Freeze the sample contracts** (Codex) or **drop them** (Gemini) — both offered to the owner (O3);
-  the plan keeps today's behaviour, following the line. The playground and the fixtures deploy samples
-  from the installed line (`apps/playground/src/sections/transactions.ts:109,276`,
-  `tests/e2e/fixtures/aztec.ts:791`), so a frozen sample would sit beside the line's after a bump
-  rather than replace it; whether value sits in a sample class on a public network is unknown (I4).
-- **Also rejected**, reasons in § Decision ledger: keeping `private-fee-juice` until the bump (D3),
-  removing aztec-standards from the fixtures and the playground (D7), freezing the Testnet sponsor
-  now (D6; nothing to prove while Testnet and sandbox share a class).
-- **Keep the Vite aliases, retargeted** (Fable) — rejected: `aztec-runtime`'s vitest config defines no
-  aliases, so only relative imports let its own tests load the real artifacts, and a workspace file
-  needs no `exports` bypass. The cost: every alias importer is edited (Phases 1.2, 2.2), the playground
-  declares `@nulo/aztec-runtime` (D12), and `typecheck:all` now reads the JSON (timed in 1.1 and 2.1).
-- **A new data package** (D12), or **a raw-only PrivateFPC digest** (D11) — rejected: `aztec-runtime`
-  owns the frozen account; the raw digest equals unleashed's pin, the normalized one the review record.
+- **Vendoring, every class from the list, a `/v2/` list, stripped files** — rejected in (a), (b), (d).
+- **Fetched artifacts in each PXE store only** — O10's second option, not recommended: the first
+  registration of a class fixes its uncommitted metadata in that store (`contract_store.js:85-100` returns
+  early on a cached class id), so a dApp's earlier copy would shadow the signed one, and each profile and
+  chain would fetch again.
+- **Multi-class consumers in Arc 2** (revision 1's D4) — moved to Arc 4, where the set becomes dynamic.
+- **The PXE in a sandboxed page** to meet Chrome's exemption — not taken: no extension APIs there; a
+  rewrite of the wallet's architecture for one feature.
 
 ## Arcs, phases and validation gates
 
-Both arcs ship on the 6.0.0 line and change no address, class id, catalog class, listed entry, stored
+Arcs 1–2 ship on the 6.0.0 line and change no address, class id, catalog class, listed entry, stored
 shape, screen or public contract. A phase is ✓ only when its gate passes.
 
-- **Gate G** (every phase), from the repository root, each command alone, each exit 0 at retry 0:
-  `bun run lint`, `bun run typecheck:all`, `bun run test`, `bun run test:all`, `bun run test:ci-gating`.
-  G fails if any pin, vector or literal was edited to make it green.
+- **Gate G** (every phase), from the root, each alone, each exit 0 at retry 0: `bun run lint`,
+  `bun run typecheck:all`, `bun run test`, `bun run test:all`, `bun run test:ci-gating`. G fails if any
+  pin, vector or literal was edited to make it green.
 - **Gate B** (build): `bun run build:chrome`, `bun run build:firefox`, `bun run --cwd apps/playground build`,
-  each exit 0 with the notices generator, the parse guard and the chunk-cycle guard green, and the
-  contract artifacts each entry reaches equal the base build's. Entries: popup, onboarding, service
-  worker, offscreen document, content script. Read each entry's static `import` closure in
-  `apps/extension/dist/chrome` and `dist/firefox` with a one-off `bun` script (not committed), and name
-  each frozen artifact by a marker string found in any chunk of the closure, each checked to occur in
-  one artifact's built form only (the two Tokens share `Token::Transfer`). Expected changes: none. Add
-  `bun run --cwd apps/extension build-storybook` when an import moves under
-  `apps/extension/src/{utils,components,composables,stores}`.
-- **Gate D** (a phase that removes a dependency): on a fresh install, `bun install --frozen-lockfile --force`
-  exits 0, then `bun scripts/aztec-hold-residue-check.ts` exits 0.
+  exit 0 with the notices, parse and chunk-cycle guards green; `dist/chrome` and `dist/firefox` each hold one
+  aztec-standards Token chunk and one PrivateFPC chunk (`rg -l` on a marker unique to each). Add
+  `build-storybook` when an import moves under `apps/extension/src/{utils,components,composables,stores}`.
 
-### Arc 1 — PrivateFPC freeze
+### Arc 1 — PrivateFPC pins and native canary
 
-**Phase 1.1 — vendor and pin.**
-1. Copy `@alejoamiras/private-fee-juice@6.0.0` `target/private_contract-PrivateFPC.json` byte-exact to
-   `packages/aztec-runtime/src/artifacts/private-fpc/PrivateFPC.json`.
-2. Write its `PROVENANCE.md`: tarball integrity `sha512-HZkczvDO…qUg==`; SLSA source
-   `alejoamiras/ecosystem-tooling` tag v6.0.0 at `3e358bb`; raw sha256 `bc1e27b0…`; normalized digest
-   `e527c5dd…`; class id `0x2288f658…0c90`; address, salt, deployer; oracle 33.0; the extraction
-   command; "never bumped with the line".
-3. Before vendoring, check the tarball's SLSA attestation and `npm audit signatures`, and diff the
-   copy against the tarball file.
-4. Add `frozen.ts`, `private-fpc.ts` and its test. Move the oracle-major parse
-   (`artifact-freeze.test.ts:32-45`) into `oracle-major.test-helper.ts`, which both tests call.
-5. Extend `vendor-chunks.ts` and `vendor-chunks.test.ts` to the artifact roots. Add the JSON glob to
-   Biome's ignore list beside the account's, and to the allowlist in `scripts/check-no-local-paths.sh:15`:
-   upstream `file_map`s hold Aztec CI build paths under the runner home (97 in the PrivateFPC, 132 in the Token),
-   which the guard, the pre-commit hook and `no-local-paths.test.ts` refuse otherwise.
-- Gate: G, B. Pass: the new test pins raw sha256, class id and oracle major; `vendor-chunks.test.ts`
-  asserts the vendored file gets its own chunk; `typecheck:all` time is recorded before and after.
+**Phase 1.1 — pins.**
+1. Add `packages/aztec-runtime/src/pxe/held-artifacts.test.ts` (`// @vitest-environment node`): for the
+   PrivateFPC file the package ships at `target/` (resolved with `@nulo/resolve-asset` from
+   `packages/aztec-runtime`), assert the raw sha256 `bc1e27b0cfb48c8c1483071453288a27e302283c5da5fa40869a179a41079bde`,
+   the class id `0x2288f65803e51d4b0be2242b33fd2ce79a73560128a2902b0a3be25f6d380c90` of
+   `loadContractArtifact(json)`, and its oracle major equal to the installed PXE's. Move the oracle parse out
+   of `account/artifact-freeze.test.ts:32-46` into a test-only helper both tests import.
+2. Keep `protocol-fpcs.test.ts` as it is; reword its `REVIEWED_PRIVATE_FPC_ARTIFACT` and
+   `canonical-deployment.json` comments to the invariant: every release of the package ships these bytes.
+- Gate: G. Pass: the new test green with no literal derived from the run; flipping one byte of a scratch
+  copy reds each of raw digest and class id (shown once, not committed).
 
-**Phase 1.2 — read it everywhere.**
-1. Every `@private-fpc-artifact` importer reads the frozen record: `artifact-catalog.ts:17`,
-   `protocol-fpcs.ts:8`, `note-schemas.test.ts:13` and `known-artifacts-order.test.ts:36` (with its
-   expected order). Then remove that alias and list the vendored file in `debugStrippedArtifacts`.
-   `strip-artifact-debug-info.test.ts:49-51` takes the list's first entry as a symlinked package file:
-   point it at the `noir-contracts.js` entry, and add a case for the plain workspace file. Add the
-   vendored root to the artifact scan in `content-script-validator.test.ts:297-305`.
-2. `protocol-fpcs.test.ts`: keep the address, salt, deployer and normalized-digest pins (the digest now
-   read from the vendored file). Retire the `canonical-deployment.json` and `dist == target` tests with
-   the package.
-3. The e2e fixtures (`tests/e2e/fixtures/aztec.ts:632-646`, `selfpay-phase.ts:83`) and the playground
-   (`phase.ts:93,164,188,207`) bind `Contract.at(address, artifact, wallet)` over the frozen artifact,
-   read through the subpath export; the playground declares `"@nulo/aztec-runtime": "workspace:*"`
-   for that JSON-only import (D12). Warning: do the playground part only after the owner answers O6.
-4. Port the package's two fee-payment builders (`FPCFeePaymentMethod`, `PrivateMintAndPayFeePaymentMethod`,
-   95 lines) into a playground-local helper with an MIT attribution line, used by `phase.ts:110`. It
-   takes `ProtocolContractAddress` from `@aztec-labs/aztec.js/protocol`, which the playground declares.
-   No unit test: `selfpay-phase.test.ts` sends on the `fpc-credit` and `fpc-fuel` routes through this
-   helper (`:328-359`), in Phase 1.4's run.
-- Gate: G, B. Pass: `protocol-fpcs.test.ts` green with every literal untouched. The fixture and
-  playground edits are proven by Phase 1.4's e2e run, which closes 1.2 and 1.3 together.
+**Phase 1.2 — prove it executes natively.**
+1. Move the "transfer with private Fee Juice" test out of `network/fee-methods.test.ts` into
+   `tests/e2e/network/private-fpc-canary.test.ts`, shaped as `frozen-account-canary.test.ts:43-52` (agent-runner
+   setup test, `retry: 0`; toast wait 300 s, `fixtures/transfers.ts:57-59`; `waitForTxConfirmation`; total
+   900 s), listed in `_extension-network-e2e-lane.yml` `test_files` and the proverless `exclude_files`,
+   `canary-expectations.json`, nightly's leg (`nightly.yml:210`) and `behavior-gating.test.ts:1610-1620,1696-1705`.
+   Failure mode: the 6.0.0 bytecode fails to simulate or prove on a later PXE or bb; today `pay_fee` runs
+   only proverless in CI (`_extension-network-e2e-lane.yml:72-79,122`). Estimate 3–6 min per browser.
+- Gate: G; `bun run lint:actions`; `bun run test:release`; proverless
+  `NULO_E2E_PROVERLESS=1 bun run e2e:agent tests/e2e/network/fee-methods.test.ts`; the new spec prover-ON once
+  per browser by the runbook's canary procedure (Presto, at least one `Proving succeeded`). Pass: green at
+  retry 0; the PR states CI's canary-job wall-clock per browser before and after.
 
-**Phase 1.3 — remove the package.**
-1. Remove `@alejoamiras/private-fee-juice` from `apps/extension`, `apps/playground` and
-   `packages/aztec-runtime` package.json, and from `SINGLE_GENERATION_ROOTS`.
-2. Drop its path checks from `layout-identity.test.ts` and `note-owner-scope.sources.test.ts` (read the
-   vendored file there); repoint `packages/resolve-asset/src/index.test.ts`'s fixture to a package that
-   stays.
-3. Add a `DERIVED` notices record (MIT, the package's LICENSE at `3e358bb`) with its text, and the name
-   in `expected-minimum.txt`.
-4. Name the vendored file in `apps/extension/store/SOURCE-BUILD.md` beside the account's (its "three
-   module aliases" are `detect-node` and the two `function-bind` ones, which stay). Recheck the line
-   citations in `store/listing.md:253-254` after each edit to `vite.shared.ts` or `vite.config.ts`.
-- Gate: G, B, D. Pass: no `private-fee-juice` entry in `bun.lock`; both builds' `THIRD-PARTY-NOTICES.txt`
-  name the record.
-
-**Phase 1.4 — prove it executes natively.**
-1. Add one prover-ON PrivateFPC scenario to the canary job: `test_files` in
-   `.github/workflows/_extension-network-e2e-lane.yml`, the proverless `exclude_files`,
-   `scripts/ci-cd/canary-expectations.json`, and nightly's in-browser leg (`nightly.yml:210`), which
-   must list the same files (`behavior-gating.test.ts:1696-1705`). Failure mode: the frozen bytecode fails to simulate or
-   prove on a new PXE or bb; today `pay_fee` runs only proverless in CI, and no cheaper layer proves
-   natively. Use the existing "transfer with private Fee Juice" test (`network/fee-methods.test.ts`),
-   moved to its own spec, `tests/e2e/network/private-fpc-canary.test.ts`, so the file's other tests do
-   not run prover-ON. Give it the frozen-account canary's shape (`frozen-account-canary.test.ts:43-52`):
-   the agent-runner setup test and `retry: 0`. Raise its toast wait from 60 s (`fee-methods.test.ts:184`)
-   to 300 s prover-ON, as `fixtures/transfers.ts:57-59` does, end on `waitForTxConfirmation`, and
-   raise the test's total from 300 s (`fee-methods.test.ts:141`) to the frozen canary's 900 s (`:52`). Estimate 3–6 min per browser; the PR records CI's measured time per browser
-   before and after.
-2. Add the spec to the canary inventory in `scripts/ci-cd/behavior-gating.test.ts:1610-1620`, which
-   lists every `*-canary.test.ts` exactly; keep its exactly-once, prover-ON and shard-exclusion
-   assertions as they are.
-- Gate: G; `bun run lint:actions`; `bun run test:release`;
-  `NULO_E2E_PROVERLESS=1 bun run e2e:agent tests/e2e/network/fee-methods.test.ts tests/e2e/network/selfpay-phase.test.ts`
-  on Chrome, then with `NULO_E2E_BROWSER=firefox` (the fixtures changed); the new spec prover-ON once
-  per browser by the runbook's canary procedure (Presto required, at least one `Proving succeeded`).
-  Pass: every listed spec green at retry 0.
-
-**Phase 1.5 — docs.** The `aztec-update` skill (the pin surface, the drift detector reading the
-vendored file, Phase 0's oracle check over every frozen file, the canary list), CLAUDE.md § Dependency
-policy's pin sentence, § The wallet repo's PrivateFPC sentence and its playground rule (it may also
-read the frozen artifact data `@nulo/aztec-runtime/artifacts/*` exports, which any dApp could hold),
-`UPDATE.md`.
+**Phase 1.3 — docs.** The `aztec-update` skill: the package moves with the line, its artifact never (pins
+green with zero edits, its release under the line's age-gate excludes); the exact-peer Gotcha replaced by
+the probe's result; Phase 0's oracle check over the held files and listed classes. The header comment of
+`scripts/aztec-hold-residue-check.ts` corrected the same way (the gate is unchanged). `UPDATE.md`.
 - Gate: G; `bun run check:plans`.
 
-### Arc 2 — standards-token catalog
+### Arc 2 — the 6.0.0 Token freeze
 
-**Phase 2.1 — vendor and record.**
-1. Copy `@aztec-foundation/aztec-standards@6.0.0` `artifacts/target/token_contract-Token.json` to
-   `standards-tokens/6.0.0/Token.json`. `PROVENANCE.md` section: integrity `sha512-eBIotpHp…QA==`; SLSA
-   source `AztecProtocol/aztec-standards` tag v6.0.0 at `ed402d8`; raw sha256 `f18cccf8…`; class id
-   `0x2ff0939914ff…ea9f`; oracle 33.0; why it was admitted (the listed tokens).
-2. Add `STANDARDS_TOKENS` with this entry. Its test hardcodes every entry independently and fails on an
-   edited, removed or reordered one (the `address-freeze.test.ts` pattern). Per entry it checks: raw
-   sha256, class id, oracle major; metadata and note slots against `storageLayout`; unique class ids;
-   the Transfer event in `outputs.structs.events` matches the hardcoded selector `0x70a1894e` and field
-   names (today's wrapper literal, `Token.js:133`); the source in `file_map` holds the private-address
-   sentinel `PRIVATE_ADDRESS_MAGIC_VALUE` names.
-- Gate: G. Pass: the record test green; `typecheck:all` time recorded.
+**Phase 2.1 — pins.** `held-artifacts.test.ts` gains the Token file the package ships at
+`artifacts/target/token_contract-Token.json`: raw sha256
+`f18cccf8dd26bd50417d09ec2dbd94f69e536ddf99bdec231d8ef10815f343e0`, class id `0x2ff0939914ff…ea9f` (the full
+value `token-list-pins.test.ts` already pins), oracle major. The residue check keeps `STANDARDS_LINE =
+"6.0.0"`; its comment states the line is held for the compiled-in class, not followed.
+- Gate: G.
 
-**Phase 2.2 — route every consumer through the record.**
-1. `artifact-catalog.ts`: one key per entry replaces `wonderlandToken`. Every `@wonderland-token-artifact`
-   importer reads the record: `artifact-catalog.ts:15`, `note-schemas.test.ts:11`,
-   `known-artifacts-order.test.ts:34`, `default-tokens.test.ts:7`, `execute.fixture.ts:12`,
-   `OperationCard.wire.test.ts:10`. Then delete `artifactAliases` and its uses (`vite.config.ts:21,45`,
-   `vitest.config.ts:5,22`, the comment at `service.test.ts:15`); `debugStrippedArtifacts` lists the
-   vendored files.
-2. `note-schemas.ts`: one row per entry. `public-events.ts`: the class set and the Transfer event come
-   from the record; the `Token.js` import goes; the original == current, same-at-both-anchors rule stays.
-3. Tests read the vendored entries: `token-list-pins.test.ts` and `default-tokens.test.ts` (set
-   equality), `descriptors-real-artifact.test.ts` (per entry), `token-transfer-vocabulary.real.test.ts`,
-   `call-surface.real.test.ts`, `call-decoder.test.ts`, `service.display-decode.test.ts`,
-   `note-schemas.test.ts`, `note-owner-scope.sources.test.ts`, and in `aztec-runtime`
-   `artifact-debug-info.test.ts:14` and `public-events.test.ts:17`, which resolve the package from a
-   workspace that will no longer declare it.
-4. Add three `public-events.test.ts` cases over an injected two-class record (the standards Token and
-   the sample Token, both real artifacts): a second admitted class is accepted; a contract whose
-   original and current classes differ is refused; a contract with one admitted class at `finalized`
-   and the other at the checkpoint is refused.
-5. `apps/extension/scripts/seed-preflight-metadata.ts` selects the entry whose class id is the token's
-   current class (from `node.getContract`), fails on an unadmitted class, and reads `name`, `symbol`
-   and `decimals` from that entry's `storageLayout`, as it reads the package's today (`:69`).
-- Gate: G, B. Pass: `BUNDLED_TOKEN_CLASS_IDS` and `TOKEN_METADATA_SLOTS` unchanged (asserted); the
-  build holds exactly one aztec-standards artifact chunk per browser (`rg -l 'Token::Transfer'` in
-  `apps/extension/dist/chrome/assets` and in `apps/extension/dist/firefox/assets`, each read against
-  the sample Token's chunk). `typecheck:all` time against Phase 1.1's base: a rise above 20% stops
-  the arc until the JSON import's type is narrowed (2.2 is where the extension's checkers first read
-  the Token JSON).
+**Phase 2.2 — the wrapper leaves production.**
+1. `pxe/public-events.ts`: import `@aztec-foundation/aztec-standards/artifacts/target/token_contract-Token.json`
+   `with { type: "json" }`, load it, compute the bundled class id from it, and take the Transfer event from
+   its `outputs` (`EventSelector.fromSignature` inside the existing memo); the `Token.js` import goes. A test
+   pins the selector to today's literal `0x70a1894e` (`Token.js:133`) and the field names.
+2. Keep the single-class equality and the original == current rule as they are.
+- Gate: G, B (one Token chunk per browser); proverless
+  `NULO_E2E_PROVERLESS=1 bun run e2e:agent tests/e2e/network/public-events-capability.test.ts tests/e2e/network/receive-unregistered.test.ts tests/e2e/network/incoming-public-transfers.test.ts`;
+  prover-ON `bun run e2e:agent tests/e2e/network/transfers.test.ts`. Pass: all green at retry 0.
 
-**Phase 2.3 — dependencies, notices, proof.**
-1. Remove aztec-standards from `packages/aztec-runtime` dependencies; make it an `apps/extension`
-   devDependency (fixtures, the preflight script); keep it in the playground. Add a test that its
-   `artifacts/target/token_contract-Token.json` bytes equal the 6.0.0 entry. Retitle the
-   aztec-standards check in `layout-identity.test.ts:53-68`, which no longer serves an alias.
-2. Add a `DERIVED` notices record (MIT, aztec-standards LICENSE at v6.0.0) with its text and the name in
-   `expected-minimum.txt`; add the `SOURCE-BUILD.md` line.
-- Gate: G, B, D; prover-ON `bun run e2e:agent tests/e2e/network/transfers.test.ts`; proverless
-  `NULO_E2E_PROVERLESS=1 bun run e2e:agent tests/e2e/network/public-events-capability.test.ts tests/e2e/network/receive-unregistered.test.ts tests/e2e/network/incoming-public-transfers.test.ts`
-  (the last is the only spec that turns real Transfer logs into rows);
-  from `apps/extension`, `bun run test:e2e -- tests/e2e/shipped-token-list.test.ts tests/e2e/token-list.test.ts --retry=0`.
-  Pass: all green at retry 0.
-
-**Phase 2.4 — docs.** The `aztec-update` skill gains the procedure to admit a class: vendor and
-provenance; before the second entry, move `public-events.ts`'s JSON-free exports (the sentinel, the
-cursor schemas, `comparePublicPositions`) to their own module and repoint their importers
-(`received-display.ts:9`, `incoming-transfer/spec.ts:43`, `public-event-indexer.ts:22`, `pxe/spec.ts:32`);
-append the entry; append `TOKEN_METADATA_SLOTS`; run the record, descriptor and event
-checks; deploy that class in one e2e scenario; release before the list names it; owner sign-off (it
-also lifts the Send caveat for that class). Update `UPDATE.md` and CLAUDE.md § Dependency policy.
+**Phase 2.3 — docs.** `aztec-update` and `UPDATE.md`: aztec-standards held at `6.0.0` for the compiled-in
+class; a later class arrives through the list; fixtures needing a later Token use an npm alias.
 - Gate: G; `bun run check:plans`.
+
+### Arc 3 — class entries on the signed list (starts after O7, O9, O11)
+
+**Phase 3.1 — format and parser.** `FORMAT.md` § Revisions gains "Contract classes" (d); with O9's second
+key, each entry also carries `keyId` and `signature` over `nulo-token-class/1\n` and the entry's canonical
+bytes. `packages/token-list/src/parse.ts`: `classes` in `PAYLOAD_KEYS`; strict rules per (d); wallet mode
+returns the class entries and keeps tokens of bundled or listed classes; a `classes` value that is not an
+array makes the list unreadable, as `priceFeeds` does. Tests: one per refused class (bad digest, size over
+the ceiling, duplicate class, a bundled class listed, an unused class, a token naming an unlisted class, a
+changed digest for a published class); unchanged tests keep today's lenient rules, which are what an older
+wallet runs.
+- Gate: G; from `apps/extension`, `bun run test:e2e -- tests/e2e/shipped-token-list.test.ts tests/e2e/token-list.test.ts --retry=0`.
+
+**Phase 3.2 — host and publisher.** `infra/token-list`: `scripts/add-artifact.ts <tarball> <path-in-tarball>`
+copies the file byte-exact to `public/v1/artifacts/<sha256>.json` and prints its row and source entry (the
+operator packs the tarball after `npm audit signatures` and the SLSA check, recorded in the row);
+`check.ts` admits the files per (d); `_headers` rule; `summary.ts` class diff; `live-check.ts` reads a
+listed class's slots from its entry; the immutability rule checked against the served list; README
+§ Artifacts and § Publishing a change. A repository test in `apps/extension` (where the descriptors live)
+reads `list.source.json` and the committed files and checks class id, oracle major, descriptors, Transfer
+ABI and sentinel (d). No class is listed in this arc.
+  Gate: G; `bun run --cwd infra/token-list test`; `bun run lint:actions` if the workflow changes.
+
+### Arc 4 — the wallet's download path (starts after O7, O9–O11)
+
+**Phase 4.1 — cache and resolution.** `packages/aztec-runtime/src/pxe/listed-artifacts.ts`: the cache (c),
+its download (f), the first-digest rule, the 16 MiB ceiling and 8-class cap; the `listed` source in
+`ArtifactRegistry`; note-schema rows for listed classes from `storageLayout`; the token-list service hands
+the accepted class entries to the PXE host. Tests: a real 6.0.0 artifact the bundle lacks (aztec-standards
+`Dripper`) downloads, verifies and resolves ahead of a dApp's copy of the same class; refused, one test each:
+wrong length, wrong digest, over the ceiling, class id mismatch, oracle major mismatch (aztec-standards
+5.2.0's Token is oracle 30.8), malformed JSON with a matching digest, a second digest for a known class; a
+refused file is never written and its tokens stay skipped. Gate: G, B.
+
+**Phase 4.2 — consumers.** The supported class set becomes compiled-in ∪ usable listed: the seeder skips a
+listed-class token until its file is cached and retries after; `public-events.ts` admits the set, keeps
+original == current at each anchor, requires the same class at both anchors, and admits a listed class only
+if its Transfer ABI equals the compiled-in one; `isValidatedTokenClass` as O12 decides (until then,
+unchanged: the note shows). Three `public-events.test.ts` cases over an injected two-class set (a second
+class accepted; original ≠ current refused; different classes at the two anchors refused).
+- Gate: G, B; the Phase 2.2 e2e set; a new network scenario, `tests/e2e/network/listed-class.test.ts`: the
+  loopback list host (`tests/e2e/fixtures/token-list.ts:152`) serves a list and artifact naming the 6.0.0
+  Token as a listed class, in an e2e build whose compiled-in set omits it (an e2e-only define, kept out of
+  release builds by `_build-extension.yml`'s negative bundle grep); the token is seeded, its balance shows,
+  a send confirms. Failure mode: a downloaded class does not run in the real PXE; composition tests cannot
+  simulate or prove. Estimate 4–6 min per browser; Chrome and Firefox (a fetch in the PXE host).
+
+**Phase 4.3 — declarations.** `remote-code.md`, `store/listing.md` (Chrome justification, Firefox notes,
+the data table row at `:56`), `legal/privacy.md` § 5.11 and § 13 with its archive copy and manifest entry,
+as O11 signs off (refreshing `remote-code.md`'s drifted citations, such as `offscreen/index.ts:109`);
+`ARCHITECTURE.md`'s artifact paragraph. Gate: G; `bun run check:plans`; `store-listing.test.ts` green.
+
+**Arc 5 — screens (only as O12 picks).** Each picked surface of (h) with its component test on a
+wire-shaped fixture and a screenshot in the PR. If O12 picks no change, Arc 5 does not exist.
 
 ## The bump afterwards (not an arc)
 
-It starts once `@aztec-labs/aztec.js` 6.2.0 is published, with both arcs on `dev`. Beyond today's
-runbook it then needs:
+It starts once `@aztec-labs/aztec.js` 6.2.0 is published, with Arcs 1–2 on `dev`. Beyond today's runbook:
+Phase 0 compares every held or listed artifact's oracle major with the new PXE's (a different major holds
+the bump) and probes the Testnet read-only (is `0x2d8fff…69d3` deployed and funded?); the package's release
+for the new line is taken (O8) with every pin green unedited, aztec-standards stays at `6.0.0`, Presto
+moves; the SponsoredFPC is an owner decision then; the four canaries (account, passkey, PrivateFPC, token
+transfers) run prover-ON on both browsers and a red one holds the bump; a later standards class is listed
+by Arc 3's procedure once its oracle major runs on the shipped PXE, never replacing the 6.0.0 class.
 
-- **Phase 0.** Compare every frozen file's oracle major with the new PXE's (one command over
-  `src/artifacts/` and the account); a different major holds the bump. Probe the Testnet (read only):
-  is `0x2d8fff…69d3` still deployed and funded, and is the new line's sponsor deployed?
-- **SponsoredFPC.** The Local Network's sponsor follows the sandbox. If the Testnet kept the 6.0.0
-  sponsor, the options are a frozen Testnet sponsor beside the line's for the sandbox (per-chain
-  state), or no sponsor offered on Testnet; stored sponsor rows hold the old address
-  (`fpc/service.ts:301-314`), so either needs a decision on those rows. An owner decision at the bump.
-- **Pin surface.** `@alejoamiras/private-fee-juice` is gone; aztec-standards stays held at 6.0.0 for
-  the fixtures and the playground (its byte-equality test stays green; a broken wrapper moves those
-  callers to generic `Contract` calls). `@alejoamiras/presto` still moves with the line, so a 6.2.0
-  Presto must be published first.
-- **Moves by design.** The sample contracts' classes and note rows. No frozen pin moves.
-- **Must not move.** Every frozen pin, with zero edits. The canaries (account, passkey, PrivateFPC,
-  token transfers) run prover-ON on both browsers; a red one holds the bump.
-- **A new standards release** is admitted by Phase 2.4's procedure, never by replacing the 6.0.0 entry.
+## Handoff to the package's repository (data, not work here)
 
-**Data handed to unleashed** (it reads nothing from here): PrivateFPC address
-`0x0516ebb4f9c7988eb3cf6dd9459a47556f7a92db06b17cfa47ffb37fd35c6915`, salt `0x…01`, deployer zero,
-class id `0x2288f65803e51d4b0be2242b33fd2ce79a73560128a2902b0a3be25f6d380c90`, raw sha256
-`bc1e27b0cfb48c8c1483071453288a27e302283c5da5fa40869a179a41079bde` (already its pin), oracle 33.0,
-source as in `PROVENANCE.md`, and the rule: this address no longer moves with the line, so freeze your
-copy on the same bytes before your next bump (O5).
+No session of this program opens or edits `alejoamiras/ecosystem-tooling`. What its releases must keep:
+- `target/private_contract-PrivateFPC.json`: raw sha256
+  `bc1e27b0cfb48c8c1483071453288a27e302283c5da5fa40869a179a41079bde`; normalized digest (key-sorted, no
+  `file_map`) `e527c5dd4b59a4c62dfbba2bc4f6abf24380a83befa8ef38d6ae65909cfd0369`; class id
+  `0x2288f65803e51d4b0be2242b33fd2ce79a73560128a2902b0a3be25f6d380c90`; address
+  `0x0516ebb4f9c7988eb3cf6dd9459a47556f7a92db06b17cfa47ffb37fd35c6915` at salt `0x…01`, deployer zero;
+  oracle 33.0. `dist/target/` may differ only in `file_map` (today raw `446a94b5…`).
+- `canonical-deployment.json`'s `$comment` says to "regenerate via `PRIVATE_FPC_SALT=<salt> bun run compute`
+  after any Aztec version bump and update this file in the same commit". Proposed: "The artifact under
+  `target/` is frozen: every release ships these bytes (sha256 bc1e27b0…), so the address never moves with
+  the Aztec line; only the TypeScript and its peers move. A recompiled contract is a new contract at a new
+  address and ships under a new name, never as a release of this package."
+- Its `build` script runs `aztec compile` first; a frozen release builds without recompiling. A test it
+  should run in `verify:package`: the `target/` sha256 equals the pin, the address at salt 1 and deployer
+  zero equals `expectedAddress`, and `dist/target` equals `target` without `file_map`.
+- unleashed pins the same raw digest (`packages/sdk/src/protocol/private-fpc-canonical.json`) and needs the
+  same rule: a release whose digest differs is refused.
 
 ## Security & Adversarial Considerations
 
-- **Threat model.** A malicious dApp (supplies artifacts), a hostile backup file, a compromised npm
-  publish or maintainer, a compromised token-list key or CDN. What they target: the code the wallet
-  runs, the metadata it uses to build and show calls, and the PrivateFPC address that receives funds.
-- **R1 — PrivateFPC drift (demonstrated mechanism).** A bump moves the package → the alias loads new
-  bytes → `derivePrivateFpc` yields a new address → credit under the old address leaves the wallet's
-  view and the bridge funds an address the wallet no longer spends. `protocol-fpcs.test.ts` catches
-  it today; Arc 1 removes the cause.
-- **R2 — metadata substitution within a class (demonstrated gap; harm plausible but unverified).** An
-  artifact with the right class id and altered flags or public ABI passes every class check. For a
-  frozen class the wallet's copy wins at resolution and registration (`artifact-registry.ts:15`,
-  `pxe/service.ts:453`); `register-contract.test.ts:126-134` pins the rule, and
-  `known-artifacts-order.test.ts` keeps the frozen classes among the compiled-in ones. For an unbundled class it is today's dApp trust
-  (Known limits, 2).
-- **R3 — supply chain at vendoring.** A tampered tarball would be vendored and pinned. Controls: the
-  SLSA attestation's source commit, `npm audit signatures`, a diff against the tarball, and the
-  recorded integrity. The raw sha256 makes any later edit visible. unleashed's pin of the same digest
-  and the SLSA source repository sit under the same owner account, so they are one key, not two; the
-  anchor that predates this plan is the lockfile integrity (`bun.lock:386,432`).
-- **R4 — multi-class gate admission (plausible).** A set check alone would accept a contract upgraded
-  from one admitted class to another and decode its logs under the wrong schema. Phase 2.2 keeps the
-  equality rule and adds the refusal test.
-- **R5 — chunk merge (demonstrated routing gap).** Without Phase 1.1's rule, vendored JSON joins a code
-  chunk and can pass 4.5 MiB; the Firefox linter then scans nothing in that file.
-- **R6 — lost attribution (demonstrated).** A vendored MIT artifact counts as first-party once its
-  package leaves the bundle; the `DERIVED` records keep its notice.
-- **R7 — unleashed divergence (plausible, cross-repo).** The package's own instructions recompile it
-  at the next line, and unleashed's SDK re-exports it; its bridge would then credit an address the
-  wallet never spends. No code here fixes it: O5 and the data handoff.
-- **Least privilege, crypto, supply chain.** No new credential, network request or cryptography;
-  class ids use upstream `getContractClassFromArtifact`. The 7-day age gate and frozen lockfile stay;
-  one dependency leaves the lockfile.
+- **Threat model.** A malicious dApp, a hostile backup, a compromised npm publish, list key or host.
+  Targets: the code the wallet runs, the metadata it builds calls from, the PrivateFPC address, and what
+  fetching reveals.
+- **R1 — PrivateFPC drift (demonstrated mechanism).** A package release recompiled for the new line →
+  the alias loads new bytes → a new address; credit and the bridge's deposits sit under the old one.
+  Arc 1's raw digest reds on any byte; the address test reds on a moved address; both before release.
+- **R2 — metadata substitution within a class (demonstrated gap; harm plausible).** A file with the right
+  class id and altered flags passes every class check. Bundled and listed classes: the wallet's copy wins at
+  resolution and registration, and a listed file is accepted only at its signed digest. Unbundled classes:
+  today's dApp trust (Known limit 2).
+- **R3 — list key or host compromise (the authority B adds; § e).** With the key and the host: every
+  wallet downloads and runs, without a click, utility code of the attacker's choosing inside the VM, with
+  metadata of its choosing; bounded as § e says; O9's second key removes the online key's ability to add a
+  class. With the host alone: nothing runs; a file whose digest differs is refused, a missing file leaves
+  that class's tokens skipped. Replay: the sequence floor refuses an older list; the first-digest rule
+  refuses another file for a known class.
+- **R4 — resource exhaustion (plausible, bounded).** A huge file: refused past the entry's `bytes` and the
+  16 MiB ceiling before parsing; 8 classes cap the cache at 128 MiB. A malformed file with the signed
+  digest: refused at parse, never cached, its tokens skipped. Neither path is on unlock or on backup: the
+  download runs in the PXE host after list acceptance, and backups carry only what PXE stores hold.
+- **R5 — multi-class gate admission (plausible).** A set check alone admits a contract upgraded between two
+  admitted classes; Phase 4.2 keeps both equality rules and tests them. **R6 — fetch privacy** (on-need
+  names the class; O11). **R7 — store rejection** (unknown; O7).
+- **R8 — unleashed divergence (plausible, cross-repo).** If the package recompiles, the bridge credits an
+  address the wallet never spends. No code here fixes it: the handoff and unleashed's digest pin.
+- **Least privilege, crypto, supply chain.** Arcs 1–2 add no credential, request or cryptography. Arc 4
+  adds one request host already contacted, SHA-256 via WebCrypto, Ed25519 for O9's key; class ids use
+  upstream `getContractClassFromArtifact`. The age gate and frozen lockfile stay.
 
 ## Assumptions
 
-**Facts** (verified; sources in `recon.md` unless cited):
-- Every brief fact held at `d43142b30`; `recon.md` lists the refinements.
-- 6.0.0 → 6.1.0: protocol and standard contracts kept their classes; the sample Token, NFT, FPC and
-  SponsoredFPC moved; the oracle went 33.0 → 33.2. The 6.1.0 class ids were computed with the 6.0.0
-  stdlib, so they hold only if the derivation itself did not change.
-- The class-commitment boundary above (`artifact_hash.js`, installed 6.0.0).
-- `vendor-chunks.ts` cuts JSON chunks only under `node_modules/` (`:6,20-35`).
-- Both source packages are MIT, ship a LICENSE, and carry SLSA provenance naming a tagged commit.
-- `pay_fee` runs only proverless in CI today (`_extension-network-e2e-lane.yml:72-79,122`).
+**Facts** (verified; `recon.md` and `lessons/phase-0.md` hold the evidence):
+- Every fact the revision brief listed held at dev `9e0609210` but the runbook's linker claim (above); the
+  public nodes' versions were not re-read (no run here touches a public network). `aztec.js` latest is 6.1.0
+  (2026-11-24), only `6.2.0-nightly` beyond; `aztec-standards` latest 6.0.0; the fee package peers exactly
+  on 6.0.0 and names `alejoamiras/ecosystem-tooling`; `pay_fee` runs only proverless in CI today.
 
-**Inferences** (unverified; the audits attack these):
-- I1. A 6.2.0 PXE keeps oracle major 33 (its nightly reports 33.2), so the 33.0 files still run; only
-  the canaries prove it.
-- I2. The aztec-standards typed wrapper, held at 6.0.0, keeps working on the next `aztec.js`.
-- I3. Admitted classes grow by about one per Aztec line.
+**Inferences** (the audits attack these):
+- I1. A 6.2.0 PXE keeps oracle major 33, so 33.0 files still run; only the canaries prove it.
+- I3. Listed classes grow by about one per Aztec line.
 - I4. Nobody holds value in a sample-contract class on a public network.
-- I5. Typechecking the vendored JSON relatively adds little time (the account's 1.73 MB already is).
-- I6. A later stdlib computes the same class id and address from the same bytes. No circuit recomputes
-  the artifact hash (`artifact_hash.js:11-12`), so upstream code alone could move them. The freeze
-  tests then go red and the bump holds; nothing is lost (`frozen-artifact.ts:11-12` says the same).
+- I6. A later stdlib computes the same class id and address from the same bytes; if not, the pins red and
+  the bump holds.
+- I7. The PXE host can fetch from `tokens.nulo.sh` on both browsers (CSP `connect-src` admits HTTPS); Phase
+  4.1 proves it.
+- I8. The token descriptors match a later standards Token's functions; Arc 3's repository test refuses a
+  class they do not.
 
-**Asks:** O1–O6 in `OWNER-ASKS.md`; each recommendation is the working assumption. O1–O5 block
-neither arc. O6 changes an owner rule, so Phase 1.2 step 3's playground part and Phase 1.5's
-CLAUDE.md clause wait for the owner's O6 answer. A live Testnet read (is `0x2d8fff…69d3` deployed and funded? both nodes' versions?) is
-for the orchestrator at bump time, not for these arcs.
+**Asks:** `OWNER-ASKS.md`. Arcs 1–2 depend on none of them. Arcs 3–4 wait for O7 and O9–O11; Arc 5 for
+O12; the package's declaration (O8) is needed before the bump, not before any arc.
 
 ## Decision ledger
 
 | # | Decision | Source | Rejected | Why |
 |---|---|---|---|---|
-| D1 | Architecture D (vendored append-only catalog + dApp registration) | all four drafts | B, C, A + B | trust, store declarations, no demonstrated need for B |
-| D2 | One root, `aztec-runtime/src/artifacts/`, one module per record, relative imports, one subpath export | main, Codex | Gemini's per-domain dirs; Fable's retargeted aliases | `aztec-runtime`'s tests load the real artifacts; costs listed in Trade-offs |
-| D3 | Remove `private-fee-juice` now, the playground included | main, Codex, Gemini | Fable's draft (keep until the bump; withdrawn at the contradiction check) | exact peers would block a JavaScript-only bump |
-| D4 | Route consumers through a one-entry record now, with the admission rule tested | main, Codex, Gemini | Fable's draft (no multi-class code yet; conceded at the contradiction check) | the rewiring happens anyway; the rule is subtle |
-| D5 | Sample contracts follow the line until the owner picks | main, Fable | Codex (freeze), Gemini (drop) | both are O3 options; the contradiction check showed the first rationale overstated |
-| D6 | SponsoredFPC at the bump | Gemini, Fable | main, Codex (freeze Testnet now) | nothing to prove today; the answer depends on the Testnet then |
-| D7 | Keep aztec-standards for fixtures and the playground, held, with a byte test | main, Gemini, Fable | Codex (remove everywhere) | no Aztec dependency; drift is caught |
-| D8 | Chunk rule for vendored JSON | Codex, Gemini, Fable | — | demonstrated routing gap |
-| D9 | `DERIVED` notices records | all four | — | attribution leaves with the package |
-| D10 | Native PrivateFPC canary in Arc 1 | main, Codex, Gemini | Fable's draft (own arc; withdrawn) | it proves Arc 1's freeze and reverts with it |
-| D11 | Keep both PrivateFPC digests | Codex, Gemini, Fable | main (raw only) | no pin removed; each ties to a different record |
-| D12 | The playground declares `@nulo/aztec-runtime` for the `.json` subpath only, held by a Biome override; CLAUDE.md's playground rule names it | Fable (contradiction check), Gemini (audit) | a playground copy of the file; a new data package | one copy; it amends an owner rule, so it is O6 |
+| D1 | **Reversed by the owner** (O1 quote, § Status): B, artifacts beside the signed list, one entry per class, with the 6.0.0 class compiled in | owner | revision 1's D (bundled catalog) | the owner's call; store risk carried as O7 |
+| D3 | **Reversed by the owner** (O6 quote): the PrivateFPC package stays; the package keeps the bytes; the wallet pins them | owner | revision 1's removal | the owner owns the package |
+| D4 | No multi-class code in the freeze arcs; the class set becomes dynamic in Arc 4 | this revision | revision 1's static record now | built once, where it is needed |
+| D5, D6 | Samples follow the line until O3; SponsoredFPC decided at the bump | revision 1 | freeze, drop; freeze now | unchanged |
+| D7 | Hold aztec-standards at 6.0.0, now also the compiled-in Token's source, under pins | this revision | vendoring | same guarantee, less cost (b) |
+| D2, D8, D9, D12 | Withdrawn: the vendored root, its chunk rule, `DERIVED` records, the playground's import | — | — | nothing vendored; O6 withdrawn |
+| D10 | Native PrivateFPC canary in Arc 1 | revision 1 | own arc | proves the pins' premise |
+| D11 | Keep both PrivateFPC digests and add raw digest and class id | revision 1, this revision | one digest | each catches a different change |
+| D13 | Serve the upstream file byte-exact; path derived from the digest | this revision | stripped files; a URL in the entry | npm-checkable digest; the list names no host |
+| D14 | Additive `nulo-token-list/1` revision | this revision | `/v2/` | older wallets keep reading |
+| D15 | Wallet-side first-digest rule per class | this revision | publisher rule alone | replay of another file for a known class |
+| D16 | Arc 2 takes the Token JSON by deep path and the event from `outputs` | this revision | keep `Token.js` | no 6.0.0-generated code on a later `aztec.js` |
 
-Disputed and open: none beyond the owner asks.
+Recommendations awaiting the owner, not decisions: c (O10), e (O9), f and g (O11), h (O12), timing (O7),
+the package's declaration (O8).
 
 ## Audit verdicts
 
-**Contradiction check** (step 3). Codex: conditional approve, seven findings, all applied (missed
-alias importers; two `aztec-runtime` tests on aztec-standards; the canary inventory; the sample
-rationale; the backup shedding order; PublicChecks not preloaded; the account's missing SLSA line).
-Fable: conditional approve, nine findings (three duplicates), applied: D12; typecheck timing; the
-receipt spec in 2.3; one module per record and a reach check; 1.2's e2e coverage; ledger sources. It
-conceded D3, D4 and D10, and accepted D2 with its costs listed. Gemini: unavailable (token limit).
+**Revision 1 (given on the earlier, vendoring design; kept for the record).** Contradiction check: Codex
+conditional approve (seven findings, applied), Fable conditional approve (nine, applied), Gemini
+unavailable (token limit). Triple audit: Codex conditional approve (two), Gemini conditional approve
+(twelve), Fable conditional approve (fifteen); all verified and applied. Final passes: Codex and Gemini
+conditional approve, then `approve` after two verification rounds. Details in `lessons/phase-0.md`.
 
-**Triple audit** (step 4); every finding opened at its cited lines before it was applied:
-- Codex: conditional approve, two findings, both applied: nightly's in-browser canary leg must list
-  the new spec (`behavior-gating.test.ts:1696-1705`); builds write `dist/chrome` and `dist/firefox`.
-- Gemini: conditional approve, twelve findings. Applied: the cross-anchor case; the playground limited
-  to the `.json` subpath by a Biome override; the sentinel and the artifact-size scan per entry; the
-  class-commitment wording; `layout-identity.test.ts`; `@vitest-environment node` on the new tests;
-  the strip test's symlink assumption; the ported builder's imports; TS exports and a test-only oracle
-  helper; the preflight script's `name` slot. Superseded at step 5: the `SOURCE-BUILD.md` count and the
-  sentinel move. Not changed: I2 (the fallback already stands).
-- Fable (fresh, opus): conditional approve, fifteen findings, applied: the home-path allowlist
-  (blocking, `check-no-local-paths.sh:15`); the canary's waits; Biome ignores JSON only; the reach
-  criterion; the selector pin; the typecheck stop rule at 2.2; R3 (one key); I6; the 6.1.0 caveat;
-  Known limit 2; O6. Dropped as redundant: two tests (`selfpay-phase`, `register-contract.test.ts`).
-
-**Final fresh-context passes** (step 5), new sessions; after two resumed rounds both end `approve`:
-- Codex: conditional approve, three findings, applied: add-by-address works for an unadmitted class
-  once a dApp registered it (`token/service.ts:808-815`); the canary's total timeout to 900 s; O6
-  gates the playground step instead of "none blocks".
-- Gemini: conditional approve, six findings, applied: the sentinel move dropped (the popup also reaches
-  `public-events.ts` via `incoming-transfer/spec.ts:43`) and deferred to the second entry; Known limit
-  2's cross-session persistence; the canary timeout; the step-4 `SOURCE-BUILD.md` edit reverted; the
-  preflight script selects by class; Known limit 6; the reach check's markers.
+**Revision 2.** Appended after the review below.
 
 ## Known limits
 
 Each becomes a closed `known-limit` issue at close-out:
-1. **Oracle-major move.** A PXE with another major refuses every frozen file and every contract
-   compiled for the old one; no wallet-side design fixes it. Reopen: a PXE release with a new major.
-2. **Unadmitted token classes.** Add-by-address shows the generic refusal until a dApp registers the
-   class in that profile; the list cannot name them. The first dApp to register one fixes its
-   uncommitted metadata in that PXE's store, and the PXE keeps reading that copy across sessions after
-   the class is admitted, unless the wallet re-registers the class before any read
-   (`contract_store.js:85-100,133-147`). Reopen: a user report, or a class the owner wants listed.
-3. **Release lag.** A new class reaches users only with a store release. Reopen: a listed token that
-   needs a class faster than a release (then B).
-4. **Sample contracts on public networks** lose bundled support at each bump. Reopen: a report of value
-   held in one.
-5. **Bundle growth.** Each admitted class adds about 1.2 MB to the package. Reopen: more than four
-   admitted classes within one oracle major, or a store size limit.
-6. **One Transfer ABI and one sentinel across entries.** The decoder reads every admitted class with
-   one event ABI and one private-address sentinel; the record test refuses an entry that differs.
-   Reopen: a standards release that changes either (then per-class decoding).
+1. **Oracle-major move.** A PXE with another major refuses every artifact compiled for the old one,
+   bundled or listed. Reopen: a PXE release with a new major.
+2. **Unlisted token classes.** Add-by-address works only after a dApp registered the class in that
+   profile, and that dApp's copy fixes the class's uncommitted metadata in that store
+   (`contract_store.js:85-100,133-147`). Reopen: a user report.
+3. **Sample contracts on public networks** lose bundled support at each bump. Reopen: value held in one.
+4. **One Transfer ABI and sentinel across classes.** A class that differs is not listed. Reopen: a
+   standards release that changes either.
+5. **A delisted class shed from a backup** cannot be restored from the list. Reopen: a user report.
+6. **Linker leniency.** A held package with unmet exact peers works today only because Bun binds them to
+   the workspace's copy; no document promises it. Reopen: a Bun release that changes it (O8 removes the case).
 
 ## Delivery
 
-One `gh stack` on trunk `dev`: `artifact-lines-1` (Arc 1) → `artifact-lines-1-tokens` (Arc 2) →
-`artifact-lines-1-close-out` (docs only). `code_review: off` for both arcs. The arcs share
-`artifact-catalog.ts`, `vite.shared.ts`, `vendor-chunks.ts`, the notices policy and the runbook, so
-they run serially; no lanes. Critical path about three working days, most of it e2e and review.
+One `gh stack` on `dev`: `artifact-lines-1` (Arc 1) → `artifact-lines-1-token` (Arc 2), serial (they share
+`held-artifacts.test.ts` and the runbook), about two working days. Arcs 3–5 become a second stack
+(`-list` → `-wallet` → `-screens`) only after their asks are answered, on this plan re-confirmed then.
 
 ## Post-implementation
 
 Execution contract: this plan plus `implementations-plan/README.md` § Post-implementation standard at
-`d43142b30`. Plan-specific values:
-
-- Review loop per arc, at its boundary, while it is the stack tip. Codex:
-  `~/.claude/skills/codex/scripts/run-codex.sh <prompt> <worktree> high read-only gpt-6.1-sol`. Gemini:
-  `~/.claude/skills/gemini/scripts/run-agy.sh <prompt> <worktree> high open neon`. One prompt file for
-  both; resume with `resume-codex.sh` and `resume-agy.sh "" <followup> <GEMINI_DIR> high`. Arc map for
-  the prompt: "arc 1 of 2 freezes the PrivateFPC; arc 2 builds the standards-token record on its
-  artifact root and chunk rule". Then one fresh cross-arc pass over the net diff from `d43142b30`.
-  Hard stop at three rounds.
-- Delivery: `gh stack submit --auto`, then `gh pr edit` for each body; titles at most 92 characters;
-  each body states each browser's canary-job wall-clock before and after.
-- Close-out as the top layer; teardown after the merge with `agent-worktree done artifact-lines-1 --merged`.
-  A `/loop` session notices the merge on its next firing; a `/goal` session arms one background wait.
+`d43142b30`. Review loop per arc at its boundary: Codex (`run-codex.sh <prompt> <worktree> high read-only
+gpt-6.1-sol`) and Gemini (`run-agy.sh <prompt> <worktree> high open neon`) on one prompt file, resumed per
+round, hard stop at three. `gh stack submit --auto`, then `gh pr edit` per body; titles at most 92
+characters; Arc 1's body states the canary wall-clock per browser before and after. Teardown after the
+close-out merges: `agent-worktree done artifact-lines-1 --merged`.
 
 ## Seeds
 
 ```
-/goal All phases in implementations-plan/artifact-lines-1/plan.md are marked ✓, each backed by its gate reported passing in the transcript; LESSONS_FILE=implementations-plan/artifact-lines-1/lessons/phase-N.md printed per phase; the Codex and Gemini loop converged for each arc and for the cross-arc pass; the gh stack exists with the close-out that archived the plan; bun run test:all and bun run lint exit 0.
+/goal Arcs 1 and 2 of implementations-plan/artifact-lines-1/plan.md are marked ✓, each phase backed by its gate reported passing in the transcript; LESSONS_FILE=implementations-plan/artifact-lines-1/lessons/phase-N.md printed per phase; the Codex and Gemini loop converged per arc; the gh stack exists; bun run test:all and bun run lint exit 0. Arcs 3–5 untouched until their owner asks are answered.
 ```
 
 ```
-/loop 15m Drive implementations-plan/artifact-lines-1 forward per its plan.md and implementations-plan/README.md § Post-implementation standard at d43142b30. Never idle; decide with Codex; stop at every owner ask in OWNER-ASKS.md.
+/loop 15m Drive Arcs 1–2 of implementations-plan/artifact-lines-1 per its plan.md and implementations-plan/README.md § Post-implementation standard at d43142b30. Never idle; decide with Codex; stop at every owner ask in OWNER-ASKS.md; never start Arc 3 without the owner's answers to O7 and O9–O11.
 ```

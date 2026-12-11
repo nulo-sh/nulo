@@ -94,3 +94,47 @@ Verdict: conditional approve (findings 6–9 as conditions). Verified and dispos
 - Verification round 1 (both resumed): Codex conditional approve (O1 line in OWNER-ASKS.md still wrong; `Token::Transfer` marker ambiguous: both Tokens carry it, `noir-contracts.js/dest/Token.js:131`, `aztec-standards/.../Token.js:131`). Gemini: GEMINI: answered (neon high rev=d43142b-dirty in=26588 out=2760 cached=828987 tools=4 0m51s); conditional approve (O1 line; Phase 2.4 must repoint the service-worker importers too; Known limits numbering). All applied.
 - Verification round 2 (both resumed): Codex `approve`; Gemini: GEMINI: answered (neon high rev=d43142b-dirty in=6664 out=955 cached=588012 tools=4 0m19s), `approve`.
 - No tree=changed on the step-5 runs; I edited no file while a leg ran.
+
+## Revision 2 (2026-12-11, after the owner's answers)
+
+The owner reversed D1 (tokens: artifacts beside the signed list, one entry per class) and D3 (the
+PrivateFPC package stays and freezes its own artifact). Evidence gathered for the revision, at dev
+`9e0609210` (the two commits since `d43142b30` touch no artifact path):
+
+- **Linker probe (demonstrated, Bun 1.4.2, isolated linker).** Scratch trees under the lane's cache dir,
+  `bun install --lockfile-only --ignore-scripts`, then a full `--ignore-scripts` install for two of them:
+  (a) a workspace declaring `aztec.js`, `stdlib`, `protocol-contracts` 6.1.0 plus
+  `private-fee-juice@6.0.0`; (b) the same without `protocol-contracts` (the playground's shape); (d) a
+  two-workspace monorepo of (a) and (b); (e) `private-fee-juice` with no Aztec package. In (a), (b), (d)
+  Bun printed `warn: incorrect peer dependency "@aztec-labs/<pkg>@6.1.0"` per peer, the lockfile held no
+  `@aztec-labs/*@6.0.0`, and `readlink -f` from the package's peer links and from the workspace's links
+  reached the same `node_modules/.bun/@aztec-labs+<pkg>@6.1.0+<hash>` entries. In (e) the peers resolved at
+  6.0.0. So the runbook Gotcha ("the isolated linker nests that version's generation beneath it") and the
+  residue check's header ("only re-binds … when the consuming workspace DECLARES") do not hold on 1.4.2 for
+  a peer already in the workspace's tree. The plan corrects both in Arc 1.
+- **Raw digests.** `private-fee-juice@6.0.0` `target/private_contract-PrivateFPC.json` sha256
+  `bc1e27b0…9bde` (unleashed's pin); its `dist/target` copy `446a94b5…cf1f` (equal without `file_map`, as
+  `protocol-fpcs.test.ts` asserts); `aztec-standards@6.0.0` Token `f18cccf8…43e0`. aztec-standards declares
+  no `dependencies`, `peerDependencies` or `exports`.
+- **Sizes.** Standards Token raw 5,098,645 B, gzip 2,002,527 B (stripped gzip 1.20 MB per recon). v1.3.0
+  zips: Chrome 37,149,784 B, Firefox 37,149,938 B.
+- **aztec-standards 5.2.0 Token** (packed read-only): `ORACLE_VERSION_MAJOR = 30`, minor 8, so it serves
+  as the oracle-refusal fixture for the download path. 6.0.0 ships `dripper-Dripper.json`, a real artifact
+  the bundle lacks, for the download-and-resolve test.
+- **npm (2026-12-11).** `@aztec-labs/aztec.js` latest 6.1.0 (published 2026-11-24); dist-tags show
+  `6.2.0-nightly.20261211` only. `aztec-standards` latest 6.0.0. `private-fee-juice` releases: 5.0.1,
+  6.0.0 and canaries.
+- **Store policy text** (fetched 2026-12-11 into the lane cache): Chrome's program policies, Additional
+  Requirements for Manifest V3, items 1–4 (quoted in the plan); Chrome's remotely-hosted-code migration
+  page ("It *does not* include data or things like JSON or CSS"); Chrome's dashboard privacy page ("Extensions
+  that call remote code and do not declare and justify it … will be rejected"); Firefox Add-on Policies, last
+  update Dec 01, 2026, § 4 and § 3.1. Cloudflare Workers static assets: 25 MiB per file.
+- **Recon (one Sonnet Explore agent).** Wallet list path (`parse.ts:92-95` ignores unknown keys in wallet
+  mode, `:244` refuses an unknown format, `:296-311` skips unbundled classes), the host (`check.ts:18`
+  serves two files only), the PXE store (encrypted SQLite on OPFS per profile and chain; no artifact size
+  bound in the wallet), backups (`normalize.ts:338-379` sheds app classes first), the add-token strings
+  (`useTokenImport.ts:59`), the Send caveat (`publish-facts.ts:65`, `send.vue:451,956`) and the policy
+  sentences. A drifted citation found on the way: `remote-code.md` cites `offscreen/index.ts:109`, now a
+  closing brace (the messaging listener is at `:24`); Arc 4.3 refreshes it.
+- **Not done:** no public node was read (the rules forbid it); the nodes' 6.1.0 versions stay the
+  orchestrator's reading.
