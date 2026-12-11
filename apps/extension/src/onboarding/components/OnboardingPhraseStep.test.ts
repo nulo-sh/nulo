@@ -12,9 +12,9 @@ const FIVE_MINUTES = 5 * 60_000
 
 const wrappers: VueWrapper[] = []
 
-function mountStep() {
+function mountStep(listeners: { onLater?: () => void } = {}) {
 	const w = mount(OnboardingPhraseStep, {
-		props: { words: WORDS, path: "password" },
+		props: { words: WORDS, path: "password", ...listeners },
 		attachTo: document.body,
 		global: {
 			components: { Flex, Icon, OnboardingSkipLink, OnboardingStepHeader, Text },
@@ -84,12 +84,14 @@ describe("OnboardingPhraseStep's auto-close", () => {
 	})
 
 	test("a step closed before 5 minutes leaves nothing behind", async () => {
-		const w = mountStep()
+		// A listener, not `emitted()`: test-utils drops a wrapper's event history when it unmounts.
+		const onLater = vi.fn()
+		const w = mountStep({ onLater })
 		await vi.advanceTimersByTimeAsync(FIVE_MINUTES - 1_000)
 		w.unmount()
 		wrappers.splice(wrappers.indexOf(w), 1)
 		expect(vi.getTimerCount()).toBe(0)
 		await vi.advanceTimersByTimeAsync(FIVE_MINUTES)
-		expect(w.emitted("later")).toBeUndefined()
+		expect(onLater).not.toHaveBeenCalled()
 	})
 })
