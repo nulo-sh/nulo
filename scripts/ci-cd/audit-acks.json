@@ -221,20 +221,70 @@
 	},
 	{
 		"bundled": false,
-		"reason": "glob 10.5.0 and minimatch 9.0.9 under js-beautify and its editorconfig, a dependency of @vue/test-utils; glob 13.0.6 and minimatch 10.2.6 under @aztec-foundation/noir-noir_codegen, which the exact-pinned Aztec 6.0.0 line depends on. The fixes are majors (glob 14, minimatch 11) outside each dependent's range. Neither extension zip contains either package (THIRD-PARTY-NOTICES.txt), and each matches only a developer's own patterns against their own files.",
-		"revisit": "the next @vue/test-utils or Aztec bump",
+		"reason": "glob 13.0.7 and minimatch 10.2.6, shared by js-beautify 2.0.3 and its editorconfig 3.0.2 (a dependency of @vue/test-utils) and by @aztec-foundation/noir-noir_codegen, which the exact-pinned Aztec 6.0.0 line depends on. The fixes are majors (glob 14.0.6, minimatch 11.0.8) outside each dependent's range. Each loads them only from its command-line entry: js-beautify's cli.js, which @vue/test-utils never loads (it inlines the beautifier), and noir_codegen's main.js, which only a build script of @aztec-labs/noir-protocol-circuits-types imports. Neither extension zip contains either package (THIRD-PARTY-NOTICES.txt).",
+		"revisit": "a js-beautify or editorconfig release on glob 14 and minimatch 11, or the next Aztec bump",
 		"advisories": [
-			{
-				"id": 1244013,
-				"package": "glob",
-				"severity": "moderate",
-				"vulnerable_versions": ">=9.0.0 <=14.0.1"
-			},
 			{
 				"id": 1244623,
 				"package": "minimatch",
 				"severity": "moderate",
 				"vulnerable_versions": ">=7.0.0 <11.0.1"
+			},
+			{
+				"id": 1250818,
+				"package": "glob",
+				"severity": "moderate",
+				"vulnerable_versions": ">=13.0.5 <=14.0.5"
+			},
+			{
+				"id": 1251034,
+				"package": "minimatch",
+				"severity": "moderate",
+				"vulnerable_versions": ">=7.4.0 <=11.0.7"
+			},
+			{
+				"id": 1251594,
+				"package": "glob",
+				"severity": "moderate",
+				"vulnerable_versions": "<=14.0.5"
+			}
+		]
+	},
+	{
+		"bundled": false,
+		"reason": "css-what 6.2.2 under css-select 5.2.2 (^6.1.0) and node-html-parser 7.1.0, which @crxjs/vite-plugin 2.7.1 uses at build time to read the extension's own HTML entry pages. The fix is css-what 8.1.0, and no css-select 5 or node-html-parser release takes it. It parses only the selectors crxjs writes itself, run against HTML in this repository, and neither extension zip contains it (THIRD-PARTY-NOTICES.txt).",
+		"revisit": "the next @crxjs/vite-plugin bump, or a css-select 5 or node-html-parser release on css-what 8.1.0 or later",
+		"advisories": [
+			{
+				"id": 1252497,
+				"package": "css-what",
+				"severity": "moderate",
+				"vulnerable_versions": ">=3.0.0 <8.1.0"
+			},
+			{
+				"id": 1252498,
+				"package": "css-what",
+				"severity": "moderate",
+				"vulnerable_versions": ">=2.0.0 <8.1.0"
+			},
+			{
+				"id": 1252499,
+				"package": "css-what",
+				"severity": "moderate",
+				"vulnerable_versions": ">=3.0.0 <8.1.0"
+			}
+		]
+	},
+	{
+		"bundled": false,
+		"reason": "ws 8.21.0, pinned exactly by viem 2.57.1 (which the exact-pinned Aztec 6.0.0 line pins) and by miniflare 5.20260907.0-alpha, wrangler 4.129.1's local Workers simulator. The fix is 8.23.0. viem reaches ws only through isows, whose browser and Bun exports use the runtime's own WebSocket, and nothing in this repository opens a viem WebSocket transport under Node; miniflare's runs only in a developer's `wrangler dev`. Neither extension zip contains ws or isows (THIRD-PARTY-NOTICES.txt). The ws this repository declares itself, for the Firefox e2e driver, is 8.23.1.",
+		"revisit": "the next Aztec or wrangler bump",
+		"advisories": [
+			{
+				"id": 1251030,
+				"package": "ws",
+				"severity": "high",
+				"vulnerable_versions": ">=8.0.0 <8.23.0"
 			}
 		]
 	}
