@@ -15,11 +15,16 @@ export const DAPP_REGISTRATIONS_PER_CHAIN = 128
 
 export const REGISTRATIONS_USED_UP = "Scope violation: no registrations left for this app on this network"
 
-/** Chain id → the registrations all apps made on it, and each app's, keyed by origin. */
-export type RegistrationCounts = Record<string, { total: number; apps: Record<string, number> }>
+/** Chain id → the registrations all apps made on it, each app's, keyed by origin, and the addresses
+ *  each app registered with their own secret key. */
+export type RegistrationCounts = Record<string, { total: number; apps: Record<string, number>; keyed?: Record<string, string[]> }>
 
 const count = z.number().int().nonnegative()
-const ChainCountsSchema = z.object({ total: count, apps: z.record(z.string(), count) })
+const ChainCountsSchema = z.object({
+	total: count,
+	apps: z.record(z.string(), count),
+	keyed: z.record(z.string(), z.array(z.string())).optional(),
+})
 export const RegistrationCountsSchema = z.record(z.string(), ChainCountsSchema)
 
 /** The stored counts; a chain's entry that does not parse reads as none. */
@@ -33,10 +38,14 @@ export function decodeRegistrationCounts(stored: unknown): RegistrationCounts {
 	)
 }
 
+function keyedOf(chain: RegistrationCounts[string] | undefined, origin: string): string[] {
+	return chain?.keyed !== undefined && Object.hasOwn(chain.keyed, origin) ? chain.keyed[origin] : []
+}
+
 /**
  * The registrations dApps have made on each of a profile's chains. Every admitted call spends one,
- * a repeat included, so whether a call is admitted depends only on these counts, never on what the
- * chain's PXE holds.
+ * a repeat included, except a keyed registration of an address already on the app's list, so whether
+ * a call is admitted depends only on this record, never on what the chain's PXE holds.
  */
 export class RegistrationAllowance {
 	private readonly lock = new Lock()
@@ -50,22 +59,32 @@ export class RegistrationAllowance {
 	}
 
 	/** Spends one of `origin`'s registrations on the chain, or refuses, writing nothing, once the app's
-	 *  share or the chain's total is used up. `assertLive` runs under the lock `purgeProfile` takes, so
-	 *  a call it refuses cannot write after the purge. */
-	public admit(profileId: string, chainId: number, origin: string, assertLive: () => void = () => {}): Promise<void> {
+	 *  share or the chain's total is used up. `keyed`, the canonical address of a contract registered
+	 *  with its secret key, joins the app's list in the same write, and one already on it spends
+	 *  nothing. `assertLive` runs under the lock `purgeProfile` takes, so a call it refuses cannot
+	 *  write after the purge. */
+	public admit(profileId: string, chainId: number, origin: string, assertLive: () => void = () => {}, keyed?: string): Promise<void> {
 		return this.lock.withLock(async () => {
 			assertLive()
 			const counts = await this.read(profileId)
 			const chain = counts[String(chainId)] ?? { total: 0, apps: {} }
+			const listed = keyedOf(chain, origin)
+			if (keyed !== undefined && listed.includes(keyed)) return
 			const used = Object.hasOwn(chain.apps, origin) ? chain.apps[origin] : 0
 			if (used >= APP_REGISTRATIONS_PER_CHAIN || chain.total >= DAPP_REGISTRATIONS_PER_CHAIN) {
 				throw new ScopeViolationError(REGISTRATIONS_USED_UP)
 			}
+			const appKeyed = keyed === undefined ? {} : { keyed: { ...chain.keyed, [origin]: [...listed, keyed] } }
 			await this.rows.set(profileId, {
 				...counts,
-				[String(chainId)]: { total: chain.total + 1, apps: { ...chain.apps, [origin]: used + 1 } },
+				[String(chainId)]: { ...chain, total: chain.total + 1, apps: { ...chain.apps, [origin]: used + 1 }, ...appKeyed },
 			})
 		})
+	}
+
+	/** The addresses `origin` registered with their own secret key on the profile's chain. */
+	public async keyedOf(profileId: string, chainId: number, origin: string): Promise<string[]> {
+		return keyedOf((await this.read(profileId))[String(chainId)], origin)
 	}
 
 	public clearChain(profileId: string, chainId: number): Promise<void> {

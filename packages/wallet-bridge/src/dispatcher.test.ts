@@ -125,6 +125,7 @@ function makeSessionWriter(initial: IDappSessionRef) {
 			calls.setRejections.push(session.capabilityRejections ?? [])
 			return session
 		},
+		keyedRegistrationsOf: async () => [],
 	}
 	return { writer, calls }
 }
@@ -133,6 +134,7 @@ function makeSessionWriter(initial: IDappSessionRef) {
 const noSessionWriter: IDappSessionWriter = {
 	tryGetDappSessionByOriginAndChain: async () => null as unknown as IDappSessionRef,
 	applyCapabilityDecision: async () => null as unknown as IDappSessionRef,
+	keyedRegistrationsOf: async () => [],
 }
 
 const stubInteraction: IDappInteractionRunner = {
@@ -528,6 +530,7 @@ function makeGetAccountsDispatcher(opts: {
 	const sessionWriter: IDappSessionWriter = {
 		tryGetDappSessionByOriginAndChain: async () => opts.session,
 		applyCapabilityDecision: async (_id, decision) => applyDecisionTo(opts.session, decision),
+		keyedRegistrationsOf: async () => [],
 	}
 	const account: AccountFake = { provisionDefaultAccount: declineProvision, getAccounts: async () => opts.accounts ?? [] }
 	const cap = capturingLogger()
@@ -1784,6 +1787,7 @@ describe("dispatch() session lookup consolidation (TOCTOU defense)", () => {
 				session = applyDecisionTo(session as IDappSessionRef, decision)
 				return session
 			},
+			keyedRegistrationsOf: async () => [],
 		}
 		const setSession = (next: IDappSessionRef | null) => {
 			session = next
@@ -1987,6 +1991,46 @@ describe("dispatcher — scope-list field-diff re-consent (transaction/simulatio
 		})
 		await dispatcher2.dispatch("requestCapabilities", [withHeader({ capabilities: [{ type: "transaction", scope: [FJ] }] })], ctx)
 		expect(second.state.prompted).toBe(false)
+	})
+
+	describe("a pattern's additionalScopes", () => {
+		const E1 = `0x${"1e".repeat(32)}`
+		const E2 = `0x${"2e".repeat(32)}`
+		const claim = (additionalScopes?: "*" | string[]) => ({ ...CLAIM, ...(additionalScopes ? { additionalScopes } : {}) })
+
+		test.each([
+			["a held list naming every requested address covers it", [claim([E1, E2])], [claim([E1])], false],
+			["a held '*' list covers a requested list", [claim("*")], [claim([E1])], false],
+			["a held pattern without the field re-prompts", [claim()], [claim([E1])], true],
+			["a held list missing one address re-prompts", [claim([E2])], [claim([E1])], true],
+			["a held list re-prompts for a requested '*'", [claim([E1])], [claim("*")], true],
+		] as const)("%s", async (_label, held, requested, prompts) => {
+			const { writer } = makeSessionWriter(makeSession({ capabilityGrants: [txGrant([...held] as never)] }))
+			const { state, popup } = promptTracking([{ type: "transaction", scope: requested }])
+			const dispatcher = makeDispatcher({ sessionWriter: writer, interaction: { requestCapabilities: popup } })
+			await dispatcher.dispatch(
+				"requestCapabilities",
+				[withHeader({ capabilities: [{ type: "transaction", scope: requested }] })],
+				ctx,
+			)
+			expect(state.prompted).toBe(prompts)
+		})
+
+		test("a held '*' scope re-prompts for a pattern that asks for one, and the answer carries the field", async () => {
+			const { writer } = makeSessionWriter(
+				makeSession({ capabilityGrants: [{ capability: { type: "transaction", scope: "*" }, grantedAt: 1 }] }),
+			)
+			const requested = [claim([E1])]
+			const { state, popup } = promptTracking([{ type: "transaction", scope: requested }])
+			const dispatcher = makeDispatcher({ sessionWriter: writer, interaction: { requestCapabilities: popup } })
+			const answer = await dispatcher.dispatch(
+				"requestCapabilities",
+				[withHeader({ capabilities: [{ type: "transaction", scope: requested }] })],
+				ctx,
+			)
+			expect(state.prompted).toBe(true)
+			expect(JSON.stringify(answer)).toContain(`"additionalScopes":["${E1}"]`)
+		})
 	})
 
 	test("coverage mirrors enforcement: split-across-grants does NOT count as covered", async () => {

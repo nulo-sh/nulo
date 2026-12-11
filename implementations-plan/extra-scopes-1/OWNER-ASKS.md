@@ -6,6 +6,8 @@ Under A and B, two things stay refused: your other accounts, and keys that anoth
 
 ## Q1. Which addresses may an app name in a send's `additionalScopes`?
 
+**Answered 2026-12-11: B.** The owner: "B: own keys, listed (Recommended)".
+
 Surface: what an app may reach. Option B adds a line to the window where you approve an app's permissions.
 
 - **A. Contracts whose key the same app gave the wallet.**
@@ -27,6 +29,8 @@ What the app's key gives it, under every option: it can already read the escrow'
 
 ## Q2. Does registering the same contract again use up one of the app's 32 registrations?
 
+**Answered 2026-12-11: a repeat is free.** Asked with Q3 and Q4 as one question, the three recommendations spelled out; the owner: "Yes, all three (Recommended)".
+
 Today every keyed registration, a repeat included, uses one of the app's 32 per network, for good. An app that registers its escrows again on each page load runs out after a few visits. Then it cannot register a new escrow.
 
 - **Keep as is.** The app must remember what it registered.
@@ -34,10 +38,14 @@ Today every keyed registration, a repeat included, uses one of the app's 32 per 
 
 ## Q3. When you disconnect an app, does its list of escrows end?
 
+**Answered 2026-12-11: keep it.** Using it again still needs the person's approval. The owner: "Yes, all three (Recommended)".
+
 - **Keep it (recommended).** The app holds the keys anyway. The list ends when the network is reset or the profile is deleted. A network you delete and add back keeps it, as it keeps the app's sessions and counts today.
 - **End it.** After reconnecting, the app registers its escrows again. Each one then uses another of its 32, unless Q2 makes repeats free.
 
 ## Q4. An app that already used its 32 before this change has no list. Accept that as a known limit?
+
+**Answered 2026-12-11: accept.** It stays stuck until a network reset. The owner: "Yes, all three (Recommended)".
 
 Its old registrations left no record of which addresses they were, so it cannot name them and cannot register more.
 

@@ -53,18 +53,28 @@ function listCovered(requested: "*" | readonly unknown[], held: ReadonlyArray<"*
 	return requested.every((id) => held.some((list) => list === "*" || list.some((x) => sameFieldAddress(String(x), String(id)))))
 }
 
+/** Whether a held pattern's `additionalScopes` admits every address a requested one names. */
+function additionalScopesCover(held: ScopePattern["additionalScopes"], requested: ScopePattern["additionalScopes"]): boolean {
+	if (requested === undefined || requested.length === 0) return true
+	if (held === "*") return true
+	if (requested === "*" || held === undefined) return false
+	return listCovered(requested, [held])
+}
+
 /** Pattern-list coverage: every requested pattern is satisfied by ONE existing scope. Coverage
  *  deliberately mirrors enforcement's shape (`checkTransactionCalls` requires a SINGLE cap to
  *  cover every call of a tx) - union-coverage here would approve requests enforcement then
- *  refuses. */
+ *  refuses. A held `"*"` scope lists no additional scope, so it never covers a pattern that asks
+ *  for one. */
 function scopeCovers(existing: Scope, requested: Scope): boolean {
-	if (existing === "*") return true
-	if (requested === "*") return false
+	if (requested === "*") return existing === "*"
+	if (existing === "*") return requested.every((rp) => additionalScopesCover(undefined, rp.additionalScopes))
 	return requested.every((rp) =>
 		existing.some(
 			(ep) =>
 				(ep.contract === "*" || sameFieldAddress(String(ep.contract), String(rp.contract))) &&
-				(ep.function === "*" || ep.function === rp.function),
+				(ep.function === "*" || ep.function === rp.function) &&
+				additionalScopesCover(ep.additionalScopes, rp.additionalScopes),
 		),
 	)
 }
@@ -160,7 +170,7 @@ function patternOf(pattern: unknown): ScopePattern {
 	if (!isRecord(pattern)) malformed()
 	const { contract, function: fn } = pattern
 	if (!(contract === "*" || isFieldAddress(contract)) || typeof fn !== "string" || fn === "") malformed()
-	return { contract, function: fn }
+	return { contract, function: fn, ...optional(pattern, "additionalScopes", addressListOf) }
 }
 
 function scopeOf(scope: unknown): Scope {

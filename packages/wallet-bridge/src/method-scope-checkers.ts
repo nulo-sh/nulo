@@ -21,7 +21,7 @@ import { scopeViolation } from "./scope-violation"
 export type ScopeCheck = (args: unknown[], grants: GrantedCapabilityRecord[]) => void
 
 /** Shape of a function call as received over the wire (exec.calls entries). */
-type WireCall = { to: unknown; name: string }
+export type WireCall = { to: unknown; name: string }
 
 /** Shape of an execution payload containing calls. */
 type WireExecPayload = { calls?: unknown }
@@ -45,6 +45,26 @@ function matchesScope(contract: string, fn: string, scope: Scope): boolean {
 	if (fn === "") return false
 	if (scope === "*") return true
 	return scope.some((p) => matchesPattern(contract, fn, p))
+}
+
+/** Whether ONE of `scopes` gives every call a matching pattern whose `additionalScopes` names
+ *  `address` or is `"*"`. The PXE gets one scope set for the whole send, so a pattern listing it for
+ *  one call never extends it to another; a `"*"` scope lists nothing, and no call lists nothing. */
+export function everyCallListsScope(calls: readonly WireCall[], scopes: readonly Scope[], address: string): boolean {
+	if (calls.length === 0) return false
+	return scopes.some(
+		(scope) =>
+			scope !== "*" &&
+			calls.every((call) =>
+				scope.some(
+					(p) =>
+						call.name !== "" &&
+						matchesPattern(String(call.to), call.name, p) &&
+						p.additionalScopes !== undefined &&
+						inAddressList(address, p.additionalScopes),
+				),
+			),
+	)
 }
 
 function inAddressList(address: string, list: "*" | unknown[]): boolean {

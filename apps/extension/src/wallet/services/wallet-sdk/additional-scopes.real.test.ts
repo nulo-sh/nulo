@@ -227,6 +227,18 @@ describe("a dApp send's additionalScopes", () => {
 			expect(reachedApproval).toEqual([])
 		})
 
+		test("a contract the app registered with its key that its grant does not list", async () => {
+			const { connect, registered, reachedApproval } = await makeHarness()
+			const escrow = await keyedContract(2n)
+			const a = await connect(APP_A, escrow.address, [])
+			await a.register(escrow)
+			expect(registered).toHaveLength(2)
+
+			expect(await refusalOf(a.send([escrow.address]))).toEqual(SCOPE_ENVELOPE)
+
+			expect(reachedApproval).toEqual([])
+		})
+
 		test("a contract the app may register but never registered with a key", async () => {
 			const { connect, registered, reachedApproval } = await makeHarness()
 			const escrow = await keyedContract(2n)

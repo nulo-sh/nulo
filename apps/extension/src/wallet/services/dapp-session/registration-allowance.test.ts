@@ -92,12 +92,31 @@ describe("RegistrationAllowance", () => {
 		expect(await stored()).toEqual({ "1": { total: 1, apps: { [APP]: 1 } }, "2": { total: 3, apps: { [APP]: 3 } } })
 	})
 
+	test("a keyed registration joins the app's list on its chain; a repeat of it spends nothing, even used up", async () => {
+		const { allowance, spend, stored, refusal } = setup()
+		const escrow = `0x${"0e".repeat(32)}`
+		await allowance.admit("p1", 1, APP, undefined, escrow)
+		await spend(APP_REGISTRATIONS_PER_CHAIN - 1)
+		expectUsedUp(await refusal())
+
+		await allowance.admit("p1", 1, APP, undefined, escrow)
+
+		expect(await stored()).toEqual({
+			"1": { total: APP_REGISTRATIONS_PER_CHAIN, apps: { [APP]: APP_REGISTRATIONS_PER_CHAIN }, keyed: { [APP]: [escrow] } },
+		})
+		expect(await allowance.keyedOf("p1", 1, APP)).toEqual([escrow])
+		expect(await allowance.keyedOf("p1", 1, "https://other.example")).toEqual([])
+		expect(await allowance.keyedOf("p1", 2, APP)).toEqual([])
+	})
+
 	test("clearChain removes one chain's counts and purgeProfile one profile's", async () => {
 		const { allowance, spend, stored } = setup()
 		await spend(2, APP, 1)
+		await allowance.admit("p1", 1, APP, undefined, `0x${"0e".repeat(32)}`)
 		await spend(1, APP, 2)
 		await spend(1, APP, 1, "p2")
 		await allowance.clearChain("p1", 1)
+		expect(await allowance.keyedOf("p1", 1, APP)).toEqual([])
 		expect(await stored()).toEqual({ "2": { total: 1, apps: { [APP]: 1 } } })
 		await allowance.clearChain("p1", 2)
 		expect(await stored()).toBeUndefined()

@@ -3,3 +3,4 @@
 - 2026-12-11: recon done; red test red at base (1 of 4; 3 controls green); plan and OWNER-ASKS drafted.
 - 2026-12-11: Codex r1 approve with changes, recommends B; fixes applied (controls listed in the grant, a fifth control, the -32603 trace, registrar mixed-scope, lifecycle). Gemini unavailable (limit).
 - 2026-12-11: Codex r2 (verify) approve with changes: per-call listing and outer '*' coverage applied; stopped for the owner.
+- 2026-12-11: the owner picked B and accepted Q2 to Q4; phase 1 (record, rule, projection, coverage, additive stamp 7) green.

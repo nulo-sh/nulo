@@ -1,7 +1,7 @@
 ---
 plan: extra-scopes-1
 tier: light
-status: planning — stopped for the owner's decision on the additionalScopes rule
+status: building option B (the owner, 2026-12-11); the window line waits for the owner's sign-off
 issues: "#2055"
 driver: claude-code
 claude_model: opus
@@ -18,9 +18,9 @@ post_implementation_hardening: not scheduled
 
 # extra-scopes-1: a send may name a contract its own app registered with a key
 
-#2055: a dApp registers undeployed contracts with `registerContract(instance, artifact, secretKey)`, then sends with their addresses in `additionalScopes` so the PXE can read and spend their notes. Nulo answers 4100 SCOPE_VIOLATION; without the addresses, -32603. Aztec's own wallets pass the list through unchecked. This run reproduces and plans; the rule is the owner's call ([OWNER-ASKS.md](OWNER-ASKS.md)).
+#2055: a dApp registers undeployed contracts with `registerContract(instance, artifact, secretKey)`, then sends with their addresses in `additionalScopes` so the PXE can read and spend their notes. Nulo answers 4100 SCOPE_VIOLATION; without the addresses, -32603. Aztec's own wallets pass the list through unchecked. The owner picked B on 2026-12-11 and accepted the three recommendations of Q2 to Q4 ([OWNER-ASKS.md](OWNER-ASKS.md)); the window line's wording waits for the owner's sign-off.
 
-**UI impact:** option B adds a line to the capabilities window (owner sign-off needed). Options A and C: none.
+**UI impact:** one line under a pattern that carries `additionalScopes` in the capabilities window, a draft until the owner signs its wording (OWNER-ASKS.md § Q5).
 
 ## Outcome & Quality Bar
 
@@ -90,7 +90,7 @@ Every option keeps session accounts admitted in any scope field, as today, and l
 
 - **Facts.** (F1) The PXE is one per profile and chain, so a keyed registration's keys serve every app's calls (`scope-guard.ts:11-15`). (F2) A keyed contract registration and a sender registration each spend one of the app's 32 per chain (and the chain's 128), a repeat included; an unkeyed contract registration spends none (`registration-allowance.ts:7-14,55-69`; `registration-executor.ts:168,218`). No address is stored. (F3) aztec.js 6.0.0's capability pattern has `additionalScopes?: AztecAddress[] | '*'` (`aztec.js/dest/wallet/capabilities.d.ts:31-38`). (F4) No window shows an additional scope today (no use under `apps/extension/src/popup`). (F5) Nulo ignores `sendMessagesAs` and tags with the first scope (`aztec-runtime/src/pxe/service.ts:500,585`). (F6) `@aztec-foundation/aztec-standards` 6.0.0 ships `Escrow`, whose `withdraw` asserts `msg_sender` equals the instance salt and spends the escrow's own notes.
 - **Inferences.** (I1) The reporter's escrow is that `Escrow`, with the auction as the salt. (I2) An e2e can prove the path: the playground registers an `Escrow` (salt = the account, keys from a secret), funds it privately, and the account calls `withdraw` with the escrow in scope. (I3) `DeployAccountMethod` puts the new account's address in `additionalScopes` (`aztec.js/dest/wallet/deploy_account_method.js:107-116`). The option removes that refusal for an app that registered the account with its key. Full deploy support through Nulo is unverified (F5).
-- **Asks** (OWNER-ASKS.md). (Q1) The rule, and under B the window line's wording. (Q2) Does a repeat registration of an address already in the app's list spend one of its 32? (Q3) Does disconnecting the app end its list? (Q4) Apps that already spent their 32 have no list and cannot build one: accept as a known limit?
+- **Asks** (OWNER-ASKS.md). (Q1) The rule: B (D7). (Q2) A repeat registration of an address in the app's list is free; (Q3) a disconnect keeps the list; (Q4) an app that spent its 32 before this change is a known limit (all D8). (Q5) The window line's wording: open.
 
 ## Phases (after the owner's answer; option B)
 
@@ -108,6 +108,8 @@ Every option keeps session accounts admitted in any scope field, as today, and l
 | D4 | Registrar skips held scopes, registers wallet accounts, refuses a missing non-wallet scope | refuse any scope with no account row | Codex r1: a mixed `[account, escrow]` list would be refused while valid (`client.ts:272`) |
 | D5 | No -32603 change here | a typed assertion envelope | a new dApp-facing contract; the cause is the missing scope |
 | D6 | Every call's pattern must list a non-session entry; an outer `'*'` never covers a requested field | one matching call admits it; outer `'*'` covers all | Codex r2: one scope set serves every call, so one listing call would hand the entry to an unlisted one; an outer `'*'` would mark the request covered and strand it |
+| D7 | Option B | A, C, keep refusing | The owner, 2026-12-11, Q1: "B: own keys, listed (Recommended)" |
+| D8 | A repeat keyed registration of an address already in the app's list spends none of its 32; the list survives a disconnect; an app that spent its 32 before this change stays stuck until a network reset (a known limit) | spend on repeat; end the list on disconnect; a fresh allowance | The owner, 2026-12-11, Q2 to Q4 as one question: "Yes, all three (Recommended)" |
 
 ## Audit verdicts
 
