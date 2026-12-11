@@ -349,7 +349,11 @@ export class DappSendEstimation {
 	 * confirm so both discover against the same request.
 	 */
 	public async prepareNoFrom(op: AztecSendTxOperation, fence: ExecutionFence, parentTask?: WrappedTask): Promise<PreparedNoFrom> {
-		const { txRequest, node, pxe, account, network, txCalls, txsLimits } = await this.deps.txBuilder.buildNoFrom(op, fence, parentTask)
+		const { txRequest, node, pxe, account, accountScopes, network, txCalls, txsLimits } = await this.deps.txBuilder.buildNoFrom(
+			op,
+			fence,
+			parentTask,
+		)
 		this.deps.logDebug(
 			`executeNoFromSendTx: buildNoFromTxRequest completed, txCalls=${txCalls.length}, account=${account.address.toString()}`,
 		)
@@ -371,12 +375,12 @@ export class DappSendEstimation {
 		this.deps.logDebug(
 			`executeNoFromSendTx: dappScopes=${dappScopesCount}, additionalScopes=${additionalScopes.length}, scopesWithAccount=${scopesWithAccount.length}`,
 		)
-		return { txRequest, node, pxe, account, network, txCalls, txsLimits, feeOpts, additionalScopes, scopesWithAccount }
+		return { txRequest, node, pxe, account, network, txCalls, txsLimits, feeOpts, additionalScopes, scopesWithAccount, accountScopes }
 	}
 
 	/**
 	 * Kernelless auth witness discovery for the NO_FROM path: stub the user's account and every
-	 * additional scope account so verify_private_authwit doesn't fail on missing witnesses (the stub
+	 * other wallet account among the scopes so verify_private_authwit doesn't fail on missing witnesses (the stub
 	 * accepts any authwit during simulation), then decode each CallAuthorizationRequest the run
 	 * emitted: the account's to sign, another scope account's to list or refuse. The discovery
 	 * result is ONLY used to read offchain effects — never for proving or gas estimation.
@@ -384,13 +388,16 @@ export class DappSendEstimation {
 	 * the authwit message hash.
 	 */
 	public async discoverNoFromAuthwits(
-		d: Pick<PreparedNoFrom, "pxe" | "node" | "network" | "account" | "txRequest" | "additionalScopes" | "scopesWithAccount">,
+		d: Pick<
+			PreparedNoFrom,
+			"pxe" | "node" | "network" | "account" | "txRequest" | "additionalScopes" | "scopesWithAccount" | "accountScopes"
+		>,
 	): Promise<Pick<DecodedAuthwits, "signable" | "consumed">> {
 		this.deps.logDebug(`executeNoFromSendTx: starting kernelless discovery simulation`)
 		const discoveryResult = await d.pxe.simulateTx(
 			d.txRequest,
 			{ simulatePublic: true, skipTxValidation: true, skipFeeEnforcement: true, scopes: d.additionalScopes },
-			d.scopesWithAccount.map((scope) => scope.toString()),
+			d.accountScopes.map((scope) => scope.toString()),
 		)
 
 		this.deps.logDebug(`executeNoFromSendTx: kernelless discovery completed`)
@@ -435,6 +442,8 @@ export interface PreparedNoFrom {
 	feeOpts: FeeOptions
 	additionalScopes: AztecAddress[]
 	scopesWithAccount: AztecAddress[]
+	/** The wallet's accounts among `scopesWithAccount`: discovery stubs these and no other scope. */
+	accountScopes: AztecAddress[]
 }
 
 /** The reuse-fingerprint identity of a standard-mode dApp send: post-planner,

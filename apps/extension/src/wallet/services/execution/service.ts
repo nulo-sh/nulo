@@ -533,7 +533,7 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 			buildForDiscovery: async (op, method, fence, onBuilt) => {
 				const sendOp = op as SendTransactionOperation
 				// An app's private call may read its gas settings, so discovery simulates with its priority too.
-				const { txRequest, node, pxe, account, scopes, network, txCalls } = await this.txBuilder.buildStandard(
+				const { txRequest, node, pxe, account, scopes, accountScopes, network, txCalls } = await this.txBuilder.buildStandard(
 					op,
 					fence,
 					method,
@@ -541,7 +541,7 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 					appPriorityOf(sendOp.fee),
 				)
 				await onBuilt?.(txCalls)
-				return { txRequest, node, pxe, account, scopes, network }
+				return { txRequest, node, pxe, account, scopes, accountScopes, network }
 			},
 		})
 		const buildAndEstimateValidated: DappSendEstimationDeps["buildAndEstimateValidated"] = (

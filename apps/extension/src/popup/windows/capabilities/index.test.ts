@@ -788,6 +788,22 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 		expect(await approve()).toEqual({ granted: [txAny, heldData] })
 	})
 
+	test("a transaction pattern naming additionalScopes reads the keyed-funds line, and the answer keeps the field", async () => {
+		const txKeyed = {
+			type: "transaction",
+			scope: [{ contract: TOKEN, function: "claim_winning_bid", additionalScopes: [`0x${"2c".repeat(32)}`, `0x${"2d".repeat(32)}`] }],
+		}
+		await mountWindow(firstRequest([authwitAccounts, txKeyed], { availableAccounts: [ALICE] }))
+		expect(read("transaction")).toEqual({
+			title: "Every transaction, on 1 contract",
+			line: "Can also use the funds of contracts this app registered with their own keys.",
+			on: undefined,
+			flagged: false,
+			chip: undefined,
+		})
+		expect((await approve()).granted).toEqual([authwitAccounts, txKeyed])
+	})
+
 	test("Details lists the held events a data request for the address book alone keeps", async () => {
 		const heldEvents = { type: "data", privateEvents: { contracts: [TOKEN] } }
 		const book = { type: "data", addressBook: true }

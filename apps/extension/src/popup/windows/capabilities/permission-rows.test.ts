@@ -208,6 +208,14 @@ describe("the row list, row by row", () => {
 		expect(transactionRow(tx([...listed, { contract: "*", function: "f" }]), NAMES).title).toBe("Every transaction, on any contract")
 	})
 
+	test("a pattern naming additionalScopes adds the keyed-funds line; an empty list or none adds nothing", () => {
+		const line = "Can also use the funds of contracts this app registered with their own keys."
+		expect(cells(transactionRow(tx([{ contract: A, function: "claim", additionalScopes: [B] }]), []))[2]).toBe(line)
+		expect(cells(transactionRow(tx([...listed, { contract: "*", function: "claim", additionalScopes: "*" }]), []))[2]).toBe(line)
+		expect(cells(transactionRow(tx([{ contract: A, function: "claim", additionalScopes: [] }]), []))[2]).toBe("—")
+		expect(cells(transactionRow(tx("*"), []))[2]).toBe("—")
+	})
+
 	test("reach names one contract the wallet names, and counts anything else once per address", () => {
 		expect(reachOf([A, A_UPPER], NAMES)).toBe("Test USDC")
 		expect(reachOf([A, A_UPPER], [])).toBe("1 contract")
