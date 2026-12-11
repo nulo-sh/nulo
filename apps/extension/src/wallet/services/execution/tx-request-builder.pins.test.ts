@@ -101,7 +101,7 @@ function makeHarness() {
 			}),
 			getNode: vi.fn(async () => node),
 		},
-		accountService: { getAccountContract: vi.fn(async () => account) },
+		accountService: { getAccount: vi.fn(async () => ({})), getAccountContract: vi.fn(async () => account) },
 		authRegistryService: {
 			assertWithinCap: vi.fn(async () => {
 				calls.push("assertWithinCap")
@@ -550,6 +550,36 @@ describe("each scope account's contract is in the PXE before a run stubs it", ()
 		await buildNoFrom(wireCall({ name: FN.name, selector: await selectorOf() }), { additionalScopes: [OTHER.toString()] })
 		expect(h.account.ensureContractRegistered).toHaveBeenCalledTimes(1)
 		expect(other.ensureContractRegistered).toHaveBeenCalledTimes(1)
+	})
+
+	test("a scope with no account row, a contract its app registered with its key, is left alone and never stubbed", async () => {
+		const KEYED = AztecAddress.fromBigIntUnsafe(0x0e5c4n)
+		const noRowFor = () =>
+			h.deps.accountService.getAccount.mockImplementation((async (_p: string, _c: number, address: string) =>
+				address === KEYED.toString() ? undefined : {}) as never)
+		const other = withOther()
+		noRowFor()
+		const built = await standard([KEYED.toString(), OTHER.toString()])
+		expect(built.scopes).toEqual([ACCOUNT_ADDR, KEYED, OTHER])
+		expect(built.accountScopes).toEqual([ACCOUNT_ADDR, OTHER])
+		expect(h.deps.accountService.getAccountContract.mock.calls.map((call) => (call as unknown[])[2])).not.toContain(KEYED.toString())
+		expect(other.ensureContractRegistered).toHaveBeenCalledTimes(1)
+
+		noFromHarness()
+		noRowFor()
+		const noFrom = await buildNoFrom(wireCall({ name: FN.name, selector: await selectorOf() }), {
+			additionalScopes: [KEYED.toString()],
+		})
+		expect(noFrom.accountScopes).toEqual([ACCOUNT_ADDR])
+	})
+
+	test("a session that ends while a scope's account row is read throws, never reading the scope as keyed", async () => {
+		withOther()
+		h.deps.accountService.getAccount.mockImplementation((async () => {
+			h.deps.profileService.isFenceLive.mockReturnValue(false)
+			return undefined
+		}) as never)
+		await expect(standard([OTHER.toString()])).rejects.toBeInstanceOf(SessionEndedError)
 	})
 })
 

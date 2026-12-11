@@ -153,4 +153,6 @@ export interface IDappSessionWriter {
 	 *  from the current row, so it can't clobber a concurrent decision or leave a
 	 *  half-written row. Rejects if the session was revoked meanwhile. */
 	applyCapabilityDecision(id: string, decision: CapabilityDecision): Promise<IDappSessionRef>
+	/** The contracts `origin` registered with their own secret key on the profile's chain. */
+	keyedRegistrationsOf(origin: string, profileId: string, chainId: number): Promise<string[]>
 }

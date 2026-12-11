@@ -477,7 +477,9 @@ What sealing does not hide or prevent:
   sealed value at the same key, or plant a plaintext row, which the wallet
   reads and seals at the next unlock. dApp sessions are the exception: each
   keeps its HMAC (keyed `HKDF(master ‖ dek)`) inside the seal, so a planted or
-  edited grant is dropped on read (known limits #1052, #1053).
+  edited grant is dropped on read (known limits #1052, #1053). An app's list
+  of contracts it registered with their keys is read only from a sealed row,
+  so a planted list is ignored and never sealed.
 - The row-seal keys come from the master alone, so a same-phrase sibling
   profile, or anyone holding the recovery phrase and a copy of the disk, can
   open the rows; neither can forge a dApp grant (known limit #1054).

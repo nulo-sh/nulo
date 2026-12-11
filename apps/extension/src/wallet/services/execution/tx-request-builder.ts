@@ -95,6 +95,9 @@ export interface BuiltStandardTx {
 	network: Network
 	/** The private-state scopes every simulation and the proof of this build run under (`sendScopes`). */
 	scopes: AztecAddress[]
+	/** The wallet's accounts among `scopes`, the sender first: the only scopes a discovery run may
+	 *  stub, since a stub replaces the scope's own contract code with the account stub. */
+	accountScopes: AztecAddress[]
 	/** The EXACT chain-identity pair the build asserted and signed under —
 	 *  consumers snapshotting chain identity must use THIS, never refetch
 	 *  (a refetch after an endpoint flip would bind the snapshot to a chain
@@ -122,9 +125,9 @@ export interface BuiltStandardTx {
 /** NO_FROM (DefaultEntrypoint) variant — no account nonce exists on that path. */
 export type BuiltNoFromTx = Omit<BuiltStandardTx, "nonce" | "scopes">
 
-/** The account, then each additional scope once. The bridge has admitted each as a session account,
- *  so the parse trusts it; discovery, sizing and proving read this one set, or a note one needs is
- *  missing from another. */
+/** The account, then each additional scope once. The bridge has admitted each as a session account or
+ *  a contract the app registered with its key, so the parse trusts it; discovery, sizing and proving
+ *  read this one set, or a note one needs is missing from another. */
 export function sendScopes(account: AztecAddress, additionalScopes: unknown): AztecAddress[] {
 	const scopes = new Map([[account.toString(), account]])
 	for (const scope of Array.isArray(additionalScopes) ? additionalScopes : []) {
@@ -253,8 +256,8 @@ export class TxRequestBuilder {
 			}
 
 			const scopes = sendScopes(account.address, op.opts?.additionalScopes)
-			await this.registerScopeContracts(fence, ctx.network.chainId, ctx.pxe, account.address, scopes)
-			const result = { ...(await this.finalizeStandardBuild(ctx, feePaymentMethod, gasSettings, collected)), scopes }
+			const accountScopes = await this.registerScopeContracts(fence, ctx.network.chainId, ctx.pxe, account.address, scopes)
+			const result = { ...(await this.finalizeStandardBuild(ctx, feePaymentMethod, gasSettings, collected)), scopes, accountScopes }
 			task.complete()
 			return result
 		} catch (error) {
@@ -297,20 +300,29 @@ export class TxRequestBuilder {
 		return { network, account, node, live, pxe, nodeInfo, instances, artifacts }
 	}
 
-	/** Discovery stubs every scope account, and a stub runs on the account's registered contract
-	 *  instance; the sender's is registered by its own build. */
+	/** Discovery stubs every wallet account among the scopes, and a stub runs on the account's
+	 *  registered contract instance; the sender's is registered by its own build. A scope with no
+	 *  account row is a contract its app registered with its key, which the build leaves as the app
+	 *  registered it. Returns the wallet accounts among `scopes`, the sender first. */
 	private async registerScopeContracts(
 		fence: ExecutionFence,
 		chainId: number,
 		pxe: IPXE,
 		sender: AztecAddress,
 		scopes: readonly AztecAddress[],
-	): Promise<void> {
+	): Promise<AztecAddress[]> {
+		const accounts = [sender]
 		for (const scope of scopes) {
 			if (scope.toString() === sender.toString()) continue
+			const row = await this.accountService.getAccount(fence.profileId, chainId, scope.toString())
+			// A deleted profile's rows read as absent, which must never pass for a keyed contract.
+			fenceChecks(this.profileService, fence).assertLive()
+			if (!row) continue
 			const account = await this.resolveAccount(fence, chainId, scope.toString())
 			await account.ensureContractRegistered(pxe)
+			accounts.push(scope)
 		}
+		return accounts
 	}
 
 	/** Account lookups read the keys of whichever session is live when they run, so the fence is
@@ -352,7 +364,7 @@ export class TxRequestBuilder {
 		feePaymentMethod: AccountFeePaymentMethodOptions,
 		gasSettings: PartialGasSettingsRPC | undefined,
 		collected: CollectedActions,
-	): Promise<Omit<BuiltStandardTx, "scopes">> {
+	): Promise<Omit<BuiltStandardTx, "scopes" | "accountScopes">> {
 		const { node, pxe, account, network, nodeInfo } = ctx
 		const { nonce, txCalls, pendingPublicAuthwits } = collected
 		// Per-BUILD cap (pre-send gate): block a grant that would push the account past the
@@ -470,7 +482,7 @@ export class TxRequestBuilder {
 			// Discovery stubs this account and each scope account, and the run executes them to check any
 			// authorization, each by its registered instance, which otherwise only a standard build registers.
 			await account.ensureContractRegistered(pxe)
-			await this.registerScopeContracts(
+			const accountScopes = await this.registerScopeContracts(
 				fence,
 				network.chainId,
 				pxe,
@@ -535,6 +547,7 @@ export class TxRequestBuilder {
 				node,
 				pxe,
 				account,
+				accountScopes,
 				network,
 				chainIdentity: { l1ChainId: nodeInfo.l1ChainId, rollupVersion: nodeInfo.rollupVersion },
 				txCalls,

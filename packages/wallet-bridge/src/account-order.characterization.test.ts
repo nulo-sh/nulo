@@ -70,6 +70,7 @@ function makeDispatcher(): { dispatcher: WalletSdkDispatcher; sent: () => string
 			...session,
 			accounts: decision.addAccounts.length > 0 ? [...new Set([...session.accounts, ...decision.addAccounts])] : session.accounts,
 		}),
+		keyedRegistrationsOf: async () => [],
 	}
 	const network: INetworkRef = { id: "net-0", chainId: CHAIN }
 	const networkReader: INetworkReader = { getNetworksRaw: async () => [network] }

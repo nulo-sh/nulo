@@ -76,6 +76,7 @@ describe("AuthwitDiscoverer.discoverPrivateAuthwits — a real CallAuthorization
 		const ctx = {
 			txRequest: { authWitnesses: [] },
 			scopes: [ACCOUNT],
+			accountScopes: [ACCOUNT],
 			node: { getNodeInfo: async () => CHAIN },
 			pxe: { simulateTx },
 			account: { address: account },
@@ -115,6 +116,7 @@ describe("AuthwitDiscoverer.discoverPrivateAuthwits — a real CallAuthorization
 		const ctx = {
 			txRequest: { authWitnesses: [] },
 			scopes: [ACCOUNT],
+			accountScopes: [ACCOUNT],
 			node: { getNodeInfo: async () => CHAIN },
 			pxe: { simulateTx: async () => ({ privateExecutionResult: executionResult(consumer, fields) }) },
 			account: { address: ACCOUNT },
@@ -135,6 +137,7 @@ describe("AuthwitDiscoverer.discoverPrivateAuthwits — a real CallAuthorization
 		const ctx = {
 			txRequest: { authWitnesses: [] },
 			scopes: [ACCOUNT],
+			accountScopes: [ACCOUNT],
 			node: { getNodeInfo: async () => CHAIN },
 			pxe: { simulateTx: async () => ({ privateExecutionResult: executionResult(consumer, forged) }) },
 			account: { address: AztecAddress.fromFieldUnsafe(new Fr(0xacc0n)) },
@@ -224,6 +227,7 @@ describe("AuthwitDiscoverer — the live chain binding", () => {
 				const ctx = {
 					txRequest: { authWitnesses: [] },
 					scopes: [ACCOUNT],
+					accountScopes: [ACCOUNT],
 					node: { getNodeInfo: async () => nodeInfo },
 					pxe: { simulateTx },
 					account: { address: AztecAddress.fromFieldUnsafe(new Fr(0xacc0n)) },

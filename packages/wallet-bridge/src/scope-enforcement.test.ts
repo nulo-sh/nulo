@@ -171,6 +171,77 @@ describe("account-scope arrays validated against session-approved accounts", () 
 	})
 })
 
+// ── a contract the app registered with its own key ───────────────────
+
+describe("a scope naming a contract the app registered with its own key", () => {
+	const sessionAccounts = new Set([`aztec:0:${ADDR_A}`, ADDR_A])
+	const ESCROW = `0x${"0e".repeat(32)}`
+	const CALLED = `0x${"0f".repeat(32)}`
+	const call = (name: string) => ({ to: CALLED, name })
+	const tx = (scope: unknown) => [grant({ type: "transaction", scope } as Capability)]
+	const send = (calls: unknown[], additionalScopes: string[]) => [{ calls }, { from: ADDR_A, additionalScopes }]
+
+	test.each([
+		["sendTx", tx([{ contract: CALLED, function: "claim", additionalScopes: [ESCROW] }]), send([call("claim")], [ESCROW])],
+		[
+			"simulateTx",
+			[grant({ type: "simulation", transactions: { scope: [{ contract: "*", function: "claim", additionalScopes: "*" }] } })],
+			send([call("claim")], [ESCROW]),
+		],
+		[
+			"executeUtility",
+			[grant({ type: "simulation", utilities: { scope: [{ contract: CALLED, function: "balance", additionalScopes: [ESCROW] }] } })],
+			[call("balance"), { scopes: [ADDR_A, ESCROW] }],
+		],
+	] as const)("%s passes when the app registered it and every call's pattern lists it", (method, grants, args) => {
+		expect(() =>
+			enforceScopeWithSession(method, [...args], [...grants], sessionAccounts, [ESCROW.toUpperCase().replace("0X", "0x")]),
+		).not.toThrow()
+	})
+
+	describe("is refused", () => {
+		const listed = tx([{ contract: CALLED, function: "*", additionalScopes: [ESCROW] }])
+		const refused = (
+			args: unknown[],
+			grants: GrantedCapabilityRecord[],
+			keyed: string[] = [ESCROW],
+			method: "sendTx" | "getPrivateEvents" = "sendTx",
+		) =>
+			expect(() => enforceScopeWithSession(method, args, grants, sessionAccounts, keyed)).toThrow(
+				/not in session's approved accounts/,
+			)
+
+		test("when the app never registered it with a key, even listed", () => {
+			refused(send([call("claim")], [ESCROW]), listed, [])
+		})
+
+		test("when no pattern of the call lists it", () => {
+			refused(send([call("claim")], [ESCROW]), tx([{ contract: CALLED, function: "claim" }]))
+		})
+
+		test("when only one call of the send has a pattern listing it", () => {
+			const grants = tx([
+				{ contract: CALLED, function: "claim", additionalScopes: [ESCROW] },
+				{ contract: CALLED, function: "bid" },
+			])
+			refused(send([call("claim"), call("bid")], [ESCROW]), grants)
+		})
+
+		test("under a held '*' scope", () => {
+			refused(send([call("claim")], [ESCROW]), tx("*"))
+		})
+
+		test("in a send with no calls", () => {
+			refused(send([], [ESCROW]), listed)
+		})
+
+		test("in a field that admits only accounts", () => {
+			const events = [grant({ type: "data", privateEvents: { contracts: "*" } } as Capability)]
+			refused([{ eventName: "Transfer" }, { contractAddress: CALLED, scopes: [ESCROW] }], events, [ESCROW], "getPrivateEvents")
+		})
+	})
+})
+
 // ── registerContract ──────────────────────────────────────────────────
 
 describe("registerContract", () => {

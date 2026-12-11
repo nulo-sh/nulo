@@ -174,10 +174,11 @@ describe("a dApp's keyed registerContract through the facade", () => {
 		expect(await register(own.instance, own.secretKey)).toEqual([{ status: "ok", result: undefined }])
 
 		expect(writes).toEqual(["admit", "registerAccount", "registerContract"])
-		const [origin, fence, chainId] = admitDappRegistration.mock.calls[0] as unknown[]
+		const [origin, fence, chainId, keyed] = admitDappRegistration.mock.calls[0] as unknown[]
 		expect(origin).toBe(APP)
 		expect(fence).toBe(FENCE)
 		expect(chainId).toBe(NETWORK.chainId)
+		expect(keyed).toBe(own.instance.address)
 	})
 
 	test("a refused admission registers neither the account nor the contract", async () => {
