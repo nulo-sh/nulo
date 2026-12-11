@@ -16,6 +16,20 @@ trunk: dev
 post_implementation_hardening: not scheduled
 ---
 
+## Outcome
+
+- **Date:** 2026-12-11.
+- **Status:** delivered as the single PR against `dev`, with this close-out as its final commits; it closes #2055 and merges on the orchestrator's word.
+- **Shipped:** option B (D7) with the answers to Q2 to Q4 (D8). A send, a simulation or a utility call may name a contract in its scope field when the same app registered it with its key on this profile and network and the grant lists it, or `'*'`, on every call's pattern (D6). The app's keyed list lives in the sealed registration-counts row, additive stamp 7, read only from a sealed row (D10); a repeat registration of a listed address is free. Patterns keep `additionalScopes` through projection, coverage and the stored grant, and an empty list reads as none (D9). Builder, discovery stubs and scope registrar treat a keyed scope as a contract, never an account (D4). The capabilities window's transaction row reads wording B under such a pattern (D11).
+- **Review:** as § Audit verdicts records: Codex r1 and r2 on the plan, Gemini unavailable there; Codex and Gemini on the build, each resumed once to approve. The wording change got no review round: a copy change the owner chose.
+- **Gates:** at the build, `lint`, `typecheck:all` and `test:all` green, and `keyed-scope.test.ts` with the prover on, Chrome 51.8 s and Firefox 105.6 s; CI's five required checks green on the build head. On wording B: `lint`, `typecheck:all`, the two capabilities test files (77 tests) and `keyed-scope.test.ts` on Chrome (48.4 s) green; `test:ci-gating` on the close-out.
+- **Deviations:** the build shipped the plan's wording A until the owner chose B the same day.
+- **Dispositions:** D1-D11 as the ledger records. Options A, C and keep refusing rejected (D7). No typed envelope for the -32603 a send gets when it leaves the escrow out (D5). No line on a simulation permission (D11).
+- **Known limits:** #2061 (an app that spent its 32 registrations on a network before this change has no list), closed as not planned.
+- **Open items:** none.
+- **Lessons:** none promoted; `lessons.md` stands at 8,148 of 8,192 bytes, its Aztec section already holds the field-element fixture gotcha, and the rest is specific to this change.
+- **Seeds retired:** the `/goal` and `/loop` seeds below; never run them.
+
 # extra-scopes-1: a send may name a contract its own app registered with a key
 
 #2055: a dApp registers undeployed contracts with `registerContract(instance, artifact, secretKey)`, then sends with their addresses in `additionalScopes` so the PXE can read and spend their notes. Nulo answers 4100 SCOPE_VIOLATION; without the addresses, -32603. Aztec's own wallets pass the list through unchecked. The owner picked B on 2026-12-11 and accepted the three recommendations of Q2 to Q4 ([OWNER-ASKS.md](OWNER-ASKS.md)); the same day the owner signed off wording B of the window line (Q5).
