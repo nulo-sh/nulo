@@ -2058,11 +2058,12 @@ describe("token-list publish", () => {
 	})
 
 	// The node URLs are part of the pinned line, one per chain the list holds: a keyed endpoint would
-	// leak at commit, before any run, so each is a bare origin, which has no place for a key.
+	// leak at commit, before any run, so each is written as a bare https origin, which has no place
+	// for a key (the raw text, since URL parsing drops `user@`, `/key/..` and stray whitespace).
 	// The price check's URL is compiled in its script, which sends no header, so no key reaches it.
 	test("prepare's live and price feed checks run after the summary, advisory and bounded, keyless", () => {
 		const nodes = ["https://aztec-testnet.drpc.org", "https://aztec-mainnet.drpc.org"]
-		for (const url of nodes) expect(`${new URL(url).origin}/`).toBe(new URL(url).href)
+		for (const url of nodes) expect(url).toMatch(/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/)
 		const steps = wf.jobs.prepare.steps
 		const at = steps.findIndex((step: { id?: string }) => step.id === "summary")
 		expect(steps.slice(at + 1)).toEqual([
