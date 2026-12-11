@@ -5,3 +5,4 @@
 - 2026-12-11: Codex r2 (verify) approve with changes: per-call listing and outer '*' coverage applied; stopped for the owner.
 - 2026-12-11: the owner picked B and accepted Q2 to Q4; phase 1 (record, rule, projection, coverage, additive stamp 7) green.
 - 2026-12-11: phase 2 (builder, discovery stub lists, scope registrar, the draft window line) green; test:all green.
+- 2026-12-11: phase 3 e2e keyed-scope green on Chrome (51.8 s); tx-sendTx-fields, cap-window, scope-refusal green; Q5 (window wording) asked.

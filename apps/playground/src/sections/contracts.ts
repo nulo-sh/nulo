@@ -8,6 +8,8 @@
  */
 import { Fr } from "@aztec-labs/foundation/curves/bn254"
 import { AztecAddress } from "@aztec-labs/aztec.js/addresses"
+import { getContractInstanceFromInstantiationParams } from "@aztec-labs/aztec.js/contracts"
+import { deriveKeys } from "@aztec-labs/aztec.js/keys"
 import type { Wallet } from "@aztec-labs/aztec.js/wallet"
 import { getWallet } from "../lib/wallet"
 import { guarded } from "../lib/log"
@@ -30,6 +32,7 @@ export function renderContracts(): string {
 				<label>Class id: <input data-testid="pg-input-classId" name="classId" type="text" placeholder="0x..." /></label>
 				<label>Sender addr: <input data-testid="pg-input-senderAddress" name="senderAddress" type="text" placeholder="0x..." /></label>
 				<label>Account addr: <input data-testid="pg-input-accountAddress" name="accountAddress" type="text" placeholder="0x..." /></label>
+				<label>Escrow secret: <input data-testid="pg-input-escrowSecret" name="escrowSecret" type="text" placeholder="0x... (random)" /></label>
 			</div>
 			<div class="pg-row">
 				<label>Contract instance JSON:
@@ -38,6 +41,7 @@ export function renderContracts(): string {
 			</div>
 			<div class="pg-row">
 				<button data-testid="pg-btn-registerContract" type="button" ${dis}>registerContract</button>
+				<button data-testid="pg-btn-registerContract-escrow" type="button" ${dis}>registerContract escrow (keyed)</button>
 				<button data-testid="pg-btn-registerSender" type="button" ${dis}>registerSender</button>
 				<button data-testid="pg-btn-registerToken" type="button" ${dis}>registerToken</button>
 				<button data-testid="pg-btn-getContractMetadata" type="button" ${dis}>getContractMetadata</button>
@@ -47,7 +51,28 @@ export function renderContracts(): string {
 	`
 }
 
+/** An aztec-standards Escrow whose salt is the acting account, so only that account may withdraw,
+ *  with keys of its own from `pg-input-escrowSecret` (random when empty), registered with its secret
+ *  key so the wallet can read and spend its notes. Not deployed: it has no initializer. */
+async function registerEscrow(): Promise<{ address: string }> {
+	const wallet = getWallet()!
+	const owner = getInput("simFrom") || getState().selectedAccount
+	if (!owner) throw new Error("no account: set pg-input-from or select an account")
+	const { EscrowContract } = await import("@aztec-foundation/aztec-standards/artifacts/src/artifacts/Escrow.js")
+	const secret = getInput("escrowSecret") ? Fr.fromString(getInput("escrowSecret")) : Fr.random()
+	const { publicKeys } = await deriveKeys(secret)
+	const salt = AztecAddress.fromStringUnsafe(owner).toField()
+	const instance = await getContractInstanceFromInstantiationParams(EscrowContract.artifact, { salt, publicKeys })
+	await wallet.registerContract(instance, EscrowContract.artifact, secret)
+	return { address: instance.address.toString() }
+}
+
 export function bindContracts(root: HTMLElement): void {
+	root.querySelector<HTMLButtonElement>('[data-testid="pg-btn-registerContract-escrow"]')?.addEventListener(
+		"click",
+		guarded("registerContract", registerEscrow),
+	)
+
 	root.querySelector<HTMLButtonElement>('[data-testid="pg-btn-getContractMetadata"]')?.addEventListener(
 		"click",
 		guarded("getContractMetadata", async () => {

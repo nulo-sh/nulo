@@ -52,4 +52,16 @@ Its old registrations left no record of which addresses they were, so it cannot 
 - **Accept (recommended).** Whether any app is in this state is unknown; a network reset clears it.
 - **Give such apps a fresh allowance once.** That needs a migration of the stored counts, a plan of its own.
 
+## Q5. The line in the permission window (open, 2026-12-11)
+
+Surface: the window where you approve an app's permissions, the "Always asks you first" group. When the app asks for a transaction permission that may use its own escrows (`additionalScopes` on a call's pattern), the "Every transaction, on …" row gets one sentence under its title. Before this change the row has none. Nothing else on the window changes, and no other screen shows it: Settings → Connected Apps does not draw this row.
+
+The build ships wording A, as the plan proposed, until you choose. Rendered captures of the row, before and with each wording, in both themes, and of the whole window with A, are with the orchestrator (`row-before-*.png`, `row-after-{A,B,C}-*.png`, `capabilities-keyed-scope*.png`).
+
+- **A. "Can also use the funds of contracts this app registered with their own keys."** The plan's wording. Exact, but "registered" is a word the window uses nowhere else.
+- **B. "Can also use funds held in contracts this app added with their own keys." (recommended)** The same meaning, with the verb the window's contracts row already uses ("Add contracts to your wallet").
+- **C. "Can also use funds held in this app's own contracts, never your other accounts."** Plainer, and it states the boundary. It leaves out that only contracts with keys of their own count, so it says slightly more than the wallet allows.
+
+Under each, the row keeps its title and adds the sentence in the row's smaller, grey secondary text below it. At the window's width every one of the three wraps to two lines, so the row grows by two lines of text; nothing else moves but the rows beneath it. A simulation permission with the same field gets no line: the app holds those keys, so the simulation shows it nothing it could not read itself. Say if you want the line there too.
+
 The full analysis is in `plan.md` (§ Options, § Security & Adversarial Considerations).
