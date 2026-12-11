@@ -138,7 +138,7 @@ Every option keeps session accounts admitted in any scope field, as today, and l
 
 ## Post-implementation
 
-Steps 1–4 of [`implementations-plan/README.md` § Post-implementation standard](../README.md#post-implementation-standard) at `d43142b30`, bounded-work form: one Codex pass (`gpt-6.1-sol`, `high`) and one Gemini run over the plan and the diff, each resumed once. One arc, `gh pr create` against `dev`, title ≤ 92 characters, `Closes #2055`. Owner approval boundary: anything beyond the chosen option's record, rule, downstream edits and the signed-off window line.
+Steps 1–4 of [`implementations-plan/README.md` § Post-implementation standard](../../README.md#post-implementation-standard) at `d43142b30`, bounded-work form: one Codex pass (`gpt-6.1-sol`, `high`) and one Gemini run over the plan and the diff, each resumed once. One arc, `gh pr create` against `dev`, title ≤ 92 characters, `Closes #2055`. Owner approval boundary: anything beyond the chosen option's record, rule, downstream edits and the signed-off window line.
 
 ## Seeds
 
