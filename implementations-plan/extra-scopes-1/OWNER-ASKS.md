@@ -45,7 +45,7 @@ Today every keyed registration, a repeat included, uses one of the app's 32 per 
 
 ## Q4. An app that already used its 32 before this change has no list. Accept that as a known limit?
 
-**Answered 2026-12-11: accept.** It stays stuck until a network reset. The owner: "Yes, all three (Recommended)".
+**Answered 2026-12-11: accept.** It stays stuck until a network reset; known limit #2061. The owner: "Yes, all three (Recommended)".
 
 Its old registrations left no record of which addresses they were, so it cannot name them and cannot register more.
 

@@ -1,7 +1,7 @@
 ---
 plan: extra-scopes-1
 tier: light
-status: building option B (the owner, 2026-12-11); the window line waits for the owner's sign-off
+status: option B built and reviewed (the owner, 2026-12-11); the window line waits for the owner's sign-off
 issues: "#2055"
 driver: claude-code
 claude_model: opus
@@ -109,13 +109,17 @@ Every option keeps session accounts admitted in any scope field, as today, and l
 | D5 | No -32603 change here | a typed assertion envelope | a new dApp-facing contract; the cause is the missing scope |
 | D6 | Every call's pattern must list a non-session entry; an outer `'*'` never covers a requested field | one matching call admits it; outer `'*'` covers all | Codex r2: one scope set serves every call, so one listing call would hand the entry to an unlisted one; an outer `'*'` would mark the request covered and strand it |
 | D7 | Option B | A, C, keep refusing | The owner, 2026-12-11, Q1: "B: own keys, listed (Recommended)" |
-| D8 | A repeat keyed registration of an address already in the app's list spends none of its 32; the list survives a disconnect; an app that spent its 32 before this change stays stuck until a network reset (a known limit) | spend on repeat; end the list on disconnect; a fresh allowance | The owner, 2026-12-11, Q2 to Q4 as one question: "Yes, all three (Recommended)" |
+| D8 | A repeat keyed registration of an address already in the app's list spends none of its 32; the list survives a disconnect; an app that spent its 32 before this change stays stuck until a network reset (known limit #2061) | spend on repeat; end the list on disconnect; a fresh allowance | The owner, 2026-12-11, Q2 to Q4 as one question: "Yes, all three (Recommended)" |
+| D9 | An empty `additionalScopes` reads as no field in coverage, enforcement and the window: a held outer `'*'` covers it | re-ask for `[]` | Build review (Codex P3, declined): it asks for no address and admits none, so a re-ask would show an identical window and narrow the held `'*'` for nothing; D6 is about a field that names addresses |
+| D10 | An app's keyed list is read only from a sealed row; a plaintext row's list is never read nor sealed | trust the dual read | Build review (Codex P1): the list postdates the root's seal, so a plaintext one was planted by an offline storage writer (SECURITY.md T3), and it is authority, unlike the counts |
 
 ## Audit verdicts
 
 - **Codex r1** (gpt-6.1-sol, high): approve with changes; recommends B. Accepted, verified in the tree: A's grant cannot be honest (D1); coverage and the stored-grant answer drop the field (Claims); the registrar's mixed-scope refusal (D4); weak controls and unchecked forwarded scopes (D3, test updated); the -32603 trace (corrected); deletion keeps counts (Record); "the app could already spend it" too strong (Security); F2/F3 precision; `decode-authwit-effects.ts` comment; I3 narrowed. Q4 added from its asks.
 - **Codex r2** (resume, verification): approve with changes. Accepted and applied, no further round: per-call listing (D6), outer `'*'` coverage (D6), the session-account exception stated, the red test's reach stated. Every round-1 fix verified correct.
 - **Gemini** (neon): `GEMINI: unavailable (limit …)`; out of this loop (lessons/phase-0.md).
+- **Build review, Codex** (gpt-6.1-sol, high, read-only, over the diff): request changes. Accepted: a planted plaintext keyed list (D10); four comments. Declined: an empty list under an outer `'*'` (D9). Resumed: approve.
+- **Build review, Gemini** (neon, high): approve with changes. Accepted: a fence check after the scope's account-row read; the registrar refuses before it registers; one comment. Declined: a non-string call name (the wire schema refuses it first). Resumed: approve.
 
 ## Post-implementation
 
