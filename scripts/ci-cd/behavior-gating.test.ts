@@ -2057,9 +2057,12 @@ describe("token-list publish", () => {
 		expect(wf.jobs.prepare.outputs.tokens_sha256).toBe("${{ steps.summary.outputs.tokens_sha256 }}")
 	})
 
-	// The node URL is part of the pinned line: a keyed endpoint would leak at commit, before any run.
+	// The node URLs are part of the pinned line, one per chain the list holds: a keyed endpoint would
+	// leak at commit, before any run, so each is a bare origin, which has no place for a key.
 	// The price check's URL is compiled in its script, which sends no header, so no key reaches it.
 	test("prepare's live and price feed checks run after the summary, advisory and bounded, keyless", () => {
+		const nodes = ["https://aztec-testnet.drpc.org", "https://aztec-mainnet.drpc.org"]
+		for (const url of nodes) expect(`${new URL(url).origin}/`).toBe(new URL(url).href)
 		const steps = wf.jobs.prepare.steps
 		const at = steps.findIndex((step: { id?: string }) => step.id === "summary")
 		expect(steps.slice(at + 1)).toEqual([
@@ -2067,7 +2070,7 @@ describe("token-list publish", () => {
 				name: "Live check (advisory)",
 				"continue-on-error": true,
 				"timeout-minutes": 5,
-				run: 'bun infra/token-list/scripts/live-check.ts https://aztec-testnet.drpc.org >> "$GITHUB_STEP_SUMMARY"',
+				run: `bun infra/token-list/scripts/live-check.ts ${nodes.join(" ")} >> "$GITHUB_STEP_SUMMARY"`,
 			},
 			{
 				name: "Price feed check (advisory)",

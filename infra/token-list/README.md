@@ -44,8 +44,8 @@ verifier are [`@nulo/token-list`](../../packages/token-list/README.md).
    merge it into `dev`.
 2. The push runs `.github/workflows/publish-token-list.yml`. Read the `prepare` summary: the token,
    flag and price feed diffs, the digest of all three, the signing-relevant changes it lists since the
-   last publish, and the live check, one row per entry: `matches`, the difference (the chain's value beside the list's), or
-   `not checked` with its reason. It is advisory: no failure of it blocks `sign`, which it delays by
+   last publish, and the live check, one row per entry, each read from a keyless node of the entry's own chain (Testnet and
+   Mainnet): `matches`, the difference (the chain's value beside the list's), or `not checked` with its reason. It is advisory: no failure of it blocks `sign`, which it delays by
    at most its 5 min timeout, and `matches` means only that the public node agrees, since the wallet
    checks every entry again on its own node.
    `bun infra/token-list/scripts/live-check.ts <nodeUrl>...` runs it locally against keyless nodes.
