@@ -796,7 +796,7 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 		await mountWindow(firstRequest([authwitAccounts, txKeyed], { availableAccounts: [ALICE] }))
 		expect(read("transaction")).toEqual({
 			title: "Every transaction, on 1 contract",
-			line: "Can also use the funds of contracts this app registered with their own keys.",
+			line: "Can also use funds held in contracts this app added with their own keys.",
 			on: undefined,
 			flagged: false,
 			chip: undefined,

@@ -18,7 +18,7 @@ import { shotSend } from "../fixtures/shots"
 const aztecConfig = inject("aztecTestConfig") as AztecTestConfig | undefined
 const hasConfig = aztecConfig !== undefined
 
-const KEYED_LINE = "Can also use the funds of contracts this app registered with their own keys."
+const KEYED_LINE = "Can also use funds held in contracts this app added with their own keys."
 const LINE = '[data-testid="cap-item"][data-cap-row="transaction"]:not([data-cap-granted]) [data-testid="cap-row-sub"]'
 
 /**

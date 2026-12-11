@@ -209,7 +209,7 @@ describe("the row list, row by row", () => {
 	})
 
 	test("a pattern naming additionalScopes adds the keyed-funds line; an empty list or none adds nothing", () => {
-		const line = "Can also use the funds of contracts this app registered with their own keys."
+		const line = "Can also use funds held in contracts this app added with their own keys."
 		expect(cells(transactionRow(tx([{ contract: A, function: "claim", additionalScopes: [B] }]), []))[2]).toBe(line)
 		expect(cells(transactionRow(tx([...listed, { contract: "*", function: "claim", additionalScopes: "*" }]), []))[2]).toBe(line)
 		expect(cells(transactionRow(tx([{ contract: A, function: "claim", additionalScopes: [] }]), []))[2]).toBe("—")

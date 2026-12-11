@@ -103,7 +103,7 @@ const AUTH_BROAD_OFF: SubSegment[] = [
 const PRIVATE_BALANCES: SubSegment[] = [{ text: "Results can include your private balances." }]
 const EVENTS_ON: SubSegment[] = [{ text: "Private messages its contracts sent to your accounts, like a transfer you received." }]
 const UNKNOWN_SUB: SubSegment[] = [{ text: "Nulo can't tell you what it allows." }]
-const KEYED_FUNDS: SubSegment[] = [{ text: "Can also use the funds of contracts this app registered with their own keys." }]
+const KEYED_FUNDS: SubSegment[] = [{ text: "Can also use funds held in contracts this app added with their own keys." }]
 
 /** The segments as one plain string, for surfaces that show no dotted term. */
 export function plainText(segments: readonly SubSegment[] | undefined): string {
