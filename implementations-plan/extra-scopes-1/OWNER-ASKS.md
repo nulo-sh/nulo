@@ -16,7 +16,7 @@ Surface: what an app may reach. Option B adds a line to the window where you app
   - Stored: for each app, the list of addresses it registered with a key (32 at most per network), sealed with the registration count the wallet already keeps. It is never in a backup and never in a log.
 - **B. As A, and only for the calls whose permission lists them (recommended).**
   - The app observes: when it asks for permissions, it adds the escrows to the call's permission, or "all of mine" (`'*'`). A send that names its own escrow reaches the approval window when every call in it has that permission. An app whose permission covers every call (`'*'`) must ask again with the escrows listed. The permission it gets back says exactly what the wallet allows. An app with one escrow per bid asks for "all of mine" once.
-  - You observe: one new line under that call's permission. A wording to approve or change: "Can also use the funds of contracts this app registered with their own keys." That is a screen change, so it needs your sign-off.
+  - You observe: one new line under that call's permission. A wording to approve or change: "Can also use the funds of contracts this app registered with their own keys." That is a screen change, so it needs your sign-off. (Q5 settled the wording: B.)
   - Stored: A's list, plus that field on the stored permission.
   - Why recommended: Aztec's standard puts this permission on the call's permission. B is that standard, with your other accounts and other apps' keys always kept out.
 - **C. Any address whose key the wallet holds, except your own accounts.**
@@ -52,11 +52,13 @@ Its old registrations left no record of which addresses they were, so it cannot 
 - **Accept (recommended).** Whether any app is in this state is unknown; a network reset clears it.
 - **Give such apps a fresh allowance once.** That needs a migration of the stored counts, a plan of its own.
 
-## Q5. The line in the permission window (open, 2026-12-11)
+## Q5. The line in the permission window
+
+**Answered 2026-12-11: B.** Shown the rendered captures of the three wordings in both themes, the owner: "B (Recommended)". The window now reads "Can also use funds held in contracts this app added with their own keys."
 
 Surface: the window where you approve an app's permissions, the "Always asks you first" group. When the app asks for a transaction permission that may use its own escrows (`additionalScopes` on a call's pattern), the "Every transaction, on …" row gets one sentence under its title. Before this change the row has none. Nothing else on the window changes, and no other screen shows it: Settings → Connected Apps does not draw this row.
 
-The build ships wording A, as the plan proposed, until you choose. Rendered captures of the row, before and with each wording, in both themes, and of the whole window with A, are with the orchestrator (`row-before-*.png`, `row-after-{A,B,C}-*.png`, `capabilities-keyed-scope*.png`).
+The build shipped wording A, as the plan proposed, until you chose. Rendered captures of the row, before and with each wording, in both themes, and of the whole window with A, are with the orchestrator (`row-before-*.png`, `row-after-{A,B,C}-*.png`, `capabilities-keyed-scope*.png`).
 
 - **A. "Can also use the funds of contracts this app registered with their own keys."** The plan's wording. Exact, but "registered" is a word the window uses nowhere else.
 - **B. "Can also use funds held in contracts this app added with their own keys." (recommended)** The same meaning, with the verb the window's contracts row already uses ("Add contracts to your wallet").

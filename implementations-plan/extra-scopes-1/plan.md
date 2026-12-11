@@ -1,7 +1,7 @@
 ---
 plan: extra-scopes-1
 tier: light
-status: option B built and reviewed (the owner, 2026-12-11); the window line waits for the owner's sign-off
+status: delivered (one PR against dev, merge pending; the owner chose B, Q2 to Q4 and the window line's wording B on 2026-12-11)
 issues: "#2055"
 driver: claude-code
 claude_model: opus
@@ -18,9 +18,9 @@ post_implementation_hardening: not scheduled
 
 # extra-scopes-1: a send may name a contract its own app registered with a key
 
-#2055: a dApp registers undeployed contracts with `registerContract(instance, artifact, secretKey)`, then sends with their addresses in `additionalScopes` so the PXE can read and spend their notes. Nulo answers 4100 SCOPE_VIOLATION; without the addresses, -32603. Aztec's own wallets pass the list through unchecked. The owner picked B on 2026-12-11 and accepted the three recommendations of Q2 to Q4 ([OWNER-ASKS.md](OWNER-ASKS.md)); the window line's wording waits for the owner's sign-off.
+#2055: a dApp registers undeployed contracts with `registerContract(instance, artifact, secretKey)`, then sends with their addresses in `additionalScopes` so the PXE can read and spend their notes. Nulo answers 4100 SCOPE_VIOLATION; without the addresses, -32603. Aztec's own wallets pass the list through unchecked. The owner picked B on 2026-12-11 and accepted the three recommendations of Q2 to Q4 ([OWNER-ASKS.md](OWNER-ASKS.md)); the same day the owner signed off wording B of the window line (Q5).
 
-**UI impact:** one line under a pattern that carries `additionalScopes` in the capabilities window, a draft until the owner signs its wording (OWNER-ASKS.md § Q5).
+**UI impact:** one line under a pattern that carries `additionalScopes` in the capabilities window: "Can also use funds held in contracts this app added with their own keys." The owner signed it off on 2026-12-11 (OWNER-ASKS.md § Q5, D11).
 
 ## Outcome & Quality Bar
 
@@ -90,7 +90,7 @@ Every option keeps session accounts admitted in any scope field, as today, and l
 
 - **Facts.** (F1) The PXE is one per profile and chain, so a keyed registration's keys serve every app's calls (`scope-guard.ts:11-15`). (F2) A keyed contract registration and a sender registration each spend one of the app's 32 per chain (and the chain's 128), a repeat included; an unkeyed contract registration spends none (`registration-allowance.ts:7-14,55-69`; `registration-executor.ts:168,218`). No address is stored. (F3) aztec.js 6.0.0's capability pattern has `additionalScopes?: AztecAddress[] | '*'` (`aztec.js/dest/wallet/capabilities.d.ts:31-38`). (F4) No window shows an additional scope today (no use under `apps/extension/src/popup`). (F5) Nulo ignores `sendMessagesAs` and tags with the first scope (`aztec-runtime/src/pxe/service.ts:500,585`). (F6) `@aztec-foundation/aztec-standards` 6.0.0 ships `Escrow`, whose `withdraw` asserts `msg_sender` equals the instance salt and spends the escrow's own notes.
 - **Inferences.** (I1) The reporter's escrow is that `Escrow`, with the auction as the salt. (I2) An e2e can prove the path: the playground registers an `Escrow` (salt = the account, keys from a secret), funds it privately, and the account calls `withdraw` with the escrow in scope. (I3) `DeployAccountMethod` puts the new account's address in `additionalScopes` (`aztec.js/dest/wallet/deploy_account_method.js:107-116`). The option removes that refusal for an app that registered the account with its key. Full deploy support through Nulo is unverified (F5).
-- **Asks** (OWNER-ASKS.md). (Q1) The rule: B (D7). (Q2) A repeat registration of an address in the app's list is free; (Q3) a disconnect keeps the list; (Q4) an app that spent its 32 before this change is a known limit (all D8). (Q5) The window line's wording: open.
+- **Asks** (OWNER-ASKS.md). (Q1) The rule: B (D7). (Q2) A repeat registration of an address in the app's list is free; (Q3) a disconnect keeps the list; (Q4) an app that spent its 32 before this change is a known limit (all D8). (Q5) The window line's wording: B (D11).
 
 ## Phases (after the owner's answer; option B)
 
@@ -112,6 +112,7 @@ Every option keeps session accounts admitted in any scope field, as today, and l
 | D8 | A repeat keyed registration of an address already in the app's list spends none of its 32; the list survives a disconnect; an app that spent its 32 before this change stays stuck until a network reset (known limit #2061) | spend on repeat; end the list on disconnect; a fresh allowance | The owner, 2026-12-11, Q2 to Q4 as one question: "Yes, all three (Recommended)" |
 | D9 | An empty `additionalScopes` reads as no field in coverage, enforcement and the window: a held outer `'*'` covers it | re-ask for `[]` | Build review (Codex P3, declined): it asks for no address and admits none, so a re-ask would show an identical window and narrow the held `'*'` for nothing; D6 is about a field that names addresses |
 | D10 | An app's keyed list is read only from a sealed row; a plaintext row's list is never read nor sealed | trust the dual read | Build review (Codex P1): the list postdates the root's seal, so a plaintext one was planted by an offline storage writer (SECURITY.md T3), and it is authority, unlike the counts |
+| D11 | The window line reads "Can also use funds held in contracts this app added with their own keys."; no line on a simulation permission | wording A (the plan's), wording C | The owner, 2026-12-11, Q5, shown rendered captures of the three wordings in both themes: "B (Recommended)". B uses the verb the window's contracts row already uses; C says more than the wallet allows |
 
 ## Audit verdicts
 

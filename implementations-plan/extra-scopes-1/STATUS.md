@@ -7,3 +7,4 @@
 - 2026-12-11: phase 2 (builder, discovery stub lists, scope registrar, the draft window line) green; test:all green.
 - 2026-12-11: phase 3 e2e keyed-scope green on Chrome (51.8 s); tx-sendTx-fields, cap-window, scope-refusal green; Q5 (window wording) asked.
 - 2026-12-11: Firefox twin of keyed-scope green (105.6 s); build review: Codex request changes, Gemini approve with changes; fixes applied (D9, D10); both resumes approve. Known limit #2061 filed and closed.
+- 2026-12-11: the owner signed off wording B of the window line (Q5, D11): "B (Recommended)"; constant, tests and e2e updated; keyed-scope green on Chrome again (48.4 s); captures re-rendered.
