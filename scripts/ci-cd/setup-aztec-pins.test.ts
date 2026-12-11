@@ -33,11 +33,16 @@ function unhashedSources(lock: Lockfile): string[] {
 		.map(([path]) => path)
 }
 
-/** Locked copies of systeminformation below 5.33.16, the first release past all its known advisories. */
-function vulnerableSysteminformation(lock: Lockfile): string[] {
+/** The first release past all known advisories of each package `lock.sh` overrides. */
+const FLOORS: Record<string, string> = { glob: "14.0.6", minimatch: "11.0.8", systeminformation: "5.33.16", ws: "8.23.0" }
+
+/** Locked copies, at any depth, of a floored package below its floor. */
+function belowFloor(lock: Lockfile): string[] {
 	return Object.entries(lock.packages)
-		.filter(([path]) => path === "node_modules/systeminformation" || path.endsWith("/node_modules/systeminformation"))
-		.filter(([, entry]) => !entry.version || !Bun.semver.satisfies(entry.version, ">=5.33.16"))
+		.filter(([path, entry]) => {
+			const floor = FLOORS[path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length)]
+			return floor !== undefined && (!entry.version || !Bun.semver.satisfies(entry.version, `>=${floor}`))
+		})
 		.map(([path]) => path)
 }
 
@@ -61,18 +66,23 @@ describe("the CLI's npm tree", () => {
 		expect(unhashedSources(lock)).toEqual([])
 	})
 
-	test("no locked systeminformation is below 5.33.16", () => {
-		expect(vulnerableSysteminformation(lock)).toEqual([])
+	test("no locked glob, minimatch, systeminformation or ws is below its floor", () => {
+		expect(belowFloor(lock)).toEqual([])
 	})
 
-	test.each(["node_modules/systeminformation", "node_modules/@opentelemetry/host-metrics/node_modules/systeminformation"])(
-		"a lockfile copy with systeminformation 5.33.15 at %s is refused",
-		(target) => {
-			const copy: Lockfile = structuredClone(lock)
-			copy.packages[target] = { ...copy.packages["node_modules/systeminformation"], version: "5.33.15" }
-			expect(vulnerableSysteminformation(copy)).toEqual([target])
-		},
-	)
+	test.each([
+		["glob", "14.0.5", "node_modules/node-pg-migrate/node_modules/glob"],
+		["minimatch", "11.0.7", "node_modules/test-exclude/node_modules/minimatch"],
+		["systeminformation", "5.33.15", "node_modules/@opentelemetry/host-metrics/node_modules/systeminformation"],
+		["ws", "8.22.2", "node_modules/viem/node_modules/ws"],
+	])("a lockfile copy with %s %s at the top level and nested is refused, and one at its floor is not", (name, below, nested) => {
+		const top = `node_modules/${name}`
+		const copy: Lockfile = structuredClone(lock)
+		copy.packages[top] = { ...copy.packages[top], version: below }
+		copy.packages[nested] = { ...copy.packages[top], version: below }
+		copy.packages[`node_modules/at-floor/node_modules/${name}`] = { ...copy.packages[top], version: FLOORS[name] }
+		expect(belowFloor(copy).sort()).toEqual([top, nested].sort())
+	})
 
 	test.each([
 		["a git source", { resolved: "git+https://github.com/example/pkg.git#0123456" }],

@@ -6,6 +6,9 @@
     "@aztec-labs/cli-wallet": "6.0.0"
   },
   "overrides": {
-    "systeminformation": "^5.33.16"
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8",
+    "systeminformation": "^5.33.16",
+    "ws": "^8.23.0"
   }
 }
