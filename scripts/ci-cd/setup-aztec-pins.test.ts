@@ -11,6 +11,7 @@ const DIR = join(ROOT, ".github/actions/setup-aztec")
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8")
 
 interface LockEntry {
+	name?: string
 	version?: string
 	resolved?: string
 	integrity?: string
@@ -34,13 +35,23 @@ function unhashedSources(lock: Lockfile): string[] {
 }
 
 /** The first release past all known advisories of each package `lock.sh` overrides. */
-const FLOORS: Record<string, string> = { glob: "14.0.6", minimatch: "11.0.8", systeminformation: "5.33.16", ws: "8.23.0" }
+const FLOORS = new Map([
+	["glob", "14.0.6"],
+	["minimatch", "11.0.8"],
+	["systeminformation", "5.33.16"],
+	["ws", "8.23.0"],
+])
 
-/** Locked copies, at any depth, of a floored package below its floor. */
+/** The package a lock path installs; an npm alias keeps the real name in `name`. */
+function packageName(path: string, entry: LockEntry): string | undefined {
+	return entry.name ?? /(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)$/.exec(path)?.[1]
+}
+
+/** Locked copies, at any depth and under any alias, of a floored package below its floor. */
 function belowFloor(lock: Lockfile): string[] {
 	return Object.entries(lock.packages)
 		.filter(([path, entry]) => {
-			const floor = FLOORS[path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length)]
+			const floor = FLOORS.get(packageName(path, entry) ?? "")
 			return floor !== undefined && (!entry.version || !Bun.semver.satisfies(entry.version, `>=${floor}`))
 		})
 		.map(([path]) => path)
@@ -80,8 +91,14 @@ describe("the CLI's npm tree", () => {
 		const copy: Lockfile = structuredClone(lock)
 		copy.packages[top] = { ...copy.packages[top], version: below }
 		copy.packages[nested] = { ...copy.packages[top], version: below }
-		copy.packages[`node_modules/at-floor/node_modules/${name}`] = { ...copy.packages[top], version: FLOORS[name] }
+		copy.packages[`node_modules/at-floor/node_modules/${name}`] = { ...copy.packages[top], version: FLOORS.get(name) }
 		expect(belowFloor(copy).sort()).toEqual([top, nested].sort())
+	})
+
+	test("an aliased copy below its floor is refused", () => {
+		const copy: Lockfile = structuredClone(lock)
+		copy.packages["node_modules/glob-legacy"] = { ...copy.packages["node_modules/glob"], name: "glob", version: "10.5.0" }
+		expect(belowFloor(copy)).toEqual(["node_modules/glob-legacy"])
 	})
 
 	test.each([
