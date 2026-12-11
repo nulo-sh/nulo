@@ -1,3 +1,4 @@
 # extra-scopes-1 status
 
 - 2026-12-11: recon done; red test red at base (1 of 4; 3 controls green); plan and OWNER-ASKS drafted.
+- 2026-12-11: Codex r1 approve with changes, recommends B; fixes applied (controls listed in the grant, a fifth control, the -32603 trace, registrar mixed-scope, lifecycle). Gemini unavailable (limit).

@@ -1,9 +1,8 @@
 // @vitest-environment node
 /**
- * A dApp send's `additionalScopes` through the REAL wallet-sdk dispatcher, the REAL ExecutionService
- * (a keyed `registerContract` against real key derivation) and the REAL DappSessionService, over fake
- * storage, a PXE client that records registrations and an approval runner that records what reached
- * it. Node environment: foundation's poseidon fails under jsdom.
+ * A dApp send's `additionalScopes` through the real dispatcher, execution service (keyed
+ * `registerContract` with real key derivation) and session service; the PXE client and the approval
+ * runner only record. Node environment: foundation's poseidon fails under jsdom.
  */
 import { describe, expect, test, vi } from "vitest"
 import { Fr } from "@aztec-labs/foundation/curves/bn254"
@@ -54,7 +53,7 @@ const APP_B = "https://b.example"
 /** The person's account approved for app A, and another account of theirs that is not. */
 const APPROVED = wireAddress("0a")
 const UNAPPROVED = wireAddress("0b")
-/** The contract whose function the send calls; its private call reads the keyed contract's notes. */
+/** The contract whose function the send calls. */
 const CALLED = wireAddress("0c")
 const CLAIM = "claim_winning_bid"
 const SCOPE_ENVELOPE = toWalletResponseError(new ScopeViolationError("Scope violation"))
@@ -80,14 +79,14 @@ async function makeHarness() {
 	const deletionState = new ProfileDeletionState()
 	const captureExecutionFence = async (): Promise<ExecutionFence> => ({ profileId: "p1", epoch: deletionState.capture("p1"), session: 1 })
 	const macKey = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"])
-	const registered: string[] = []
+	const registered: Array<{ kind: string; chainId: number; secretKey?: string }> = []
 	const pxeClient = {
 		getContractArtifact: async () => FrozenSchnorrAccountArtifact,
-		registerAccount: async () => {
-			registered.push("account")
+		registerAccount: async (network: { chainId: number }, secretKey: unknown) => {
+			registered.push({ kind: "account", chainId: network.chainId, secretKey: String(secretKey) })
 		},
-		registerContract: async () => {
-			registered.push("contract")
+		registerContract: async (network: { chainId: number }) => {
+			registered.push({ kind: "contract", chainId: network.chainId })
 		},
 		onProvePhase: { add: () => {} },
 	} as unknown as PxeServiceClient
@@ -122,10 +121,11 @@ async function makeHarness() {
 	collection.add(execution)
 	await collection.start()
 
+	/** The `additionalScopes` of each send that reached the approval window. */
 	const reachedApproval: unknown[] = []
 	const approvals: Partial<IDappInteractionRunner> = {
 		execute: async (params) => {
-			reachedApproval.push(params)
+			reachedApproval.push((params.operations[0] as { opts: { additionalScopes: unknown } }).opts.additionalScopes)
 			return [{ status: "ok", result: "0xtx" }] as never
 		},
 	}
@@ -142,9 +142,9 @@ async function makeHarness() {
 		noopLogger,
 	)
 
-	/** An app with `APPROVED` as its only account, allowed to register `keyed` and to call `CLAIM`, whose
-	 *  grant names `keyed` as the call's additional scope the way aztec.js's pattern carries it. */
-	const connect = async (origin: string, keyed: string) => {
+	/** An app with `APPROVED` as its only account, allowed to register `registrable` and to call `CLAIM`
+	 *  with `listed` as the pattern's additional scopes, as aztec.js's capability pattern carries them. */
+	const connect = async (origin: string, registrable: string, listed: string[]) => {
 		const row = await sessions.addDappSession(
 			{ url: origin },
 			[],
@@ -155,9 +155,9 @@ async function makeHarness() {
 		)
 		await sessions.setCapabilityGrants(row.id, [
 			{ capability: { type: "accounts", canGet: true }, grantedAt: 1 },
-			{ capability: { type: "contracts", contracts: [keyed], canRegister: true }, grantedAt: 1 },
+			{ capability: { type: "contracts", contracts: [registrable], canRegister: true }, grantedAt: 1 },
 			{
-				capability: { type: "transaction", scope: [{ contract: CALLED, function: CLAIM, additionalScopes: [keyed] }] },
+				capability: { type: "transaction", scope: [{ contract: CALLED, function: CLAIM, additionalScopes: listed }] },
 				grantedAt: 1,
 			},
 		] as unknown as GrantedCapabilityRecord[])
@@ -181,45 +181,61 @@ const refusalOf = (call: Promise<unknown>) =>
 describe("a dApp send's additionalScopes", () => {
 	test("an account approved for the app reaches the approval window", async () => {
 		const { connect, reachedApproval } = await makeHarness()
-		const a = await connect(APP_A, (await keyedContract(2n)).address)
+		const a = await connect(APP_A, (await keyedContract(2n)).address, [])
 
 		await expect(a.send([APPROVED])).resolves.toBe("0xtx")
 
-		expect(reachedApproval).toHaveLength(1)
+		expect(reachedApproval).toEqual([[APPROVED]])
 	})
 
 	test("a contract the app registered with its own secret key reaches the approval window", async () => {
 		const { connect, registered, reachedApproval } = await makeHarness()
 		const escrow = await keyedContract(2n)
-		const a = await connect(APP_A, escrow.address)
+		const a = await connect(APP_A, escrow.address, [escrow.address])
 		await a.register(escrow)
-		expect(registered).toEqual(["account", "contract"])
+		expect(registered).toEqual([
+			{ kind: "account", chainId: NETWORK.chainId, secretKey: escrow.secretKey },
+			{ kind: "contract", chainId: NETWORK.chainId },
+		])
 
 		await expect(a.send([escrow.address])).resolves.toBe("0xtx")
 
-		expect(reachedApproval).toHaveLength(1)
+		expect(reachedApproval).toEqual([[escrow.address]])
 	})
 
-	test("another account of the person is refused and nothing reaches the approval window", async () => {
-		const { connect, reachedApproval } = await makeHarness()
-		const a = await connect(APP_A, (await keyedContract(2n)).address)
+	describe("is refused, and nothing reaches the approval window, even when the app's grant lists it", () => {
+		test("another account of the person", async () => {
+			const { connect, reachedApproval } = await makeHarness()
+			const a = await connect(APP_A, (await keyedContract(2n)).address, [UNAPPROVED])
 
-		expect(await refusalOf(a.send([UNAPPROVED]))).toEqual(SCOPE_ENVELOPE)
+			expect(await refusalOf(a.send([UNAPPROVED]))).toEqual(SCOPE_ENVELOPE)
 
-		expect(reachedApproval).toEqual([])
-	})
+			expect(reachedApproval).toEqual([])
+		})
 
-	test("a contract another app registered with its secret key is refused and nothing reaches the approval window", async () => {
-		const { connect, registered, reachedApproval } = await makeHarness()
-		const own = await keyedContract(2n)
-		const others = await keyedContract(3n)
-		const a = await connect(APP_A, own.address)
-		const b = await connect(APP_B, others.address)
-		await b.register(others)
-		expect(registered).toEqual(["account", "contract"])
+		test("a contract another app registered with its secret key", async () => {
+			const { connect, registered, reachedApproval } = await makeHarness()
+			const own = await keyedContract(2n)
+			const others = await keyedContract(3n)
+			const a = await connect(APP_A, own.address, [own.address, others.address])
+			const b = await connect(APP_B, others.address, [others.address])
+			await b.register(others)
+			expect(registered[0]).toEqual({ kind: "account", chainId: NETWORK.chainId, secretKey: others.secretKey })
 
-		expect(await refusalOf(a.send([others.address]))).toEqual(SCOPE_ENVELOPE)
+			expect(await refusalOf(a.send([others.address]))).toEqual(SCOPE_ENVELOPE)
 
-		expect(reachedApproval).toEqual([])
+			expect(reachedApproval).toEqual([])
+		})
+
+		test("a contract the app may register but never registered with a key", async () => {
+			const { connect, registered, reachedApproval } = await makeHarness()
+			const escrow = await keyedContract(2n)
+			const a = await connect(APP_A, escrow.address, [escrow.address])
+
+			expect(await refusalOf(a.send([escrow.address]))).toEqual(SCOPE_ENVELOPE)
+
+			expect(registered).toEqual([])
+			expect(reachedApproval).toEqual([])
+		})
 	})
 })

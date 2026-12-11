@@ -20,92 +20,102 @@ post_implementation_hardening: not scheduled
 
 #2055: a dApp registers undeployed contracts with `registerContract(instance, artifact, secretKey)`, then sends with their addresses in `additionalScopes` so the PXE can read and spend their notes. Nulo answers 4100 SCOPE_VIOLATION; without the addresses, -32603. Aztec's own wallets pass the list through unchecked. This run reproduces and plans; the rule is the owner's call ([OWNER-ASKS.md](OWNER-ASKS.md)).
 
-**UI impact:** option A, none. Option B adds a line to the capabilities window (owner sign-off needed). Option C, none.
+**UI impact:** option B adds a line to the capabilities window (owner sign-off needed). Options A and C: none.
 
 ## Outcome & Quality Bar
 
 - **For whom:** a dApp that keeps funds in contracts with keys of their own (the aztec-standards `Escrow` pattern), and the person who sends through it.
-- **Excellent:** (1) a send naming a contract the same app registered with its key reaches the approval window, is estimated and proves; (2) a send naming the person's unapproved account, or a key another app registered, is refused with 4100 before any window or PXE work. The tests below prove both.
-- **Good enough:** no new screen. A contract whose keys the PXE lost (a restore on another device, a network reset) is refused until the app registers it again.
+- **Excellent:** (1) a send naming a contract the same app registered with its key reaches the approval window, is estimated and proves; (2) a send naming the person's unapproved account, a key another app registered, or an address the app never registered with a key, is refused with 4100 before any window or PXE work, even when the app's grant lists it. The tests below prove both.
+- **Good enough:** a contract whose keys the PXE lost (a restore on another device, a network reset) is refused until the app registers it again.
 
 ## Reproduction
 
-The red test is `apps/extension/src/wallet/services/wallet-sdk/additional-scopes.real.test.ts`. It runs the real dispatcher, the real `ExecutionService` (keyed `registerContract`, real key derivation) and the real `DappSessionService`. Node environment, as in `register-contract-account.real.test.ts`; not a composition test, since key derivation is bb (COMPOSITION-TESTS D6). At base, 1 of 4 is red:
+The red test is `apps/extension/src/wallet/services/wallet-sdk/additional-scopes.real.test.ts`. It runs the real dispatcher, the real `ExecutionService` (keyed `registerContract`, real key derivation) and the real `DappSessionService`. Node environment, as in `register-contract-account.real.test.ts`; not a composition test, since key derivation is bb (COMPOSITION-TESTS D6). Each refused address is also listed in the app's granted pattern, so a rule that reads only the grant fails the controls. At base, 1 of 5 is red:
 
 | Case | At base |
 |---|---|
-| a session account in `additionalScopes` reaches the approval window (success control) | green |
-| a contract the app registered with its own key reaches the approval window | **red**: 4100 from `scope-enforcement.ts:80` |
-| another account of the person is refused, nothing reaches the window | green |
-| a contract another app registered with its key is refused, nothing reaches the window | green |
+| a session account reaches the approval window with its scopes (success control) | green |
+| a contract the app registered with its own key reaches the window with its scopes | **red**: 4100 from `scope-enforcement.ts:80` |
+| refused, nothing reaches the window: another account of the person | green |
+| refused: a contract another app registered with its key | green |
+| refused: a contract the app may register but never registered with a key | green |
 
-**The -32603 path (no fix here).** Without the escrow in scope, the PXE cannot read or nullify the escrow's notes. The failure surfaces at the first simulation, the execute window's fee estimate (`execution/service.ts:829` → `dapp-send-estimation.ts:206` → `discovery-aware-estimator.ts:118`). It fails either as a Noir assertion (`ContractAssertionError`, `aztec-runtime/src/pxe/service.ts:82-90`) or as the PXE's "Key validation request denied" (`pxe/dest/.../utility_execution_oracle.js:134-143`). The window shows the app's assertion or a "Couldn't estimate fee" toast. If the request then ends through execution, `describeApprovalFailure` flattens it to a string (`dapp-interaction/service.ts:512-523`). The ingress then answers the constant `UNCLASSIFIED_ERROR_ENVELOPE` (`wallet-sdk/error-envelope.ts:226-237`). Which hop the reporter hit is unverified: their trace ids are not available. No standard wallet-sdk code exists for a failed simulation. A typed `CONTRACT_ASSERTION` envelope with a constant message would be a new dApp-facing contract, so it is out of this lane (report only).
+**The -32603 path (no fix here).** Without the escrow in scope, the PXE cannot read or nullify the escrow's notes. The first simulation is the execute window's fee estimate (`execution/service.ts:829` → `dapp-send-estimation.ts:205`, which routes through discovery only without an embedded fee payment). It fails as a Noir assertion (`ContractAssertionError`, `aztec-runtime/src/pxe/service.ts:82-90`) or as the PXE's "Key validation request denied" (`pxe/dest/.../utility_execution_oracle.js:135-143`). A failed send then loses its type in `classifyOperationCatch` (`execution/rpc-cancel.ts:86-100`, no `ContractAssertionError` in its code channel). It settles as `failed` (`dapp-interaction/service.ts:472`), `unwrapOperationResult` throws a plain `Error` (`wallet-bridge/src/dispatcher.ts:181`), and the ingress answers `UNCLASSIFIED_ERROR_ENVELOPE` (`wallet-sdk/error-envelope.ts:226,237`). `describeApprovalFailure` (`dapp-interaction/service.ts:512-523`) covers only throws outside the execution. The reporter's exact hop is unverified (their trace ids are not available). No standard wallet-sdk code fits a failed simulation: 4100 means a refused permission, -32602 an unregistered contract. A typed assertion envelope would be a new dApp-facing contract, out of this lane.
 
 ## Claims checked
 
-- 4100 cause: holds. `validateAccountScopes` admits only session accounts (`packages/wallet-bridge/src/scope-enforcement.ts:28-35,80`). The red test proves it.
-- "The grant lacks the requested additionalScopes": holds. `patternOf` copies only `contract` and `function` (`capability-negotiation.ts:159-164`); `ScopePattern` has no such field (`capabilities.ts:11`).
+- 4100 cause: holds. `validateAccountScopes` admits only session accounts (`packages/wallet-bridge/src/scope-enforcement.ts:28-35,80`).
+- "The grant lacks the requested additionalScopes": holds. `patternOf` copies only `contract` and `function` (`capability-negotiation.ts:159-164`); coverage ignores the field (`:60-70`), and a covered request answers the stored grant (`dispatcher.ts:741-745`, `:924`).
 - "The CLI wallet works": consistent with the code. `BaseWallet.scopesFrom` passes `additionalScopes` to the PXE unchecked (`wallet-sdk/dest/base-wallet/base_wallet.js:43-60,290,377`).
-- "Order of register, request and send": order is not the cause. Every non-session address is refused at any order.
+- "Order of register, request and send": not the cause. Every non-session address is refused at any order.
 
 ## Options
 
-| | A. Own keys (recommended) | B. Own keys, and the person approves each | C. Any non-person key the wallet holds |
+Every option keeps session accounts admitted in any scope field, as today, and leaves `getPrivateEvents`' scopes at session accounts only (its capability has no function pattern).
+
+| | A. Own keys | B. Own keys, as the grant lists them (recommended) | C. Any non-person key the wallet holds |
 |---|---|---|---|
-| Rule for every account-scope field (`additionalScopes` of sendTx/simulateTx/profileTx, `scopes` of executeUtility and getPrivateEvents) | a session account, or an address this app registered with its key on this profile and chain | as A, and the address is in a granted pattern's `additionalScopes` that covers every call of the send (`'*'` = any of A's set) | a session account, or any address the PXE holds keys for that is not one of the person's accounts |
-| Grant echo | the request's value, unchanged: a list, or `'*'` (documented as A's set) | the approved list, or `'*'` approved as A's set | as A |
-| Stores | per profile, chain and app: the addresses it registered with a key (≤ 32, in the sealed registration-counts row; additive stamp) | A's record, and `additionalScopes` on stored grant patterns (additive stamp) | nothing |
-| Window | nothing new | the capabilities window lists the addresses, or "contracts this app registers with their own keys" for `'*'` | nothing new |
-| Boundary | holds: the app reaches only state whose key it supplied | holds, as A; the approval protects nothing of the person's (the app holds the key) | **crossed**: app X names app Y's escrow and reads or spends it through the person's send |
-| Tests | the four cases above go green | A's tests, plus an own address outside the granted list is refused | case 4 stays red, a proven crossing |
+| A non-session entry of `additionalScopes` (sendTx, simulateTx) or of executeUtility's `scopes` is admitted when | this app registered that address with its key on this profile and chain | as A, and a granted pattern matching one of the call's or send's calls, in the grant that covers them all, lists it or `'*'` | the PXE holds its keys and it is not one of the person's accounts |
+| Grant | cannot be honest: aztec.js reads no field as "none", a list as "only these", `'*'` as "all known"; A admits by key, whatever the grant says | the approved list or `'*'`, echoed and enforced; `'*'` admits only A's set; a grant with no field admits none | as A |
+| Stores | per profile, chain and app: the addresses it registered with a key (≤ 32, in the sealed registration-counts row; additive mark) | A's record, plus the field on stored grant patterns (`capabilityGrants` is kept as stored, `dapp-session/spec.ts:116`: a golden carrying it) | nothing |
+| Window | nothing new | one line under a pattern with the field (wording: Q1) | nothing new |
+| Boundary | held: only keys the app supplied | held, as A, and per pattern | **crossed**: app X names app Y's escrow and the shared PXE uses Y's keys in X's call (`aztec-runtime/src/pxe/scope-guard.ts:11-15` checks registration, not the app) |
+| Tests | the five cases above | the five, plus a key the app registered but its grant does not list is refused | case 4 stays red: a proven crossing |
 
-**Baseline, not an option:** keep refusing. The pattern stays impossible on Nulo; issue closed as a known limit.
+**Baseline, not an option:** keep refusing. The pattern stays impossible on Nulo; #2055 closes as a known limit.
 
-**Recommendation: A.** The rule follows the key: an app may name an address only when it gave the wallet that address's secret. With the key it could already read and spend that state in its own PXE, so the wallet grants nothing new. The person's other accounts and other apps' keys stay out. C has no record and so cannot tell whose key a PXE account is. B adds a screen and a prompt per new escrow (or a `'*'` that says nothing a person can judge) and no protection over A. A also unblocks `DeployAccountMethod`, which adds the new account's address to `additionalScopes` (`aztec.js/dest/wallet/deploy_account_method.js:107-116`). Today a dApp account deploy through Nulo gets the same 4100.
+**Recommendation: B.** aztec.js puts this permission on the capability pattern, per function. Under B the request, the window, the stored grant, coverage and the send check read one value, and the record keeps the key boundary under it. Under A the grant misstates what the wallet admits, under any echo. C cannot tell whose key a PXE account is. B costs over A one field through projection and coverage, one check in the send's scope path and a window line. An app with one escrow per bid asks `'*'` once.
 
-## Architecture & Implementation (option A; after the owner's word)
+## Architecture & Implementation (option B; after the owner's word)
 
-The bridge holds the rule; the extension holds the record. A admitted scope breaks four places downstream that today assume every scope is a wallet account. Each moves to the rule upstream Aztec uses (`EmbeddedWallet.buildAccountOverrides` filters to its own accounts).
-
-- **Record.** `RegistrationAllowance.admit` gains the keyed address and writes it into the app's list, in the same locked write that spends the count. `ChainCountsSchema` gains an optional `keyed: Record<origin, address[]>`. `keyedOf(profileId, chainId, origin)` reads it, and `clearChain` and `purgeProfile` already drop it. `admitDappRegistration` passes `account.address` from the keyed branch (`registration-executor.ts:216-220`). Recording at admission is safe: a recorded address whose PXE write failed reaches the PXE scope guard (`aztec-runtime/src/pxe/scope-guard.ts`), which refuses it.
-- **Bridge.** `IDappSessionWriter` gains `keyedRegistrationsOf(origin, profileId, chainId)`. `enforceScopeFor` reads it once per dispatch, only when an account-scope field names a non-session entry. `validateAccountScopes` then admits session accounts plus that set, compared as field addresses (`sameFieldAddress`). `patternOf` keeps `additionalScopes` (a field-address list or `'*'`), so the grant echoes it.
-- **Downstream:** (1) `tx-request-builder.ts:302-313` `registerScopeContracts` resolves only scopes with an account row. (2) The stub lists of classic discovery (`authwit-discoverer.ts:126-135`) and NO_FROM discovery (`dapp-send-estimation.ts:390-394`) keep only wallet accounts; stubbing the escrow would swap its class for the account stub. (3) The scope registrar (`pxe/scope-registrar.ts`) refuses a scope with no account row with `ContractNotRegisteredError` (-32602, "Register it and retry"), not the plain "unknown account address". (4) `sendScopes`' comment states the new invariant.
-- **Alternative not taken:** a separate sealed key family for the record. Same lifecycle as the counts, so one row and one lock.
+- **Record.** `RegistrationAllowance.admit` takes the keyed address and adds it to the app's list in the same locked write that spends the count; `ChainCountsSchema` gains an optional `keyed: Record<origin, address[]>`; `keyedOf(profileId, chainId, origin)` reads it. Recording before the PXE write records a verified key (`registration-executor.ts:206-214`), not a completed registration; a missing key fails the PXE scope guard. Lifecycle: `purgeForChain` on a network reset (`network-reset/service.ts:547`) and the profile purge clear it. A deleted network keeps it, as it keeps sessions and counts (`dapp-session/service.ts:563-566`).
+- **Bridge.** `patternOf` keeps `additionalScopes` (field addresses or `'*'`); `scopeCovers` covers a requested list only from a held `'*'` or a superset. `IDappSessionWriter` gains `keyedRegistrationsOf(origin, profileId, chainId)`, read once per dispatch, only when a scope field names a non-session entry. `enforceScopeWithSession` checks such an entry against that set and the grant, compared as field addresses (`sameFieldAddress`).
+- **Downstream:** each place that assumes every scope is a wallet account changes (upstream `EmbeddedWallet.buildAccountOverrides` filters the same way).
+  1. `tx-request-builder.ts:302-313` resolves only scopes with an account row. A lookup tells "no row" from a storage or derivation failure.
+  2. The stub lists of classic and NO_FROM discovery (`authwit-discoverer.ts:126-135`, `dapp-send-estimation.ts:390-394`) keep only wallet accounts.
+  3. The scope registrar (`pxe/scope-registrar.ts`) gets the whole scope list (`aztec-runtime/src/pxe/client.ts:272`). It skips scopes the PXE already holds and registers missing wallet accounts. A missing non-wallet scope is refused with `ContractNotRegisteredError` (-32602, "Register it and retry").
+  4. The comments that state the old invariant change: `sendScopes` (`tx-request-builder.ts:125-127`) and `AuthwitSend.scopes` (`decode-authwit-effects.ts:38-39`).
+- **Unchanged, checked:** the view simulation and the folded estimate stub only the sender (`view-executor.ts:391`, `fee/fee-strategy.ts:215`). `readsAnotherAccount` routes such a send to classic discovery (`discovery-aware-estimator.ts:171-176`). The send lines key on the address (`dapp-send-executor.ts:373-381`).
 
 ## Security & Adversarial Considerations
 
-- **Attacker:** a connected app with a transaction grant. It can register keyed contracts (with a contracts grant listing the address) and name any address in a scope field.
-- **Boundary (A):** it reaches the person's accounts only through the session's approved list, and keyed state only where it supplied the key. The key check (`registration-executor.ts:206-214`) binds the key to the instance's address and public keys. So an app cannot record an address whose secret it does not hold.
-- **`'*'`:** in aztec.js, "all known addresses". In Nulo, under every option, it never means the PXE's registered accounts (the person's every account and every app's keys). Under A it is echoed but admits only A's set.
+- **Attacker:** a connected app with a transaction or simulation grant. It can register keyed contracts its contracts grant lists, ask for any pattern, and name any address in a scope field.
+- **Boundary:** the person's accounts are reachable only through the session's approved list. Keyed state is reachable only where the app supplied the key. The key check binds the key to the instance's address and public keys, so an app cannot record an address whose secret it does not hold.
+- **What the key gives:** the app can read the escrow's state and derive its nullifiers. Spending still needs the escrow's own check (`withdraw` asserts `msg_sender` is the instance salt). The wallet adds the person's call, which the person approves per send.
+- **`'*'`:** never "every account the PXE holds" (the person's every account and every app's keys). At send time aztec.js sends a list only (`aztec.js/dest/wallet/wallet.js:64`).
 - **Privacy:** the record says which escrows an app holds (bids). It is sealed, never in a backup, never logged; `additionalScopes` is already in `REDACTED_KEYS`.
-- **Origin as identity:** a later holder of the same origin inherits the record. The same holds for every grant today. Exploitability needs a domain takeover plus the person's new connection.
+- **Origin as identity:** a later holder of the same origin inherits the record, as it inherits every grant today.
 
 ## Assumptions
 
-- **Facts.** (F1) The PXE is one per profile and chain, so a keyed registration's keys serve every app's sends (`aztec-runtime/src/pxe/scope-guard.ts:11-15`). (F2) A registration spends one of the app's 32 per chain, a repeat included (`dapp-session/registration-allowance.ts:7,55-69`); no address is stored. (F3) aztec.js 6.0.0 defines `additionalScopes?: AztecAddress[] | '*'`: undefined = none, `'*'` = all known addresses (`aztec.js/dest/wallet/capabilities.d.ts:31-38`). (F4) The window shows no additional scope today (no use under `apps/extension/src/popup`). (F5) Nulo ignores `sendMessagesAs` (no reference in `packages/wallet-bridge/src` or `apps/extension/src`). (F6) `@aztec-foundation/aztec-standards` 6.0.0 ships `Escrow`: `withdraw` asserts `msg_sender` equals the instance salt and spends the escrow's own notes.
-- **Inferences.** (I1) The reporter's escrow is that `Escrow` pattern, with the auction as the salt. (I2) An e2e can prove the path: the playground registers an `Escrow` (salt = the account, keys from a secret), funds it privately, and the account calls `withdraw` with the escrow in scope.
-- **Asks** (in OWNER-ASKS.md). (Q1) The rule: A, B, C or keep refusing. (Q2) Does a repeat registration of an address the app already registered still spend one of its 32? A per-bid app that re-registers on every page load runs out. (Q3) Does the record end when the person disconnects the app? The app would register again.
+- **Facts.** (F1) The PXE is one per profile and chain, so a keyed registration's keys serve every app's calls (`scope-guard.ts:11-15`). (F2) A keyed contract registration and a sender registration each spend one of the app's 32 per chain (and the chain's 128), a repeat included; an unkeyed contract registration spends none (`registration-allowance.ts:7-14,55-69`; `registration-executor.ts:168,218`). No address is stored. (F3) aztec.js 6.0.0's capability pattern has `additionalScopes?: AztecAddress[] | '*'` (`aztec.js/dest/wallet/capabilities.d.ts:31-38`). (F4) No window shows an additional scope today (no use under `apps/extension/src/popup`). (F5) Nulo ignores `sendMessagesAs` and tags with the first scope (`aztec-runtime/src/pxe/service.ts:500,585`). (F6) `@aztec-foundation/aztec-standards` 6.0.0 ships `Escrow`, whose `withdraw` asserts `msg_sender` equals the instance salt and spends the escrow's own notes.
+- **Inferences.** (I1) The reporter's escrow is that `Escrow`, with the auction as the salt. (I2) An e2e can prove the path: the playground registers an `Escrow` (salt = the account, keys from a secret), funds it privately, and the account calls `withdraw` with the escrow in scope. (I3) `DeployAccountMethod` puts the new account's address in `additionalScopes` (`aztec.js/dest/wallet/deploy_account_method.js:107-116`). The option removes that refusal for an app that registered the account with its key. Full deploy support through Nulo is unverified (F5).
+- **Asks** (OWNER-ASKS.md). (Q1) The rule, and under B the window line's wording. (Q2) Does a repeat registration of an address already in the app's list spend one of its 32? (Q3) Does disconnecting the app end its list? (Q4) Apps that already spent their 32 have no list and cannot build one: accept as a known limit?
 
-## Phases (after the owner's answer; option A)
+## Phases (after the owner's answer; option B)
 
-1. **Record and rule.** Apply the bridge and record changes, the storage stamp with a `full` golden, and tests: the red file goes green; `scope-enforcement.test.ts` gets one case per refused class; `registration-allowance.test.ts` covers the record and its clear. **Gate:** `bun run lint && bun run typecheck:all && bun run test:all`, then `bun run baseline:storage -- --additive "<why>"` green.
-2. **Downstream.** Apply the four downstream changes, with a unit test each: the stub list without the escrow; the build skips the escrow; the registrar's typed refusal. **Gate:** as phase 1.
-3. **E2E.** One network scenario (I2): an escrow named in `additionalScopes` is estimated, proven and spent. A cheaper layer cannot prove the PXE's use of the keys (COMPOSITION-TESTS D2). Estimate 90 s. **Gate:** `NODE_OPTIONS=--dns-result-order=ipv4first bun run e2e:agent tests/e2e/network/<file>.test.ts`, plus the Firefox twin if a fixture changes.
+1. **Record and rule.** Record, bridge rule, projection, coverage and the storage mark with goldens. Tests: the red file goes green; `scope-enforcement.test.ts` gets one case per refused class and the grant-not-listed case; `capability-negotiation` coverage gets the field; `registration-allowance.test.ts` covers the record and its clear. **Gate:** `bun run lint && bun run typecheck:all && bun run test:all`; `bun run baseline:storage -- --additive "<why>"` green.
+2. **Downstream and window.** The downstream changes, each with a unit test: the stub lists without the escrow; the build skips it; a mixed `[account, escrow]` scope list through the registrar. The window line on the owner's wording, with a component test on a wire-shaped grant and a screenshot. **Gate:** as phase 1, plus `bun run --cwd apps/extension build-storybook` if an import moves.
+3. **E2E.** One network scenario (I2): an escrow named in `additionalScopes` is estimated, proven and spent. A cheaper layer cannot prove the PXE's use of the keys (COMPOSITION-TESTS D2). Estimate 90 s. **Gate:** `NODE_OPTIONS=--dns-result-order=ipv4first bun run e2e:agent tests/e2e/network/<file>.test.ts`; Firefox twin if a fixture changes.
 
 ## Decision ledger
 
 | # | Decision | Rejected | Why |
 |---|---|---|---|
-| D1 | Recommend A | B, C, keep refusing | see Recommendation |
-| D2 | Red test on the real graph, node env | a bridge unit test with a fake record | a fake record encodes the design under test; the real path holds for any option |
+| D1 | Recommend B | A (the lead's first draft), C, keep refusing | Codex r1: under A the grant misstates the rule whatever it echoes; B makes request, grant, coverage and enforcement one value at a bounded cost. C crosses the boundary. |
+| D2 | Red test on the real graph, node env | a bridge unit test with a fake record | a fake record encodes the design under test |
+| D3 | Each refused address is listed in the grant; an unregistered listed address is a control | controls with unlisted addresses | Codex r1: a grant-only rule would pass the weaker controls |
+| D4 | Registrar skips held scopes, registers wallet accounts, refuses a missing non-wallet scope | refuse any scope with no account row | Codex r1: a mixed `[account, escrow]` list would be refused while valid (`client.ts:272`) |
+| D5 | No -32603 change here | a typed assertion envelope | a new dApp-facing contract; the cause is the missing scope |
 
 ## Audit verdicts
 
-Pending: Codex and Gemini, one pass each over this plan and the red test.
+- **Codex r1** (gpt-6.1-sol, high): approve with changes; recommends B. Accepted, verified in the tree: A's grant cannot be honest (D1); coverage and the stored-grant answer drop the field (Claims); the registrar's mixed-scope refusal (D4); weak controls and unchecked forwarded scopes (D3, test updated); the -32603 trace (corrected); deletion keeps counts (Record); "the app could already spend it" too strong (Security); F2/F3 precision; `decode-authwit-effects.ts` comment; I3 narrowed. Q4 added from its asks.
+- **Gemini** (neon): `GEMINI: unavailable (limit …)`; out of this loop (lessons/phase-0.md).
 
 ## Post-implementation
 
-Steps 1–4 of [`implementations-plan/README.md` § Post-implementation standard](../README.md#post-implementation-standard) at `d43142b30`, bounded-work form: one Codex pass (`gpt-6.1-sol`, `high`) and one Gemini run over the plan and the diff, each resumed once. One arc, `gh pr create` against `dev`, title ≤ 92 characters, `Closes #2055`. Owner approval boundary: anything beyond the chosen option's record, rule and downstream edits.
+Steps 1–4 of [`implementations-plan/README.md` § Post-implementation standard](../README.md#post-implementation-standard) at `d43142b30`, bounded-work form: one Codex pass (`gpt-6.1-sol`, `high`) and one Gemini run over the plan and the diff, each resumed once. One arc, `gh pr create` against `dev`, title ≤ 92 characters, `Closes #2055`. Owner approval boundary: anything beyond the chosen option's record, rule, downstream edits and the signed-off window line.
 
 ## Seeds
 
