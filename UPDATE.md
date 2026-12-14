@@ -4,7 +4,7 @@ The checklist for bumping the Aztec / Noir dependency line. **`@aztec-labs/*` an
 
 > **Convention:** any code that types against an Aztec package's shape (a PXE method signature, a wire type, an artifact field) MUST add an entry to **§ Types coupled to Aztec shapes** below, with `file:line`, so the next bump has a checklist.
 
-Current line: **`@aztec-labs/*` = 6.0.0**, with the `@aztec-foundation/*` toolchain at **6.0.0** (that scope numbers its releases apart, and did at 6.0.0-rc.3), and `@aztec-foundation/aztec-standards`, `@alejoamiras/private-fee-juice` and `@alejoamiras/presto` at 6.0.0 (Noir wasm packages `noir-acvm_js` / `noir-noirc_abi` carry Bun patches — see below). The 6.0.0-rc.3 → 6.0.0 bump followed a network reset and rotated the account artifact in place to regime `nulo-v6.2`, as rc.1 → rc.3 did to `nulo-v6.1`. The 5.2.0 → 6.0.0-rc.1 bump, a scope move with a network reset and a new address regime, is `implementations-plan/archive/nulo-v6/`.
+Current line: **`@aztec-labs/*` = 6.0.0**, with the `@aztec-foundation/*` toolchain at **6.0.0** (that scope numbers its releases apart, and did at 6.0.0-rc.3), and `@aztec-foundation/aztec-standards`, `@alejoamiras/private-fee-juice` and `@alejoamiras/presto` at 6.0.0; aztec-standards stays at 6.0.0 across later lines, for the Token class the wallet compiles in (Noir wasm packages `noir-acvm_js` / `noir-noirc_abi` carry Bun patches — see below). The 6.0.0-rc.3 → 6.0.0 bump followed a network reset and rotated the account artifact in place to regime `nulo-v6.2`, as rc.1 → rc.3 did to `nulo-v6.1`. The 5.2.0 → 6.0.0-rc.1 bump, a scope move with a network reset and a new address regime, is `implementations-plan/archive/nulo-v6/`.
 
 ## Before you bump
 1. Read the upstream `@aztec-labs/aztec.js` + `@aztec-labs/pxe` changelog for the target version — note any renamed/removed exports, PXE method signature changes, or artifact-format changes.
@@ -29,6 +29,7 @@ Current line: **`@aztec-labs/*` = 6.0.0**, with the `@aztec-foundation/*` toolch
 - `IPXE` (17-method in-process facade) — `packages/aztec-runtime/src/pxe/ipxe.ts:28` — same imports, promisified minus the `network` param; `descriptors.ts`'s `_IPXEMatchesTable` pins its key-set.
 - Response zod pins in `PxeServiceClientBase` — `packages/aztec-runtime/src/pxe/client.ts:102` — `ContractInstanceWithAddressSchema`, `ContractArtifactSchema`, `CompleteAddress.schema`, `AztecAddress.schema`, `TxProvingResult.schema`, `TxProfileResult.schema`, `TxSimulationResult.schema`, `UtilityExecutionResult.schema`, `BlockHeader.schema`. An upstream schema shape change makes `parseAsync` REJECT valid responses at runtime (typecheck won't catch it) — the network e2e is the detector.
 - `NoteDaoSchema` / `PackedPrivateEventSchema` / `NotesFilterSchema` — `packages/aztec-runtime/src/pxe/schemas.ts:11-42` — hand-built from `Note.schema`, `AztecAddress.schema`, `Fr.schema`, `TxHash.schema`, `BlockNumberSchema`, `inTxSchema()`, `EventSelector.schema`, `NoteStatus`; `NotesFilterSchema`/`PackedPrivateEventSchema` carry `satisfies ZodFor<...>` pins that break the build if the upstream type reshapes. `NoteDaoSchema` has NO satisfies pin (upstream `NoteDao` is a class) — re-verify its field list against upstream `NoteDao` manually.
+- The `Transfer` event from the held Token artifact — `packages/aztec-runtime/src/pxe/public-events.ts:184-213` — reads `ContractArtifact.outputs.structs.events` (a `StructType` with `path` `Token::Transfer`) and derives the selector with `decodeFunctionSignature` + `EventSelector.fromSignature`, as aztec's TypeScript codegen does; if `loadContractArtifact` stops carrying event structs there, or the signature rule changes, module load throws or the selector test (`0x70a1894e`) reds.
 - `PROVE_TX_TIMEOUT_MS` (30 min bb-proving ceiling) — `packages/aztec-runtime/src/pxe/client.ts:57-74` — not a type, but proving-duration coupled; re-validate if the proving backend changes.
 - Scope-only note reads for incoming receipts — `apps/extension/src/wallet/services/note/service.ts` (`fetchContractNotes`: `scopes: [account]`, no `owner`) — they return only the account's own receipt notes because the PXE's own sync stores a receipt-class note only under a scope holding its owner's key: one scope per sync, a key oracle that refuses keys outside the run's scopes, and an owner-key nullifier in every class `note-schemas.ts` decodes an amount for. `note-owner-scope.sources.test.ts` pins those rules in the PXE `dest/` and in the three UintNote artifacts. A red test, or a new amount-bearing class in `note-schemas.ts`, means retrace #1049 (closed as a known limit) before the bump ships.
 
@@ -131,6 +132,12 @@ Current line: **`@aztec-labs/*` = 6.0.0**, with the `@aztec-foundation/*` toolch
   the package's own line only in a workspace that has none. Held across a bump, its JavaScript would
   run on a line it was not built for, so it moves with the line like presto: one release per line,
   each shipping the same frozen PrivateFPC bytes.
+- **aztec-standards is held, not followed.** The Token class every listed token runs comes from
+  its 6.0.0 file `artifacts/target/token_contract-Token.json`, read raw by the build alias and by
+  `packages/aztec-runtime/src/pxe/public-events.ts`, which derives the `Transfer` selector
+  (`0x70a1894e`) and field order from the artifact's `outputs` instead of the generated
+  `Token.js`. A later class comes by the signed token list once it can carry one, never by a pin
+  move; a fixture or dApp needing a later release uses an npm alias in its own workspace.
 - **`getBlockHashMembershipWitness`** needs a reference block the node holds and throws when the
   node's archive at that height differs; `probeAncestryWitness`
   (`packages/aztec-runtime/src/pxe/public-events.ts`) passes a held block hash, and both failures

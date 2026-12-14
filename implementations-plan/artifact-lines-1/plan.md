@@ -373,14 +373,14 @@ the probe's result; Phase 0's oracle check over the held files and listed classe
 
 ### Arc 2 — the 6.0.0 Token freeze
 
-**Phase 2.1 — pins.** `held-artifacts.test.ts` gains the Token file the package ships at
+**Phase 2.1 — pins.** ✓ `held-artifacts.test.ts` gains the Token file the package ships at
 `artifacts/target/token_contract-Token.json`: raw sha256
 `f18cccf8dd26bd50417d09ec2dbd94f69e536ddf99bdec231d8ef10815f343e0`, class id `0x2ff0939914ff…ea9f` (the full
 value `token-list-pins.test.ts` already pins), oracle major. The residue check keeps `STANDARDS_LINE =
 "6.0.0"`; its comment states the line is held for the compiled-in class, not followed.
 - Gate: G.
 
-**Phase 2.2 — the wrapper leaves production.**
+**Phase 2.2 — the wrapper leaves production.** ✓
 1. `pxe/public-events.ts`: import `@aztec-foundation/aztec-standards/artifacts/target/token_contract-Token.json`
    `with { type: "json" }`, load it, compute the bundled class id from it, and take the Transfer event from
    its `outputs` (`EventSelector.fromSignature` inside the existing memo); the `Token.js` import goes. A test
@@ -390,7 +390,7 @@ value `token-list-pins.test.ts` already pins), oracle major. The residue check k
   `NULO_E2E_PROVERLESS=1 bun run e2e:agent tests/e2e/network/public-events-capability.test.ts tests/e2e/network/receive-unregistered.test.ts tests/e2e/network/incoming-public-transfers.test.ts`;
   prover-ON `bun run e2e:agent tests/e2e/network/transfers.test.ts`. Pass: all green at retry 0.
 
-**Phase 2.3 — docs.** `aztec-update` and `UPDATE.md`: aztec-standards held at `6.0.0` for the compiled-in
+**Phase 2.3 — docs.** ✓ `aztec-update` and `UPDATE.md`: aztec-standards held at `6.0.0` for the compiled-in
 class; later classes come by the list; fixtures needing one use an npm alias. Gate: G; `bun run check:plans`.
 
 ### Arc 3 — class entries on the signed list (starts after O9, O11)
