@@ -10,3 +10,4 @@
 2026-12-11T16:10:57Z approval gate: plan staged, check:plans green
 - 2026-12-11T18:25:01Z revision 2: owner answers applied (D1, D3 reversed); plan and OWNER-ASKS rewritten; review next
 - 2026-12-11T18:45:14Z revision 2 review closed: Gemini approve; Codex conditional (Q4-2 disposition), applied; awaiting owner
+- 2026-12-14T12:52:53Z build: owner answers O7, O8 recorded (D19); merged dev 0b37c28e8; Arc 1 starts

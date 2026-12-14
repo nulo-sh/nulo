@@ -1,8 +1,8 @@
 ---
 plan: artifact-lines-1
 tier: deep
-status: awaiting owner approval (revision 2, after the owner's answers of 2026-12-11)
-base: dev @ d43142b30 (facts re-read at dev 9e0609210; the two commits between touch no artifact path)
+status: Arcs 1-2 approved and building (owner, 2026-12-11, O7 and O8); Arcs 3-5 wait for O9-O12
+base: dev @ d43142b30 (facts re-read at dev 9e0609210; built on dev 0b37c28e8)
 trunk: dev
 driver: claude-code
 claude_model: opus
@@ -29,7 +29,17 @@ Revision 1 was put to the owner as asks O1–O6. The owner's answers of 2026-12-
   talked about (freezing artifacts) should go in either way. I had been postponing it."
 
 The owner reversed D1 (tokens: B, artifacts beside the list) and D3 (the PrivateFPC package stays and freezes
-its artifact); this revision follows and awaits approval again. `OWNER-ASKS.md` leads with O7.
+its artifact); revision 2 followed. His answers to it, the same day:
+
+- O7: "Freeze, then build download" (option B: Arcs 1–2, then the download, declared at the next store
+  submission with the rejection risk accepted; it needs his later answers to O9–O12).
+- O8, in his words: "I did not understand this. But my idea is to release private-fee-juice for example on
+  6.1.0 or 6.2.0 aztecjs, but keeping a frozen artifact per/release, so maybe a release has a folder that has
+  version/6.0.0 version/6.1.0 bc its very important that all users of the package use the same version so
+  they share the anonimity set". On who changes the package: "I'll do it myself".
+
+So Arcs 1–2 are approved and built now. Arcs 3–5 are approved in direction only: they start on this plan
+re-confirmed once O9–O12 are answered. O8 is read as D19.
 
 ## Summary
 
@@ -46,7 +56,7 @@ or a deployed instance commits to. Four arcs, in order:
 4. **Arc 4 — the download path.** Fetch, verify, keep and support listed classes; store declarations and
    the Privacy Policy change in the same arc. Screens only as the owner picks (O12, Arc 5).
 
-Arcs 1–2 depend on nothing in B and start on approval; Arcs 3–4 wait for O7 (store policy, timing) and O9–O11.
+Arcs 1–2 depend on nothing in B and are approved; Arcs 3–4 wait for O9–O11 (O7 answered: build them next).
 
 ## Outcome & Quality Bar
 
@@ -115,7 +125,7 @@ the same store entries. Only a workspace with no Aztec package gets the peers at
 ("only re-binds … when the consuming workspace DECLARES that package") do not hold for a peer in the
 workspace's tree, as in all three consumers; Arc 1 corrects both. Holding `6.0.0` would cost something
 quieter: 6.0.0-built JavaScript on a later `aztec.js` behind a warning, on behaviour no document promises.
-What the package declares is O8.
+What the package declares is the owner's (D19).
 
 **The bump afterwards.** The wallet takes the package's release for the new line; the pins stay green
 unedited. The release is as young as the line, which the bump already resolves under the `aztec-update`
@@ -292,7 +302,7 @@ only the oracle, is data. A list artifact differs in source and consent: it come
 own server, chosen after review, and runs in every wallet without anyone connecting an application, which
 is the case "full functionality … discernible from its submitted code" and the interpreter example
 describe most directly. The policy text leans against B; the reviewers' answer is unknown until asked,
-and silence is not an answer. A rejected update blocks every later update until it is withdrawn. O7.
+and silence is not an answer. A rejected update blocks every later update until it is withdrawn. O7: the owner accepts the risk.
 
 **h. UI impact** (Arc 4 changes no screen; Arc 5 builds what O12 picks). Every surface B can change:
 1–3. Holdings → Add token for a listed class whose file is downloading, failed or offline, or that this
@@ -327,8 +337,9 @@ Arcs 1–2 ship on 6.0.0 and change no address, class, listed entry, stored shap
 ### Arc 1 — PrivateFPC pins and native canary
 
 **Phase 1.1 — pins.**
-1. Add `packages/aztec-runtime/src/pxe/held-artifacts.test.ts` (`// @vitest-environment node`): for the
-   PrivateFPC file the package ships at `target/`, resolved with `@nulo/resolve-asset` from every workspace
+1. Add `packages/aztec-runtime/src/pxe/held-artifacts.ts`, the one record of where the package ships the
+   pinned file (D19), which the build alias, `protocol-fpcs.test.ts` and the new test read, and
+   `held-artifacts.test.ts` (`// @vitest-environment node`): for that file, resolved with `@nulo/resolve-asset` from every workspace
    that declares the package (derived from `bun.lock`, as the residue check derives its consumers; today
    `apps/extension`, whose alias the build reads, `packages/aztec-runtime` and `apps/playground`), assert the
    raw sha256 `bc1e27b0cfb48c8c1483071453288a27e302283c5da5fa40869a179a41079bde`; once, the class id
@@ -382,7 +393,7 @@ value `token-list-pins.test.ts` already pins), oracle major. The residue check k
 **Phase 2.3 — docs.** `aztec-update` and `UPDATE.md`: aztec-standards held at `6.0.0` for the compiled-in
 class; later classes come by the list; fixtures needing one use an npm alias. Gate: G; `bun run check:plans`.
 
-### Arc 3 — class entries on the signed list (starts after O7, O9, O11)
+### Arc 3 — class entries on the signed list (starts after O9, O11)
 
 **Phase 3.1 — format and parser.** `FORMAT.md` § Revisions gains "Contract classes" (d); with O9's second
 key, each entry also carries `keyId` and `signature` over `nulo-token-class/1\n` and the entry's canonical
@@ -406,7 +417,7 @@ descriptors live) checks each committed file's class id, oracle major, descripto
 sentinel. No class is listed in this arc.
 - Gate: G; `bun run --cwd infra/token-list test`; `bun run lint:actions` if the workflow changes.
 
-### Arc 4 — the wallet's download path (starts after O7, O9–O11)
+### Arc 4 — the wallet's download path (starts after O9–O11)
 
 **Phase 4.1 — cache and resolution.** `packages/aztec-runtime/src/pxe/listed-artifacts.ts`: the cache and
 index (c), the download (f) with a bytes reader in `wallet-core`, the 16 MiB ceiling; the `listed` source;
@@ -444,7 +455,7 @@ wire-shaped fixture and a screenshot in the PR. If O12 picks no change, Arc 5 do
 
 Once `@aztec-labs/aztec.js` 6.2.0 is published, with Arcs 1–2 on `dev`, beyond today's runbook: Phase 0 compares every held or listed artifact's oracle major with the new PXE's (a different major holds
 the bump) and probes the Testnet read-only (is `0x2d8fff…69d3` deployed and funded?); the package's release
-for the new line is taken (O8) with every pin green unedited, aztec-standards stays at `6.0.0`, Presto
+for the new line is taken (D19) with every pin green unedited, aztec-standards stays at `6.0.0`, Presto
 moves; the SponsoredFPC is an owner decision then; the four canaries (account, passkey, PrivateFPC, token
 transfers) run prover-ON on both browsers and a red one holds the bump; a later standards class is listed
 by Arc 3's procedure once its oracle major runs on the shipped PXE, never replacing the 6.0.0 class.
@@ -458,6 +469,11 @@ No session of this program opens or edits `alejoamiras/ecosystem-tooling`. What 
   `0x2288f65803e51d4b0be2242b33fd2ce79a73560128a2902b0a3be25f6d380c90`; address
   `0x0516ebb4f9c7988eb3cf6dd9459a47556f7a92db06b17cfa47ffb37fd35c6915` at salt `0x…01`, deployer zero;
   oracle 33.0. `dist/target/` may differ only in `file_map` (today raw `446a94b5…`).
+- **Layout, the owner's stated intent (O8).** One release per Aztec line, each able to carry one folder per
+  compiled contract version (`version/6.0.0/`, `version/6.1.0/`). The wallet takes exactly one, the 6.0.0
+  file above; a move of that file changes `PRIVATE_FPC_FILES` in `packages/aztec-runtime/src/pxe/held-artifacts.ts`
+  and nothing else. A second compiled version is a second address and a second anonymity set: users split
+  between them share neither, so the wallet, unleashed and every dApp must name the same one.
 - `canonical-deployment.json`'s `$comment` says to "regenerate via `PRIVATE_FPC_SALT=<salt> bun run compute`
   after any Aztec version bump and update this file in the same commit". Proposed: "The artifact under
   `target/` is frozen: every release ships these bytes (sha256 bc1e27b0…), so the address never moves with
@@ -494,7 +510,7 @@ No session of this program opens or edits `alejoamiras/ecosystem-tooling`. What 
   and is shed first.
 - **R5 — multi-class gate admission (plausible).** A set check alone admits a contract upgraded between two
   admitted classes; Phase 4.2 keeps both equality rules and tests them. **R6 — fetch privacy** (on-need
-  names the class; O11). **R7 — store rejection** (unknown; O7).
+  names the class; O11). **R7 — store rejection** (unknown; the owner accepted it, O7).
 - **Least privilege, crypto, supply chain.** Arcs 1–2 add no credential, request or cryptography; Arc 4
   adds requests to a host already contacted, WebCrypto SHA-256, Ed25519 for O9's key, upstream class ids.
 
@@ -514,8 +530,8 @@ No session of this program opens or edits `alejoamiras/ecosystem-tooling`. What 
 - I7. The PXE host can fetch from `tokens.nulo.sh` on both browsers (CSP `connect-src` admits HTTPS).
 - I8. The descriptors match a later standards Token; Arc 3's repository test refuses a class they do not.
 
-**Asks:** `OWNER-ASKS.md`. Arcs 1–2 depend on none of them. Arcs 3–4 wait for O7 and O9–O11; Arc 5 for
-O12; the package's declaration (O8) is needed before the bump, not before any arc.
+**Asks:** `OWNER-ASKS.md`. Arcs 1–2 depend on none of them. Arcs 3–4 wait for O9–O11; Arc 5 for O12; O2
+and O3 stay open. O7 and O8 are answered (§ Status).
 
 ## Decision ledger
 
@@ -533,10 +549,10 @@ O12; the package's declaration (O8) is needed before the bump, not before any ar
 | D14 | Additive `nulo-token-list/1` revision | this revision | `/v2/` | older wallets keep reading |
 | D16 | Arc 2 takes the Token JSON by deep path and the event from `outputs` | this revision | keep `Token.js` | no 6.0.0-generated code on a later `aztec.js` |
 | D17 | Persistent `classId → sha256` index in the cache; the cache keeps only named files | review (Codex F3, F4; Gemini Q2-1) | first digest from the kept list; a never-shrinking cache | survives delisting and restart; bounded |
+| D19 | The owner releases `private-fee-juice` once per Aztec line; a release may carry one folder per compiled contract version; every user takes the same one, since the address is the anonymity set. The wallet pins exactly one, today's 6.0.0 file, wherever a release puts it: one path record (`pxe/held-artifacts.ts`) feeds the build alias and every pin | owner (O8 quote, § Status) | holding 6.0.0 through the bump (O8's C) | a moved file changes one path and no digest, class id or address |
 | D18 | A listed class's signed copy is the only one written at registration and restore; a store holding another copy leaves the class unsupported there | review (Codex F2; Gemini Q2-2) | trust registry precedence alone | upstream keeps the first copy |
 
-Recommendations awaiting the owner, not decisions: c (O10), e (O9), f and g (O11), h (O12), timing (O7),
-the package's declaration (O8).
+Recommendations awaiting the owner, not decisions: c (O10), e (O9), f and g (O11), h (O12).
 
 ## Audit verdicts
 
@@ -573,8 +589,8 @@ Each becomes a closed `known-limit` issue at close-out:
    support at each bump. Reopen: value held in one.
 4. **One Transfer ABI and sentinel across classes**; a class that differs is not listed. Reopen: a standards
    release that changes either. 5. **A delisted class shed from a backup** cannot come back from the list.
-6. **Linker leniency** (only under O8's C): unmet exact peers bind to the workspace's copy by undocumented
-   behaviour. Reopen: a Bun release that changes it.
+6. **Linker leniency**: unmet exact peers bind to the workspace's copy by undocumented behaviour; moot
+   under D19, whose releases peer on their own line. Reopen: a release that peers off the wallet's line.
 
 ## Delivery
 
@@ -596,5 +612,5 @@ characters; Arc 1's body gives the canary wall-clock per browser. Teardown: `age
 ```
 
 ```
-/loop 15m Drive Arcs 1–2 of implementations-plan/artifact-lines-1 per its plan.md and implementations-plan/README.md § Post-implementation standard at d43142b30. Never idle; decide with Codex; stop at every owner ask in OWNER-ASKS.md; never start Arc 3 without the owner's answers to O7 and O9–O11.
+/loop 15m Drive Arcs 1–2 of implementations-plan/artifact-lines-1 per its plan.md and implementations-plan/README.md § Post-implementation standard at d43142b30. Never idle; decide with Codex; stop at every owner ask in OWNER-ASKS.md; never start Arc 3 without the owner's answers to O9–O11.
 ```

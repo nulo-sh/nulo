@@ -1,9 +1,9 @@
 # Owner asks — artifact-lines-1
 
 Revision 2 of the plan, after your answers of 2026-12-11. Answered and withdrawn asks come first, with
-your words; then the open ones, O7 first, each in plain words with options and a recommendation. The
-plan proceeds on a recommendation only where the ask blocks nothing; Arcs 1–2 (the freeze work) depend
-on none of the open asks.
+your words; then the open ones (O9 to O12, then O2 and O3), each in plain words with options and a
+recommendation. Arcs 1–2 (the freeze work) are approved and being built; Arcs 3–5 start once O9 to O12
+are answered, on the plan re-confirmed then.
 
 ## Answered
 
@@ -16,10 +16,26 @@ on none of the open asks.
   `canonical-deployment.json` to replace, and the test the package should carry. No session of this
   program touches that repository.
 - **Approval — answered with a request to adjust.** "Read my previous messages, and adjust the plan if
-  needed?" The plan is adjusted (revision 2) and asks for approval again.
+  needed?" The plan was adjusted (revision 2); your O7 answer approves Arcs 1–2.
 - On timing, earlier the same day: "yeah, no bump until 6.2.0 aztec.js exists, but all the other work we've
   talked about (freezing artifacts) should go in either way. I had been postponing it." Arcs 1–2 ship now,
   on 6.0.0; the bump is not an arc.
+
+- **O7, the store-policy risk and when to build the download — answered.** "Freeze, then build download":
+  option B. Arcs 1–2 now; the download (Arcs 3–4) right after, declared at the next store submission
+  with the rejection risk accepted. It still needs your answers to O9 (a second offline key), O10 (where
+  files live), O11 (what the download reveals, and the store and Privacy Policy wording) and O12 (six
+  screen texts).
+- **O8, what your fee package declares when the Aztec line moves — answered.** "I did not understand this.
+  But my idea is to release private-fee-juice for example on 6.1.0 or 6.2.0 aztecjs, but keeping a frozen
+  artifact per/release, so maybe a release has a folder that has version/6.0.0 version/6.1.0 bc its very
+  important that all users of the package use the same version so they share the anonimity set". And on
+  who changes the package: "I'll do it myself". Read as: you release the package once per Aztec line; a
+  release may carry one folder per compiled contract version; every user of the package must use the
+  same contract version, since the address is the anonymity set. The wallet pins exactly one version,
+  today's 6.0.0 file, wherever a later release puts it: the path lives in one place, so a release that
+  moves the file changes that path and no digest, class id or address (plan, D19). A second compiled
+  version would be a second address and a second anonymity set.
 
 ## Withdrawn
 
@@ -39,42 +55,6 @@ on none of the open asks.
 - **It is frozen by holding `@aztec-foundation/aztec-standards` at 6.0.0, not by copying the file in.** The
   package has no dependencies and an npm version never changes; the same pins catch any change. This is
   your PrivateFPC reasoning applied to the Token.
-
-## O7. The store-policy risk of downloading contract code, and when to build it (first)
-
-Chrome's policy for current extensions says the full behaviour must be readable from the submitted
-code, that fetched resources "must not contain any logic", and lists as a violation "Building an
-interpreter to run complex commands fetched from a remote source, even if those commands are fetched as
-data". Chrome's own help page says remote code means JavaScript or WebAssembly and "does not include data
-or things like JSON". Firefox says add-ons must "not load remote code for execution". Nulo already runs
-contract code that apps send, and declares it as data. A file from Nulo's own server, run in every wallet
-without anyone connecting an app, is the case those sentences describe most directly. Nobody knows what
-the reviewers will say until asked, and a rejected update blocks every later update until it is fixed.
-
-- **A (recommended): freeze now, ask first, build when it is needed.** Ship Arcs 1–2 now. Put the question,
-  with the drafted store text, to Mozilla's reviewers and to Chrome's developer support. Build the download
-  (Arcs 3–5) only when the first later token release exists and both stores have answered yes; silence is
-  not a yes, and without one you choose again between B and C. Today no later token release exists, so
-  nothing is lost by waiting.
-- **B: build it right after the freeze.** Test it with the 6.0.0 Token served as if it came from the list,
-  in a test-only build. Declare it at the next store submission and accept the rejection risk.
-- **C: freeze now, and build later releases' Tokens into the extension instead** (the plan's first
-  design) if a store objects. The list format from Arc 3 would then go unused.
-
-## O8. What your fee package declares when the Aztec line moves
-
-A test install showed that Bun, at the version this repository uses, does not create a second copy of
-Aztec when a package asks for exactly 6.0.0 but the wallet is on 6.1.0: it warns and uses the wallet's
-copy. So a held package works today, but only by that leniency, and its 6.0.0-built code then runs on a
-newer Aztec.
-
-- **A (recommended): one release per Aztec line,** each asking for exactly that line, each with the same
-  frozen contract file. Installs are clean, and the wallet's pins prove the file did not change. You
-  publish once per line, before the wallet's bump.
-- **B: one release for a whole range** (for example any 6.x). Fewer releases, but any 6.x combination is
-  allowed and an incompatibility shows only when the tests run.
-- **C: no change.** The wallet keeps 6.0.0 of your package through the bump, with a warning on every
-  install, relying on the leniency above.
 
 ## O9. Limiting what the token list's key can do once it can name contract code
 
@@ -157,7 +137,7 @@ Today every case below shows "Something went wrong. Try again." when adding a to
    - A line in Settings → Tokens: "Some listed tokens need a newer version of Nulo."
    - The same line under the token list in Holdings.
 
-## Still open from revision 1
+## Still open from revision 1 (O2, O3)
 
 - **O2, the refusal for a token whose contract Nulo has neither built in nor listed.** Unchanged: keep
   "Something went wrong. Try again."; say what happened (recommended, for example "Nulo doesn't support
