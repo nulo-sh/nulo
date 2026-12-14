@@ -1,6 +1,7 @@
 /**
  * `sendTx` variants: default (its transfer function picked by `pg-select-transferFn`), wait (the
- * same, awaiting its receipt), on behalf (another session account's witness and scope), `NoFrom`
+ * same, awaiting its receipt), on behalf (another session account's witness and scope), escrow
+ * withdraw (a contract the app registered with its key, in the send's scopes), `NoFrom`
  * (a public call, which the wallet refuses), `NoFrom` sponsored, `feePayer`, app-sponsored,
  * multicall, chunked, delegated.
  *
@@ -51,6 +52,7 @@ export function renderTransactions(): string {
 				<label>App sponsor salt: <input data-testid="pg-input-sponsorSalt" name="sponsorSalt" type="number" placeholder="0" /></label>
 				<label>App max fees per gas: <input data-testid="pg-input-maxFeesPerGas" name="maxFeesPerGas" type="text" placeholder="da,l2" /></label>
 				<label>App priority fees per gas: <input data-testid="pg-input-maxPriorityFeesPerGas" name="maxPriorityFeesPerGas" type="text" placeholder="da,l2" /></label>
+				<label>Escrow addr: <input data-testid="pg-input-escrowAddress" name="escrowAddress" type="text" placeholder="0x..." /></label>
 				<label>Default transfer: <select data-testid="pg-select-transferFn" name="transferFn">
 					${TRANSFER_FNS.map((fn) => `<option value="${fn}">${fn}</option>`).join("")}
 				</select></label>
@@ -60,6 +62,7 @@ export function renderTransactions(): string {
 				<button data-testid="pg-btn-sendTx-wait" type="button" ${dis}>sendTx default (wait for receipt)</button>
 				<button data-testid="pg-btn-sendTx-onBehalf" type="button" ${dis}>sendTx on behalf of authwit owner</button>
 				<button data-testid="pg-btn-sendTx-onBehalf-unattached" type="button" ${dis}>sendTx on behalf of authwit owner (no witness)</button>
+				<button data-testid="pg-btn-sendTx-escrowWithdraw" type="button" ${dis}>sendTx escrow withdraw (wait for receipt)</button>
 				<button data-testid="pg-btn-sendTx-noFrom" type="button" ${dis}>sendTx NoFrom</button>
 				<button data-testid="pg-btn-sendTx-noFrom-sponsored" type="button" ${dis}>sendTx NoFrom (sponsored)</button>
 				<button data-testid="pg-btn-sendTx-feePayer" type="button" ${dis}>sendTx feePayer</button>
@@ -174,6 +177,26 @@ async function sendOnBehalfOf(withWitness: boolean) {
 	return wallet.sendTx(payload as any, { ...sendOpts(senderAddr), additionalScopes: [ownerAddr] } as any)
 }
 
+/** The acting account, the escrow's salt, withdraws `amount` of the token from it to itself. The
+ *  escrow is in the send's scopes, so the wallet reads and nullifies its notes with its keys. */
+async function sendEscrowWithdraw() {
+	const wallet = getWallet()!
+	const tokenAddress = getInput("tokenAddress")
+	const escrow = getInput("escrowAddress")
+	if (!tokenAddress || !escrow) throw new Error("tokenAddress + escrowAddress inputs required")
+	const from = getInput("simFrom") || getState().selectedAccount
+	if (!from) throw new Error("no sender: set pg-input-from or select an account")
+	const fromAddr = AztecAddress.fromStringUnsafe(from)
+	const escrowAddr = AztecAddress.fromStringUnsafe(escrow)
+	const { EscrowContract } = await import("@aztec-foundation/aztec-standards/artifacts/src/artifacts/Escrow.js")
+	// biome-ignore lint/suspicious/noExplicitAny: structural typing across SDK boundary
+	const contract: any = await EscrowContract.at(escrowAddr, wallet as any)
+	const amount = BigInt(getInput("amount") || "1")
+	const exec = await contract.methods.withdraw(AztecAddress.fromStringUnsafe(tokenAddress), amount, fromAddr).request()
+	// biome-ignore lint/suspicious/noExplicitAny: ExecutionPayload + SendOptions structural cast
+	return wallet.sendTx(exec as any, { ...sendOpts(fromAddr, { awaitReceipt: true }), additionalScopes: [escrowAddr] } as any)
+}
+
 async function sendAwaitingReceipt() {
 	const wallet = getWallet()!
 	const { exec, fromAddr } = await buildTransferExec(1, selectedTransferFn())
@@ -185,6 +208,7 @@ const NAMED_SENDS: ReadonlyArray<readonly [testId: string, send: () => Promise<u
 	["pg-btn-sendTx-wait", sendAwaitingReceipt],
 	["pg-btn-sendTx-onBehalf", () => sendOnBehalfOf(true)],
 	["pg-btn-sendTx-onBehalf-unattached", () => sendOnBehalfOf(false)],
+	["pg-btn-sendTx-escrowWithdraw", sendEscrowWithdraw],
 	["pg-btn-sendTx-appSponsored", sendAppSponsored],
 ]
 

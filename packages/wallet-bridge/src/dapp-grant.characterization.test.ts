@@ -65,6 +65,7 @@ function harness(grants: unknown[]) {
 	const writer: IDappSessionWriter = {
 		tryGetDappSessionByOriginAndChain: async () => session,
 		applyCapabilityDecision: async () => session,
+		keyedRegistrationsOf: async () => [],
 	}
 	const interaction: IDappInteractionRunner = {
 		execute: async (params) => {

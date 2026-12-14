@@ -181,6 +181,7 @@ function makeHarness(
 		pxe,
 		account,
 		scopes: [account.address] as unknown[],
+		accountScopes: [account.address] as unknown[],
 		network,
 		nonce: { toString: () => "42" },
 		txCalls: [{ contract: "0xc", method: "dapp_method", args: [] }],
@@ -899,12 +900,14 @@ describe("DappSendExecutor.executeNoFromSendTx (via default_entrypoint)", () => 
 		expect(deps.lane.acquireSlot).not.toHaveBeenCalled()
 	})
 
-	test("three-site scope rule: discovery reads WITHOUT the account and stubs it and each scope (deduped), real sim + prove WITH it", async () => {
+	test("three-site scope rule: discovery reads WITHOUT the account and stubs the build's accounts only, real sim + prove WITH it", async () => {
 		collectOffchainEffectsMock.mockReturnValue([])
 		const scopeA = addr("0xscopeA")
 		const scopeB = addr("0xscopeB")
 		const scopeADup = addr("0xscopeA")
 		const { executor, deps, pxe, built, proveAndSend } = makeHarness()
+		// scopeB is a contract its app registered with its key: the build resolved no account for it.
+		built.accountScopes = [built.account.address, scopeA]
 		await executor.executeAztecSendTx(
 			makeNoFromOp({ opts: { from: addr("0xacct"), additionalScopes: [scopeA, scopeB, scopeADup], wait: "NO_WAIT" } }),
 			ORIGIN,
@@ -915,11 +918,11 @@ describe("DappSendExecutor.executeNoFromSendTx (via default_entrypoint)", () => 
 
 		// Site 1 — kernelless discovery: dApp scopes only (hex-deduped, the
 		// LAST duplicate instance wins per Map.set), the account NOT in scopes;
-		// the account and every scope account stubbed.
+		// the account and every other account of the build stubbed, the keyed contract not.
 		const discovery = pxe.simulateTx.mock.calls[0] as unknown[]
 		expect((discovery[1] as { scopes: unknown[] }).scopes).toEqual([scopeADup, scopeB])
 		expect((discovery[1] as { scopes: unknown[] }).scopes).toHaveLength(2)
-		expect(discovery[2]).toEqual(["0xacct", "0xscopeA", "0xscopeB"])
+		expect(discovery[2]).toEqual(["0xacct", "0xscopeA"])
 		// Site 2 — real simulation: account first, then deduped dApp scopes.
 		const simCall = (deps.coordinator.simulateTxTask as ReturnType<typeof vi.fn>).mock.calls[0] as unknown[]
 		expect((simCall[2] as { scopes: unknown[] }).scopes).toEqual([built.account.address, scopeADup, scopeB])
@@ -2221,6 +2224,7 @@ describe("DappSendExecutor — discovered authwits, the preview snapshot and the
 				collectOffchainEffectsMock.mockReturnValue([effect("theirs", "0xowner"), effect("ours")])
 				const { estimation, executor, built, pxe, account, proveAndSend } = makeHarness()
 				carry(built, "theirs")
+				built.accountScopes = [built.account.address, addr("0xowner")]
 				const preview = await estimation.previewOperationAuthwits(noFromReading(), CTX)
 				expect((pxe.simulateTx.mock.calls[0] as unknown[])[2]).toEqual(["0xacct", "0xowner"])
 				expect(preview.discoveredAuthwits).toEqual([record("ours"), consumed("theirs")])

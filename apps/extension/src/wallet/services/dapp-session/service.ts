@@ -149,10 +149,17 @@ export class DappSessionService extends Service<Methods, Events> implements Serv
 
 	/** `RegistrationAllowance.admit` under the fence's profile; a fence a deletion overtook writes
 	 *  nothing. Not an RPC method. */
-	public async admitDappRegistration(origin: string, fence: ExecutionFence, chainId: number): Promise<void> {
+	public async admitDappRegistration(origin: string, fence: ExecutionFence, chainId: number, keyed?: string): Promise<void> {
 		await this.ensureInitialized()
 		const deletion = this.profileService.getDeletionState()
-		await this.registrations.admit(fence.profileId, chainId, origin, () => deletion.assertCurrent(fence.profileId, fence.epoch))
+		await this.registrations.admit(fence.profileId, chainId, origin, () => deletion.assertCurrent(fence.profileId, fence.epoch), keyed)
+	}
+
+	/** The contracts `origin` registered with their own secret key on the profile's chain. Not an
+	 *  RPC method. */
+	public async keyedRegistrationsOf(origin: string, profileId: string, chainId: number): Promise<string[]> {
+		await this.ensureInitialized()
+		return this.registrations.keyedOf(profileId, chainId, origin)
 	}
 
 	public async getEverySite(): Promise<{ profileId: string; on: boolean }> {

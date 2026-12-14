@@ -27,6 +27,7 @@ export type BundleId =
 	| "transaction-contracts"
 	| "transaction-scoped"
 	| "transaction-listed"
+	| "transaction-keyed"
 	| "data"
 	| "data-scopedEvents"
 	| "contractClasses"
@@ -113,6 +114,12 @@ function buildCapabilities(id: BundleId): unknown[] {
 				{ type: "contracts", contracts: [tokenAddress], canRegister: true, canGetMetadata: true },
 			]
 		}
+		case "transaction-keyed":
+			return [
+				{ type: "accounts", canGet: true, canCreateAuthWit: true },
+				{ type: "contracts", contracts: "*", canRegister: true, canGetMetadata: true },
+				{ type: "transaction", scope: [{ contract: "*", function: "withdraw", additionalScopes: "*" }] },
+			]
 		case "data":
 			return [
 				{ type: "data", addressBook: true, privateEvents: { contracts: "*" } },

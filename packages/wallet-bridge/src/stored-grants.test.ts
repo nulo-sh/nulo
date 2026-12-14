@@ -9,7 +9,10 @@ import { projectKnownCapability, projectStoredGrants } from "./capability-negoti
 
 const A = `0x${"0a".repeat(32)}`
 const B = `0x${"0b".repeat(32)}`
-const listed = [{ contract: A, function: "transfer" }]
+const listed = [
+	{ contract: A, function: "transfer" },
+	{ contract: "*", function: "withdraw", additionalScopes: [B] },
+]
 
 /** One valid request per known type, keyed by type so a new type fails to compile here. */
 const VALID: Record<Capability["type"], Record<string, unknown>> = {
@@ -54,6 +57,11 @@ describe("projectStoredGrants", () => {
 			"Malformed contracts capability",
 		],
 		["a null scope pattern", { capability: { type: "transaction", scope: [null] } }, "Malformed transaction capability"],
+		[
+			"an additional scope that is not an address",
+			{ capability: { type: "transaction", scope: [{ contract: A, function: "transfer", additionalScopes: ["all"] }] } },
+			"Malformed transaction capability",
+		],
 		[
 			"an element String() cannot convert",
 			{ capability: { type: "data", privateEvents: { contracts: [{ toString: 1 }] } } },

@@ -23,6 +23,7 @@ E2E tests append `?test=1` to the URL and run the Vite dev server with `VITE_DIS
 - `pg-input-{name}` for every input (e.g. `pg-input-recipient`, `pg-input-amount`)
 - `pg-bundle-select` with `<option data-bundle-id="X">` per capability bundle
 - `pg-input-maxFeesPerGas` and `pg-input-maxPriorityFeesPerGas`: the app's own `maxFeesPerGas` and `maxPriorityFeesPerGas`, each `da,l2` in base units; when either is set, every `sendTx` button passes it as `opts.fee.gasSettings`
+- `pg-btn-registerContract-escrow`: registers an aztec-standards `Escrow` whose salt is the acting account, with keys from `pg-input-escrowSecret` (random when empty), passing its secret key; its result is `{ address }`. `pg-btn-sendTx-escrowWithdraw` has the acting account withdraw `pg-input-amount` of `pg-input-tokenAddress` from the escrow at `pg-input-escrowAddress` to itself, with the escrow in `additionalScopes`, and waits for the receipt; the `transaction-keyed` bundle grants it
 - `pg-select-transferFn`: the Token transfer function `pg-btn-sendTx-default` builds, one of `transfer_public_to_public` (untouched), `transfer_private_to_private`, `transfer_private_to_public`, `transfer_public_to_private`, or the reference Token's two-argument `transfer(to, amount)`, built from `@aztec-labs/noir-contracts.js`'s artifact, which names no `from`; the NoFrom, feePayer, app-sponsored, multicall and chunked buttons build `transfer_public_to_public`
 - `pg-result` rows with `data-result-seq` (monotonic), `data-method`, `data-status="pending|ok|error"`, `data-result-json` (JSON-escaped). Tests snapshot the seq before invocation and wait for the matching row.
 - `pg-error-text` (with `role="alert"`) for inline errors
@@ -48,9 +49,9 @@ Bundles are a playground-only convenience: the wallet itself models capabilities
 |---|---|
 | Connect | `connect`, `disconnect`, `requestCapabilities` (with bundle picker) |
 | Meta | `getChainInfo`, `getAccounts`, `getAddressBook` |
-| Contracts | `registerContract`, `registerSender`, `getContractMetadata`, `getContractClassMetadata` |
+| Contracts | `registerContract` (and a keyed escrow), `registerSender`, `getContractMetadata`, `getContractClassMetadata` |
 | Simulation | `simulateTx`, `profileTx`, `executeUtility` |
-| Transactions | `sendTx` (default / NoFrom / NoFrom sponsored / feePayer / app-sponsored / multicall / chunked / delegated) |
+| Transactions | `sendTx` (default / NoFrom / NoFrom sponsored / feePayer / app-sponsored / multicall / chunked / delegated / escrow withdraw) |
 | AuthWit | `createAuthWit` (callIntent / innerHash) |
 | Data | `getPrivateEvents` |
 | Batch | meta-only / mixed / partial-failure |
