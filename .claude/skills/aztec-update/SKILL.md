@@ -35,7 +35,10 @@ Two independent questions:
    ```
    A different major ⇒ the frozen account cannot execute on the new line: hold it, or rotate the
    regime (CLAUDE.md, Account-address freeze), which moves every address and is the owner's call.
-   `artifact-freeze.test.ts` checks the same pair once the line is installed.
+   `artifact-freeze.test.ts` checks the same pair once the line is installed. Run the same `jq` over
+   every other held artifact, today the PrivateFPC the package ships (`PRIVATE_FPC_FILES` in
+   `packages/aztec-runtime/src/pxe/held-artifacts.ts`): a different major there holds the bump too,
+   and `held-artifacts.test.ts` checks it once installed.
 3. **What changed upstream?** `@aztec-labs/*` is built from `aztec-labs-eng/aztec-node` (`gh api repos/aztec-labs-eng/aztec-node/compare/v<old>...v<new>`); `@aztec-foundation/bb.js`, the noir wasm pair and `l1-artifacts` still come from `AztecProtocol/aztec-packages` (the same compare there). Scan `!:` commits, then grep OUR surface for the broken symbols before assuming they bite. Expect class-id shifts from ANY toolchain/bytecode change even when no API we call moved.
 
 **Then gate on the user via the `AskUserQuestion` tool** — present what the probes FOUND (rollupVersions, `!:` commit count, our-surface hits), never ask blind. **No implementation starts while ANY clarifying question is open**: Q1 below is the mandatory minimum, and anything else the probes left ambiguous — the exact target version, validation depth (network-e2e on both browsers?), whether the extension release timing matters — gets batched into the same `AskUserQuestion` call(s) up front. Silent assumptions are how a bump strands funds (Fee Juice paid to a wrong PrivateFPC address is unrecoverable). The fixed question:
@@ -52,7 +55,8 @@ Do not start Phase 1 before the answer. Mid-run surprises that change the shape 
 **The pin surface** — miss one and you get a mixed old/new set:
 - `@aztec-labs/*` and `@aztec-foundation/*` exact pins across the workspace package.json files (`rg '"@aztec-(labs|foundation)/' apps/*/package.json packages/*/package.json infra/*/package.json`). `infra/rpc-proxy` pins `@aztec-labs/stdlib` for its method allowlist's drift test, which fails until the pin equals the extension's and until `infra/rpc-proxy/src/methods.ts` lists every method a new `AztecNodeApiSchema` adds.
 - **`@alejoamiras/presto`** (extension + aztec-runtime) — it exact-depends on `@aztec-labs` transitives; skipping it silently reintroduces the old line. Bump it WITH the Aztec line: the page-side status client sends the extension's `@aztec-foundation/bb.js` pin and the offscreen prover sends the SDK's own, and a drift between the two surfaces as the visible `version-mismatch` state.
-- **`@aztec-foundation/aztec-standards` + `@alejoamiras/private-fee-juice`** (6 pins across `apps/extension`, `apps/playground`, `packages/aztec-runtime`) — they move with the line. The PrivateFPC artifact the wallet derives from ships in `private-fee-juice` (the drift detector below), and `aztec-standards` fixes the Token class every default seed and user-added standards token runs (`default-tokens.test.ts` pins the two together). A moved class reds the token list's tree check on the signed envelope, and `publish-token-list.yml` runs that check before `sign`, so nothing can re-sign it: publish a list both class sets accept (an empty one, an owner UI decision) before the class moves (`implementations-plan/archive/aztec-rc3/lessons/phase-4.md`). Holding either is its own decision: list it in `HELD_ROOTS` in `scripts/aztec-hold-residue-check.ts`, which otherwise enforces one generation.
+- **`@alejoamiras/private-fee-juice`** (3 pins: `apps/extension`, `apps/playground`, `packages/aztec-runtime`) moves with the line, its artifact never. The owner releases it once per Aztec line, each release peering on that line and shipping the 6.0.0 PrivateFPC bytes, possibly in a per-version folder; a moved file changes `PRIVATE_FPC_FILES` (`packages/aztec-runtime/src/pxe/held-artifacts.ts`) and nothing else. `held-artifacts.test.ts` and `protocol-fpcs.test.ts` stay green with zero edits, or the release is held (the drift detector below). The release is as young as the line: add it to the line's `minimumReleaseAgeExcludes` below.
+- **`@aztec-foundation/aztec-standards`** (3 pins across the same workspaces) — it moves with the line. `aztec-standards` fixes the Token class every default seed and user-added standards token runs (`default-tokens.test.ts` pins the two together). A moved class reds the token list's tree check on the signed envelope, and `publish-token-list.yml` runs that check before `sign`, so nothing can re-sign it: publish a list both class sets accept (an empty one, an owner UI decision) before the class moves (`implementations-plan/archive/aztec-rc3/lessons/phase-4.md`). Holding either is its own decision: list it in `HELD_ROOTS` in `scripts/aztec-hold-residue-check.ts`, which otherwise enforces one generation.
 - **The root `overrides.zod`** (`package.json`): six Aztec packages pin `zod ~4.4.3` (aztec.js, foundation, stdlib, entrypoints, ethereum, world-state), and the override forces one zod `4.6.7` under them for advisory 1243066 (the owner's call, D21 in the deps-audit-1 plan's decision ledger). A bump keeps it until the six constraints admit one common patched zod (≥ 4.6.6), and its gates are what show the Aztec schemas run on the forced zod. Once they do, delete the key, `bun install`, and confirm a single patched `zod@` under `node_modules/.bun` and a clean `bun audit`.
 - **The `@nulo-sh/*` npm packages** (`scripts/publish/`): they peer exactly on the workspace's Aztec pins, so unleashed cannot take the new line until a new lockstep version is on npm. Once the bump is on `dev`, move the Aztec line in `scripts/publish/readme/*.md`, rehearse the new version and record its digests (`scripts/publish/README.md` § A later version), and hand the owner the `publish-packages.yml` dispatch, which no agent runs.
 - **Five version readers keyed by package name**:
@@ -124,11 +128,14 @@ the wallet's own `derivePrivateFpc()` (`protocol-fpcs.ts`: the `private-fee-juic
 `0x…01`, deployer zero) and pins salt, deployer and address to the canonical deployment. The same
 file pins the artifact's reviewed digest (function flags such as `isStatic` sit outside the class id,
 yet the wallet copies them into the calls it builds) and that the package's runtime copy
-(`dist/target/`, what fixtures and dApps register) equals the one the wallet derives from — so any
-`private-fee-juice` move reds it: review the new artifact, then re-pin the digest. Red means
-the artifact, the salt or upstream's derivation moved, and the wallet would pay Fee Juice to an
-address the bridge does not fund — an UNRECOVERABLE loss. Default response: HOLD the bump. Re-pinning
-the literals is a CONSCIOUS act: review the new artifact, re-pin, and hand the address to
+(`dist/target/`, what fixtures and dApps register) equals the one the wallet derives from;
+`packages/aztec-runtime/src/pxe/held-artifacts.test.ts` pins the file's raw sha256 from every
+workspace that declares the package, its class id and its oracle major. A release with other bytes
+reds the raw digest on any byte, the class id on code, the address last. Red means the artifact,
+the salt or upstream's derivation moved, and the wallet would pay Fee Juice to an address the
+bridge does not fund — an UNRECOVERABLE loss — and its users would leave the anonymity set the old
+address holds. Default response: HOLD the package's release. A new address is the owner's decision,
+never a re-pin to green a bump: review the new artifact, re-pin, and hand the address to
 `alejoamiras/unleashed`, whose bridge credits Fee Juice to it; a release may ship only once
 unleashed's manifest names the address the wallet pins. The canonical PrivateFPC is
 initializerless and private-only, so nothing is ever deployed at it: the seed preflight answers
@@ -139,8 +146,8 @@ would strand every deployed token, so HOLD aztec-standards; the seeds are what t
 are never re-pinned to match); `scripts/aztec-hold-residue-check.ts` (the lockfile ritual) and
 `descriptors-real-artifact.test.ts` (Gotchas).
 
-**The two execution canaries (MANDATORY, every Aztec bump PR)**: run
-`bun run e2e:agent tests/e2e/network/frozen-account-canary.test.ts tests/e2e/network/passkey-execution-canary.test.ts`
+**The three execution canaries (MANDATORY, every Aztec bump PR)**: run
+`bun run e2e:agent tests/e2e/network/frozen-account-canary.test.ts tests/e2e/network/passkey-execution-canary.test.ts tests/e2e/network/private-fpc-canary.test.ts`
 **prover-ON** before merge, **on Chrome and again under `NULO_E2E_BROWSER=firefox`** (geckodriver on
 PATH; `apps/extension/tests/e2e/FIREFOX.md`). First `aztec-up install <new @aztec-labs/aztec.js pin>`: the
 sandbox boots only from the complete pinned toolchain under `$AZTEC_HOME/versions/<pin>` (CLI,
@@ -154,7 +161,7 @@ SHA-pinned binary from `_extension-network-e2e.yml`; the variable is scoped to t
 auto-approves the wallet's origin), build the wallet with `VITE_NULO_PRESTO_REQUIRED=1`, and confirm at
 least one `Proving succeeded` in the presto log during the run (`Received /prove request` is logged
 before authorization, so a denied request prints it too). In CI this is
-automatic: both canaries are named files in the prover-ON `network-e2e-canary` job of
+automatic: the canaries are named files in the prover-ON `network-e2e-canary` job of
 `_extension-network-e2e-lane.yml`, which **both** network lanes call — `pr-extension-network-e2e.yml`
 (`extension-network-e2e-status`) and `pr-extension-network-e2e-firefox.yml` (`extension-network-e2e-firefox-status`,
 required on `dev` and `main`) — and each lane's `Assert canary results` step
@@ -164,8 +171,9 @@ pre-flight. The frozen canary proves the regime's frozen account bytecode still 
 and is accepted by the bumped node/toolchain across the full arc (frozen-ctor multicall deploy →
 init-nullifier flip → authwit consume → background-restart re-derive + tx); the passkey canary proves
 the same for a passkey profile's account (in-page ceremony → frozen ctor → authwit consume →
-background-restart ceremony re-unlock + tx). The address KAT cannot see execution breakage — these
-canaries are the only gate that does. **A red canary on either browser BLOCKS the bump** (read the
+background-restart ceremony re-unlock + tx); the PrivateFPC canary proves the held 6.0.0 PrivateFPC
+still pays a fee (`pay_fee`) with a real proof the node accepts. The address KAT and the artifact
+pins cannot see execution breakage — these canaries are the only gate that does. **A red canary on either browser BLOCKS the bump** (read the
 Firefox lane's canary job on the bump PR by hand — advisory means it cannot block a merge, not that it
 may be ignored): default response is HOLD the Aztec line; an address-regime rotation (above) is
 the deliberate alternative — never a casual fix.
@@ -174,7 +182,7 @@ the deliberate alternative — never a casual fix.
 
 **Hold a bump that moves the PXE store schema.** `packages/aztec-runtime/src/pxe/opfs-store.test.ts` fails when the installed `@aztec-labs/pxe` moves `PXE_DATA_SCHEMA_VERSION`; every chain's PXE store stamped with the old version then refuses to open, and a network reset (Branch B) purges only the chain it resets, so the Local Network's and every added network's stay stranded. Hold the line: moving the pin needs a plan that treats every chain's store, and the owner's decision.
 
-Normal delivery: `test:all` + `lint` + the builds (`bun run build:chrome`, `bun run build:firefox`, `bun run --cwd apps/playground build`, `bun run --cwd apps/landing build`) + **both prover-ON execution canaries (above)** → PR labeled **`e2e:extension-network` + `e2e:extension-smoke`** (forces both suites — the dep diff warrants it) → all three required checks green → merge. Done.
+Normal delivery: `test:all` + `lint` + the builds (`bun run build:chrome`, `bun run build:firefox`, `bun run --cwd apps/playground build`, `bun run --cwd apps/landing build`) + **the prover-ON execution canaries (above)** → PR labeled **`e2e:extension-network` + `e2e:extension-smoke`** (forces both suites — the dep diff warrants it) → all three required checks green → merge. Done.
 
 ## Branch B — network reset (the wallet side)
 
@@ -204,10 +212,12 @@ Then Branch A's delivery gates.
   `VK index for [object Object] not found in VK tree` — thrown in-wallet BEFORE any `/prove`
   request, so the presto log is silent and it looks like a proving failure that never
   reached the prover. Any package that exact-pins its own Aztec deps (the Presto SDK)
-  must move WITH the line; holding it is not an option. Neither can a package whose Aztec PEERS
-  are pinned at another version (private-fee-juice): the isolated linker nests that version's
-  generation beneath it. Only a package that declares no Aztec dependency (standards) is safe to
-  hold. Gate: `scripts/aztec-hold-residue-check.ts`, which keeps one line per numbering
+  must move WITH the line; holding it is not an option. A package whose Aztec PEERS are pinned at
+  another version (private-fee-juice) does not nest a second generation on Bun 1.4.2 (probed
+  2026-12): the linker warns `incorrect peer dependency` and binds each peer to the copy in the
+  workspace's tree, so its JavaScript would run on a line it was not built for, on behaviour no
+  document promises; it moves with the line too. Only a package that declares no Aztec dependency
+  (standards) is safe to hold. Gate: `scripts/aztec-hold-residue-check.ts`, which keeps one line per numbering
   (`@aztec-labs/*`, the `@aztec-foundation/*` toolchain, `aztec-standards`).
 - **Upstream recompiles `@aztec-labs/accounts` artifacts on toolchain changes** (5.2.0 moved
   SchnorrAccount's class id, −3,892 bytes). Production is immune — addresses come from the
