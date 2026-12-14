@@ -121,8 +121,13 @@ trusted to run with `--slots-in-an-epoch 1`), which an `e2e:agent` run never doe
    owner, and writes it with the run id and a run marker to `.e2e-state/ports.json`. The rows go
    when the run ends (an `EXIT` trap, which signals nothing, plus an explicit release before the
    final `exec`); a SIGKILLed run's rows are dropped by the next claim on the host once their owner
-   is dead. The registry lock is shared with `alejoamiras/unleashed`'s writers (`open(..., "wx")`,
-   which break a lock older than 15 s); this client never breaks it and fails closed after 30 s.
+   is dead. Every repository's runs on the host write the registry, so a rewrite takes the host's
+   three locks in order (a kernel lock on `ports.md.lock.db`, then `ports.md.lock`, renewed every
+   5 s, then the directory `ports.lock`), reclaims an abandoned one by the protocol's rules, and fails
+   closed after waiting 20 s for one a live client holds (`tests/e2e/port-registry.ts`; README §
+   Troubleshooting). Its unit tests (`scripts/e2e/port-registry.test.ts`) give every case and child
+   process a registry under a temporary directory: a test that reached `~/.agents` would hold the
+   host's real locks.
 3. Builds the wallet armed: `VITE_LOCAL_NETWORK_RPC_URL` (this sandbox),
    `VITE_NULO_E2E_PRICE_MAP=1`, `VITE_NULO_E2E_MIGRATION_FIXTURE=1`,
    `VITE_NULO_E2E_TOKEN_SEEDS=1` + `_CONFIRM=1`, `VITE_NULO_E2E_CSP_REPORT=1`,
