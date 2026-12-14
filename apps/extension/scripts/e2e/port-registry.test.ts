@@ -329,12 +329,14 @@ describe("host port registry", { timeout: 20_000 }, () => {
 		])("an abandoned lock is reclaimed: %s", async (name, leave) => {
 			const file = registry([...HEADER])
 			leave(file)
-			const born = Date.now()
+			// No pid yet may be a live holder between its mkdir and its owner file, so that one waits out the grace,
+			// measured from the mtime the client judges.
+			const grace = name.endsWith("past its grace")
+			const born = grace ? statSync(path.join(path.dirname(file), "ports.lock")).mtimeMs : 0
 			await claimIn(file, 18201, { file, lockWaitMs: 5_000, pollMs: 10 })
 			expect(registeredPorts(file).has(18201)).toBe(true)
 			expect(listed(file)).toEqual(QUIET)
-			// No pid yet may be a live holder between its mkdir and its owner file, so that one waits out the grace.
-			if (name.endsWith("past its grace")) expect(Date.now() - born).toBeGreaterThanOrEqual(2_000)
+			if (grace) expect(Date.now() - born).toBeGreaterThanOrEqual(2_000)
 		})
 
 		test.each(RUNTIMES.map((runtime) => [runtimeName(runtime), runtime]))(
