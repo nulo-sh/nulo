@@ -14,3 +14,4 @@
 - 2026-12-14T13:18:13Z arc 1: phases 1.1-1.2 committed; gate G green but test:release's 7 zip tests (no zip on host); proverless fee-methods+selfpay-phase Chrome green
 - 2026-12-14T13:45:28Z arc 1: review round 1 (codex, gemini: conditional approve) fixed; canary prover-ON green on Chrome (93 s) and Firefox (119 s)
 - 2026-12-14T13:47:09Z arc 1: review converged (round 2: codex approve, gemini approve)
+- 2026-12-14T13:55:10Z arc 1: merged dev 7bab9c89e; lint, typecheck, ci-gating, check:plans green; test:all one load timeout in log-payload-ban (passes alone)
