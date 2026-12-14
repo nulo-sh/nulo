@@ -18,24 +18,27 @@ const ROOT = fileURLToPath(new URL("../../../../", import.meta.url))
 const BUILD_WORKSPACE = "apps/extension"
 
 /**
- * The PrivateFPC bytes every release of the package ships: the canonical address and the bridge's
- * deposits commit to them, so a release with other bytes moves the address the wallet pays fees
- * through. Independent literals: a red run holds the package's release, never re-pins.
+ * The PrivateFPC bytes every release of the package ships: the canonical address commits to their
+ * code, and the wallet builds its calls from their metadata, which the class id leaves out.
+ * Independent literals: a red run holds the package's release, never re-pins.
  */
 const PRIVATE_FPC = {
 	rawSha256: "bc1e27b0cfb48c8c1483071453288a27e302283c5da5fa40869a179a41079bde",
 	classId: "0x2288f65803e51d4b0be2242b33fd2ce79a73560128a2902b0a3be25f6d380c90",
 }
 
-/** Every workspace that declares `pkg`, read from the lockfile, so a new consumer is covered unasked. */
+type Manifest = Partial<Record<"dependencies" | "devDependencies" | "optionalDependencies" | "peerDependencies", Record<string, string>>>
+
+/** Every workspace that declares `pkg` in any dependency map, read from the lockfile, so a new
+ *  consumer is covered unasked; the root is `.`. */
 function declaringWorkspaces(pkg: string): string[] {
 	const lockText = readFileSync(join(ROOT, "bun.lock"), "utf8").replace(/,(\s*[}\]])/g, "$1")
-	const { workspaces } = JSON.parse(lockText) as {
-		workspaces: Record<string, { dependencies?: Record<string, string>; devDependencies?: Record<string, string> }>
-	}
+	const { workspaces } = JSON.parse(lockText) as { workspaces: Record<string, Manifest> }
 	return Object.entries(workspaces)
-		.filter(([ws, meta]) => ws !== "" && pkg in { ...meta.dependencies, ...meta.devDependencies })
-		.map(([ws]) => ws)
+		.filter(([, meta]) =>
+			[meta.dependencies, meta.devDependencies, meta.optionalDependencies, meta.peerDependencies].some((map) => map && pkg in map),
+		)
+		.map(([ws]) => ws || ".")
 		.sort()
 }
 

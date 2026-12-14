@@ -15,7 +15,6 @@ export function artifactOracleMajor(rawJson: string): string {
 	return major
 }
 
-/** The oracle major the installed `@aztec-labs/pxe` runs. */
 export function installedPxeOracleMajor(): string {
 	const source = readFileSync(resolvePackageAsset("@aztec-labs/pxe", "dest/oracle_version.js", { from: import.meta.url }), "utf8")
 	const major = source.match(/\bexport const ORACLE_VERSION_MAJOR = (\d+);/)?.[1]

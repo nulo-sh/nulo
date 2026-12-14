@@ -88,7 +88,7 @@ describe("protocol FPC derivation", () => {
 
 	// The class id leaves out function flags such as `isStatic`, which the wallet copies into the
 	// calls it builds, so an artifact change can keep the address above and still alter them. Red
-	// means review the new artifact, then re-pin.
+	// holds the package's release; a new artifact is the owner's decision, never a re-pin.
 	test("the wallet's PrivateFPC artifact is the reviewed one", () => {
 		const canonical = JSON.stringify(sortKeys(artifactWithoutDebugInfo(PRIVATE_FPC_FILES.artifact)))
 		expect(createHash("sha256").update(canonical).digest("hex")).toBe(REVIEWED_PRIVATE_FPC_ARTIFACT)

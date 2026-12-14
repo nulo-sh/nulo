@@ -47,7 +47,7 @@ The package exposes targeted entry points instead of a single barrel:
 "./held-artifacts" → src/pxe/held-artifacts.ts
 ```
 
-`./held-artifacts` names where the held `@alejoamiras/private-fee-juice` ships the files the wallet reads, and imports nothing: the extension's build config reads its `@private-fpc-artifact` alias from it, and `pxe/held-artifacts.test.ts` pins those bytes from every workspace that declares the package.
+`./held-artifacts` names where `@alejoamiras/private-fee-juice` ships the frozen PrivateFPC files the wallet reads, and imports nothing: the extension's build config reads its `@private-fpc-artifact` alias from it, and `pxe/held-artifacts.test.ts` pins those bytes from every workspace that declares the package.
 
 `./pxe/route-snapshot` holds `RouteSnapshotSchema`, which the popup's network spec reads, and imports only zod and types: a value import of the `pxe` barrel would put the PXE and its kernel artifacts in the popup's module graph.
 

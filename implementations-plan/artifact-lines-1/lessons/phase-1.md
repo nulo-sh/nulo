@@ -40,3 +40,48 @@ Built on `dev` 0b37c28e8 (merged into the plan branch before the first commit).
 `test:release`: 7 failures, every one `Executable not found in $PATH: "zip"` in
 `scripts/release/zip-read.test.ts` and `zip-reproducible.test.ts`: this host has no `zip`; the
 change touches no release script. CI's runners have it.
+
+## E2E (proverless, head 2958da7b4)
+
+`NULO_E2E_PROVERLESS=1 bun run e2e:agent tests/e2e/network/fee-methods.test.ts tests/e2e/network/selfpay-phase.test.ts --retry=0`
+(`selfpay-phase` because its fixture changed): Chrome 8/8 (fee-methods 186 s, selfpay-phase 200 s),
+Firefox 8/8 (273 s, 246 s).
+
+## Review round 1 (one prompt file, the Arc 1 diff from 0b37c28e8)
+
+- Codex (`gpt-6.1-sol`, high, read-only), session `01a274b4-f519-…`: conditional approve.
+- Gemini: `GEMINI: answered (neon high rev=9bff65f in=322031 out=40629 cached=4022981 tools=93 5m55s conf=changed)`.
+  Conditional approve. `conf=changed` attributed: the clone's shared `.git/config` changed at
+  13:24:43.052Z, when another session created worktree `release-notes-1-4-0` (its dir 13:24:43.117Z)
+  and wrote its `[branch "worktree-release-notes-1-4-0"]` section; `[core]` (`hooksPath = .githooks`)
+  and `.githooks/` (2026-12-11) unchanged, `info/exclude` untouched since 2026-11-24.
+- Both, should-fix (verified): the canary read the payer the form showed, not the one the build paid
+  through (`private-fpc-canary.test.ts`; `transfer-executor.ts:154-158,467` records `feeSpender` from
+  the FPC the build used). Fixed: after confirmation the file's one transaction row must name
+  `PRIVATE_FPC_ADDRESS` as its `feeSpender`. Codex's alternative (the credit read before and after)
+  was not taken: the private balance's display rounds a fee this small.
+- Both, should-fix (verified): `declaringWorkspaces` read only `dependencies` and `devDependencies`
+  and skipped the root. Fixed: all four maps, the root as `.`.
+- Both, nit/should-fix (verified): `protocol-fpcs.test.ts` still said "then re-pin"; "other bytes are
+  another address" overstated (a flag change keeps the address). Fixed in the test, `held-artifacts.test.ts`
+  and `UPDATE.md`.
+- Gemini F4 (verified): `CLAUDE.md`'s bump rule named two canaries; the e2e skill said "The two
+  execution canaries"; the aztec-update skill's standards bullet still said "Holding either". Fixed.
+- Gemini F6 (verified, nit): "and nothing else" overstated, since `packages/resolve-asset`'s own test
+  names the path. Fixed in the skill's wording; that test keeps its literal (it sits below
+  `aztec-runtime`, and a moved file reds it loudly).
+- Gemini F7, Codex 4 (nits): a docstring restating its function's name removed; the README calls the
+  package's files frozen, not the package held; the canary's header cut to its invariant.
+- Gemini F5 (nit, not taken): `dist/target` parity read from `apps/extension` only. No wallet code
+  loads `dist/target`; the e2e fixtures refuse a non-canonical derived address before funding.
+
+## Canary, prover-ON (round-1 fixes in the tree)
+
+Local Presto: `presto-server` 1.1.3 (sha256 `9e183fa9…`, CI's pin) under a private `PRESTO_HOME`
+seeded with the cached bb 6.0.0 whose marker matches it (no GitHub lookup), `PRESTO_ALLOW_ALL=1`, the
+wallet built with `VITE_NULO_PRESTO_REQUIRED=1` (agent.sh confirmed the stamp). Stopped by its process
+group afterwards.
+- Chrome: 2/2 at retry 0, the canary 93.2 s (file 93.9 s); Presto logged `Received /prove request`
+  then `Proving succeeded` (2.9 s).
+- Firefox: 2/2 at retry 0, the canary 119.4 s (file 122.5 s); a second `Proving succeeded` (3.8 s).
+- Estimate was 3–6 min per browser; measured 1.6 and 2.0 min locally.
