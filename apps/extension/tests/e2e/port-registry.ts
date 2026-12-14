@@ -21,6 +21,7 @@
  */
 import { randomBytes } from "node:crypto"
 import {
+	type Stats,
 	chmodSync,
 	closeSync,
 	existsSync,
@@ -161,13 +162,22 @@ const isDeadOwnRow = (line: string): boolean => {
 
 function describeLock(lockPath: string): string {
 	if (lockPath.endsWith(".lock.db")) return "a live registry client holds its kernel lock"
+	let st: Stats
 	try {
-		const st = statSync(lockPath)
-		const ageS = Math.round((Date.now() - st.mtimeMs) / 1000)
-		const holder = readFileSync(st.isDirectory() ? path.join(lockPath, "owner") : lockPath, "utf8").trim()
-		return `age ${ageS}s, ${holder ? `holder "${holder}"` : "no holder recorded"}`
+		st = statSync(lockPath)
 	} catch {
 		return "released while being read"
+	}
+	const ageS = Math.round((Date.now() - st.mtimeMs) / 1000)
+	const holder = readHolder(st.isDirectory() ? path.join(lockPath, "owner") : lockPath)
+	return `age ${ageS}s, ${holder ? `holder "${holder}"` : "no holder recorded"}`
+}
+
+function readHolder(file: string): string {
+	try {
+		return readFileSync(file, "utf8").trim()
+	} catch {
+		return ""
 	}
 }
 

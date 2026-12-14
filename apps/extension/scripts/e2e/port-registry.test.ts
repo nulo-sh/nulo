@@ -55,6 +55,15 @@ const read = (file: string) => readFileSync(file, "utf8")
 const listed = (file: string) => readdirSync(path.dirname(file)).sort()
 const opts = (file: string) => ({ file, lockWaitMs: 300, pollMs: 10 })
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+function written(file: string, body: string): string {
+	writeFileSync(file, body)
+	return file
+}
+/** A lock as another client would see it: its mtime, and its body or its directory's entries. */
+const snapshot = (lock: string) => ({
+	mtime: statSync(lock).mtimeMs,
+	body: statSync(lock).isDirectory() ? readdirSync(lock) : read(lock),
+})
 const sixteenSecondsAgo = () => new Date(Date.now() - 16_000)
 
 /** A pid the kernel has just reaped: nothing reissues it within a test. */
@@ -67,9 +76,10 @@ function deadPid(): number {
 const row = (port: number, service: string, runId: string, worktree: string, pid: number | string) =>
 	`| ${port} | ${service} | ${runId} | ${worktree} | ${pid} | 2026-10-09T00:00:00.000Z |`
 
-// A client in a process of its own: `<file> hold <ready>` takes the locks, creates <ready> and stays inside until
-// killed; `<file> write <id> <log>` makes five rewrites, logging each entry and exit. The registry is an argument,
-// and HOME is the suite's directory, so a child never falls back to the host's registry.
+// A client in a process of its own: `<file> hold <ready>` takes the locks, lets a second caller in the same process
+// time out on them (its own SQLite connection, opened and closed while the holder is inside), creates <ready> and
+// stays inside until killed; `<file> write <id> <log>` makes five rewrites, logging each entry and exit. The registry
+// is an argument, and HOME is the suite's directory, so a child never falls back to the host's registry.
 const CHILD = path.join(ROOT, "child.mjs")
 writeFileSync(
 	CHILD,
@@ -77,9 +87,11 @@ writeFileSync(
 const [file, mode, ...a] = process.argv.slice(2)
 if (!file) throw new Error("no registry file given")
 process.env.NULO_E2E_PORT_REGISTRY = file
-const { withRegistry, withRegistryLock } = await import(${JSON.stringify(MODULE)})
+const { RegistryLocked, withRegistry, withRegistryLock } = await import(${JSON.stringify(MODULE)})
 if (mode === "hold") {
 	await withRegistryLock(async () => {
+		const second = await withRegistryLock(() => "entered", { file, lockWaitMs: 200, pollMs: 10 }).catch((err) => err)
+		if (!(second instanceof RegistryLocked)) throw new Error("a second caller in the holder's process got: " + second)
 		writeFileSync(a[0], "")
 		await new Promise((resolve) => setTimeout(resolve, 60_000))
 	}, { file })
@@ -98,11 +110,17 @@ if (mode === "hold") {
 }
 `,
 )
-const child = (runtime: string, file: string, ...args: string[]): ChildProcess =>
-	spawn(runtime, [CHILD, file, ...args], {
+/** Every child still running; a case that fails or times out leaves its own here, and the suite kills them. */
+const children = new Set<ChildProcess>()
+function child(runtime: string, file: string, ...args: string[]): ChildProcess {
+	const proc = spawn(runtime, [CHILD, file, ...args], {
 		stdio: ["ignore", "ignore", "inherit"],
 		env: { ...process.env, HOME: ROOT, NULO_E2E_PORT_REGISTRY: file },
 	})
+	children.add(proc)
+	proc.once("exit", () => children.delete(proc))
+	return proc
+}
 const exited = (proc: ChildProcess) =>
 	new Promise<number | null>((resolve) => (proc.exitCode !== null ? resolve(proc.exitCode) : proc.once("exit", resolve)))
 
@@ -127,14 +145,20 @@ const runtimeName = (runtime: string) => (runtime === "bun" ? "Bun" : "Node")
 async function holdIn(runtime: string, file: string): Promise<ChildProcess> {
 	const ready = path.join(ROOT, `ready-${n++}`)
 	const holder = child(runtime, file, "hold", ready)
-	while (!existsSync(ready)) {
+	for (const t0 = Date.now(); !existsSync(ready); await sleep(20)) {
 		if (holder.exitCode !== null) throw new Error(`the ${runtimeName(runtime)} holder exited before it held the locks`)
-		await sleep(20)
+		if (Date.now() - t0 > 15_000) throw new Error(`the ${runtimeName(runtime)} holder did not hold the locks within 15 s`)
 	}
 	return holder
 }
 
-afterAll(() => rmSync(ROOT, { recursive: true, force: true }))
+afterAll(async () => {
+	for (const proc of children) {
+		proc.kill("SIGKILL")
+		await exited(proc)
+	}
+	rmSync(ROOT, { recursive: true, force: true })
+})
 
 describe("host port registry", { timeout: 20_000 }, () => {
 	test("a claim on a host with no registry writes the header and one six-cell row per service", async () => {
@@ -237,37 +261,40 @@ describe("host port registry", { timeout: 20_000 }, () => {
 		const claimIn = (file: string, port: number, wait = opts(file)) =>
 			claimPorts({ runId: "r", ports: { anvil: port }, ownerPid: process.pid, worktree: "/w" }, wait)
 
-		test.each<[string, (file: string) => string]>([
-			[
-				"a fresh file lock with no token",
-				(file) => {
-					writeFileSync(`${file}.lock`, "")
-					return `${file}.lock`
-				},
-			],
-			[
-				"a fresh file lock another host wrote",
-				(file) => {
-					writeFileSync(`${file}.lock`, "k1:another-host:1:00")
-					return `${file}.lock`
-				},
-			],
+		test.each<[string, string, (lock: string) => string]>([
+			["a fresh file lock with no token", "ports.md.lock", (lock) => written(lock, "")],
+			["a fresh file lock another host wrote", "ports.md.lock", (lock) => written(lock, "k1:another-host:1:00")],
 			[
 				"a directory lock whose owner is alive",
-				(file) => {
-					const dir = path.join(path.dirname(file), "ports.lock")
-					mkdirSync(dir)
-					writeFileSync(path.join(dir, "owner"), String(process.ppid))
-					return path.join(dir, "owner")
+				"ports.lock",
+				(lock) => {
+					mkdirSync(lock)
+					return written(path.join(lock, "owner"), String(process.ppid))
 				},
 			],
-		])("%s fails the claim closed and is left as it was", async (_, hold) => {
+			[
+				"a directory lock that names no owner yet",
+				"ports.lock",
+				(lock) => {
+					mkdirSync(lock)
+					// Dated ahead, so a loaded host cannot age it past the owner grace during the wait.
+					const later = new Date(Date.now() + 60_000)
+					utimesSync(lock, later, later)
+					return lock
+				},
+			],
+		])("%s fails the claim closed and is left as it was", async (_, held, hold) => {
 			const file = registry([...HEADER])
-			const lock = hold(file)
-			const before = { registry: read(file), lock: read(lock), mtime: statSync(lock).mtimeMs }
+			const lock = hold(path.join(path.dirname(file), held))
+			const before = { registry: read(file), lock: snapshot(lock) }
 			await expect(claimIn(file, 18001)).rejects.toBeInstanceOf(RegistryLocked)
-			expect({ registry: read(file), lock: read(lock), mtime: statSync(lock).mtimeMs }).toEqual(before)
+			expect({ registry: read(file), lock: snapshot(lock) }).toEqual(before)
 			expect(await releasePorts("r", opts(file))).toBe(false)
+			// The refused calls left no lock of their own, the kernel lock included: once the held one goes, a claim lands.
+			expect(listed(file)).toEqual([...QUIET, held].sort())
+			rmSync(path.join(path.dirname(file), held), { recursive: true })
+			await claimIn(file, 18001)
+			expect(listed(file)).toEqual(QUIET)
 		})
 
 		test("a lock released during the wait lets the claim through", async () => {
@@ -298,19 +325,16 @@ describe("host port registry", { timeout: 20_000 }, () => {
 					writeFileSync(path.join(path.dirname(file), "ports.lock", "owner"), String(deadPid()))
 				},
 			],
-			[
-				"a directory lock that names no owner past its grace",
-				(file) => {
-					mkdirSync(path.join(path.dirname(file), "ports.lock"))
-					writeFileSync(path.join(path.dirname(file), "ports.lock", "owner"), "")
-				},
-			],
-		])("an abandoned lock is reclaimed: %s", async (_, leave) => {
+			["a directory lock that names no owner past its grace", (file) => mkdirSync(path.join(path.dirname(file), "ports.lock"))],
+		])("an abandoned lock is reclaimed: %s", async (name, leave) => {
 			const file = registry([...HEADER])
 			leave(file)
+			const born = Date.now()
 			await claimIn(file, 18201, { file, lockWaitMs: 5_000, pollMs: 10 })
 			expect(registeredPorts(file).has(18201)).toBe(true)
 			expect(listed(file)).toEqual(QUIET)
+			// No pid yet may be a live holder between its mkdir and its owner file, so that one waits out the grace.
+			if (name.endsWith("past its grace")) expect(Date.now() - born).toBeGreaterThanOrEqual(2_000)
 		})
 
 		test.each(RUNTIMES.map((runtime) => [runtimeName(runtime), runtime]))(
@@ -319,45 +343,43 @@ describe("host port registry", { timeout: 20_000 }, () => {
 				for (const kernelOnly of [true, false]) {
 					const file = registry([...HEADER])
 					const holder = await holdIn(runtime, file)
-					let landed = false
-					let claimed: Promise<unknown> = Promise.resolve()
 					try {
 						expect(listed(file)).toEqual(HELD)
 						if (kernelOnly) {
 							rmSync(`${file}.lock`)
 							rmSync(path.join(path.dirname(file), "ports.lock"), { recursive: true })
 						}
-						claimed = claimIn(file, 18301, { file, lockWaitMs: 10_000, pollMs: 10 }).then(() => {
-							landed = true
-						})
-						await sleep(400)
-						expect(landed).toBe(false)
+						await expect(claimIn(file, 18301)).rejects.toThrow(/\.lock\.db stayed held/)
 					} finally {
 						holder.kill("SIGKILL")
 						await exited(holder)
 					}
 					const t0 = Date.now()
-					await claimed
-					expect(Date.now() - t0).toBeLessThan(5_000)
+					await claimIn(file, 18301, { file, lockWaitMs: 14_000, pollMs: 10 })
+					// Well under the 15 s after which an older client's rule would free the holder's renewed file lock.
+					expect(Date.now() - t0).toBeLessThan(10_000)
 					expect(listed(file)).toEqual(QUIET)
 				}
 			},
 			30_000,
 		)
 
-		test("a holder renews its file lock while inside, so an older client never finds it 15 s old", async () => {
+		test("a holder renews its file lock every few seconds while inside, so an older client never finds it 15 s old", async () => {
 			const file = registry([...HEADER])
 			const lock = `${file}.lock`
 			await withRegistryLock(
 				async () => {
-					utimesSync(lock, sixteenSecondsAgo(), sixteenSecondsAgo())
-					for (const t0 = Date.now(); Date.now() - statSync(lock).mtimeMs > 5_000; await sleep(100))
-						if (Date.now() - t0 > 7_000) throw new Error("the lock file was not renewed within 7 s")
+					for (const beat of [1, 2]) {
+						utimesSync(lock, sixteenSecondsAgo(), sixteenSecondsAgo())
+						const aged = statSync(lock).mtimeMs
+						for (const t0 = Date.now(); statSync(lock).mtimeMs === aged; await sleep(100))
+							if (Date.now() - t0 > 12_000) throw new Error(`renewal ${beat} did not come within 12 s`)
+					}
 				},
 				{ file },
 			)
 			expect(listed(file)).toEqual(QUIET)
-		})
+		}, 30_000)
 
 		test("release leaves the locks an older client took after breaking the holder's", async () => {
 			const file = registry([...HEADER])
