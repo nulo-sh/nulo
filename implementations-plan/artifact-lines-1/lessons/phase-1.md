@@ -85,3 +85,13 @@ group afterwards.
   then `Proving succeeded` (2.9 s).
 - Firefox: 2/2 at retry 0, the canary 119.4 s (file 122.5 s); a second `Proving succeeded` (3.8 s).
 - Estimate was 3–6 min per browser; measured 1.6 and 2.0 min locally.
+
+## Review round 2 (both resumed on one follow-up file, the fix diff 9bff65f2d..10e80f4fc)
+
+- Codex: `approve`, no new finding (checked the recorded `feeSpender` against the FPC the build takes,
+  `transfer-executor.ts:512,693`, and the reused-estimate identity check, `transfer-estimate-reuse.ts:161`).
+- Gemini: `GEMINI: answered (neon high rev=10e80f4 in=34031 out=2485 cached=1017573 tools=7 0m35s)`, `approve`,
+  no finding. No `tree=` or `conf=` mark.
+- The loop converged after two rounds. A scratch-name slip: this session's first two Gemini outputs
+  reused `gemini-1.out` and `gemini-2.out` under the lane's cache dir, overwriting the planning
+  lead's copies; their record lines were already in `phase-0.md`. Later calls take unused numbers.

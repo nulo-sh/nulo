@@ -13,3 +13,4 @@
 - 2026-12-14T12:52:53Z build: owner answers O7, O8 recorded (D19); merged dev 0b37c28e8; Arc 1 starts
 - 2026-12-14T13:18:13Z arc 1: phases 1.1-1.2 committed; gate G green but test:release's 7 zip tests (no zip on host); proverless fee-methods+selfpay-phase Chrome green
 - 2026-12-14T13:45:28Z arc 1: review round 1 (codex, gemini: conditional approve) fixed; canary prover-ON green on Chrome (93 s) and Firefox (119 s)
+- 2026-12-14T13:47:09Z arc 1: review converged (round 2: codex approve, gemini approve)

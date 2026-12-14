@@ -336,7 +336,7 @@ Arcs 1–2 ship on 6.0.0 and change no address, class, listed entry, stored shap
 
 ### Arc 1 — PrivateFPC pins and native canary
 
-**Phase 1.1 — pins.**
+**Phase 1.1 — pins.** ✓
 1. Add `packages/aztec-runtime/src/pxe/held-artifacts.ts`, the one record of where the package ships the
    pinned file (D19), which the build alias, `protocol-fpcs.test.ts` and the new test read, and
    `held-artifacts.test.ts` (`// @vitest-environment node`): for that file, resolved with `@nulo/resolve-asset` from every workspace
@@ -351,7 +351,7 @@ Arcs 1–2 ship on 6.0.0 and change no address, class, listed entry, stored shap
 - Gate: G. Pass: green with no literal derived from the run; on a scratch copy (not committed), a changed
   flag reds only the raw digest and a changed bytecode byte reds raw digest and class id.
 
-**Phase 1.2 — prove it executes natively.**
+**Phase 1.2 — prove it executes natively.** ✓
 1. Move the "transfer with private Fee Juice" test out of `network/fee-methods.test.ts` into
    `tests/e2e/network/private-fpc-canary.test.ts`, shaped as `frozen-account-canary.test.ts:43-52` (agent-runner
    setup test, `retry: 0`; toast wait 300 s, `fixtures/transfers.ts:57-59`; `waitForTxConfirmation`; total
@@ -365,7 +365,7 @@ Arcs 1–2 ship on 6.0.0 and change no address, class, listed entry, stored shap
   tests/e2e/network/fee-methods.test.ts`, on Firefox too (a fixture changed); the new spec prover-ON once per
   browser by the runbook's canary procedure (Presto, a `Proving succeeded`). Pass: green at retry 0.
 
-**Phase 1.3 — docs.** The `aztec-update` skill: the package moves with the line, its artifact never (pins
+**Phase 1.3 — docs.** ✓ The `aztec-update` skill: the package moves with the line, its artifact never (pins
 green with zero edits, its release under the line's age-gate excludes); the exact-peer Gotcha replaced by
 the probe's result; Phase 0's oracle check over the held files and listed classes. The header comment of
 `scripts/aztec-hold-residue-check.ts` corrected the same way (the gate is unchanged). `UPDATE.md`.
@@ -577,6 +577,15 @@ file; every finding opened at its cited lines first).
   and no unit test imports the package's JavaScript (`fixtures/aztec.ts:631-633` explains why).
 - Verification round (both resumed once): Gemini `approve`, every blocking finding fixed. Codex: F1–F4
   fixed; one new blocking finding, the Q4-2 disposition above, applied as stated.
+
+**Arc 1, post-implementation** (one prompt file to Codex, `gpt-6.1-sol` high, and Gemini, neon high;
+details in `lessons/phase-1.md`).
+- Round 1: both conditional approve, no blocking finding. Applied: the canary asserts the fee spender
+  its transaction row records (the form's payer alone could differ from the build's); the pin test
+  reads all four dependency maps and the root; "re-pin" and "other bytes are another address" wording
+  corrected; `CLAUDE.md` and both skills name the third canary. Not taken: per-consumer `dist/target`
+  parity (no wallet code loads it).
+- Round 2: Codex `approve`, Gemini `approve`, no new finding.
 
 ## Known limits
 
