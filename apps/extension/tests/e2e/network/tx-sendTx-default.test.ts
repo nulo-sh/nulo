@@ -9,7 +9,7 @@ import { shotSend } from "../fixtures/send-page"
 import { callService } from "../fixtures/helpers"
 import { snapshotResultSeq, waitForPgResult, assertPgOk } from "../fixtures/playground"
 import { approveExecute, waitForExecuteContent, waitForPopup } from "../fixtures/popups"
-import { BROWSER_AWAITING_CARD, PRESTO_AWAITING_CARD, waitForAwaitingCardBackend, waitForDappExecuteWorked } from "../fixtures/journal"
+import { provingBackendsForThisRun, waitForAwaitingCardBackend, waitForDappExecuteWorked } from "../fixtures/journal"
 import { readSealedRows } from "../fixtures/sealed-rows"
 import { createTestWallet, fundPublicFeeJuice, mintPublicTokensForAccount, type AztecTestConfig } from "../fixtures/aztec"
 
@@ -125,16 +125,7 @@ test.skipIf(!hasConfig)(
 		await waitForDappExecuteWorked(walletPopup)
 
 		if (process.env.NULO_E2E_PROVERLESS !== "1") {
-			// A runner starts presto-server for required-mode builds only, so a plain build there must
-			// prove in the browser; elsewhere a healthy local Presto may take the proof.
-			const native = process.env.VITE_NULO_PRESTO_REQUIRED === "1"
-			const runner = process.env.GITHUB_ACTIONS === "true"
-			const accepted = native
-				? [PRESTO_AWAITING_CARD]
-				: runner
-					? [BROWSER_AWAITING_CARD]
-					: [PRESTO_AWAITING_CARD, BROWSER_AWAITING_CARD]
-			await waitForAwaitingCardBackend(walletPopup, accepted)
+			await waitForAwaitingCardBackend(walletPopup, provingBackendsForThisRun())
 		}
 
 		// Prover-ON canary (this file runs in the real-proving canary job, NOT the

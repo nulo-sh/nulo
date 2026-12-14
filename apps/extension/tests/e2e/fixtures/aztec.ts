@@ -33,6 +33,7 @@ import { SponsoredFPCContractArtifact } from "@aztec-labs/noir-contracts.js/Spon
 import { TokenContract } from "@aztec-foundation/aztec-standards/artifacts/src/artifacts/Token.js"
 import type { Logger } from "@aztec-labs/foundation/log"
 import type { ILogger } from "@nulo/wallet-core/logger"
+import { PRIVATE_FPC_ADDRESS } from "@/wallet/services/fpc/private-fpc-address"
 import { createFixtureL1Client } from "./l1-signer"
 import { PollTimeoutError, pollUntil } from "./poll"
 
@@ -45,6 +46,17 @@ import { PollTimeoutError, pollUntil } from "./poll"
  */
 export const LOCAL_NODE_URL = process.env.AZTEC_NODE_URL ?? "http://localhost:8080"
 const SPONSORED_FPC_SALT = 0n
+
+/** The PrivateFPC instance the wallet discovers (salt 1, deployer ZERO), derived from the artifact the
+ *  package's own `PrivateFPCContract` loads. Refused unless it is the address the wallet pins: funding
+ *  another would green a fee path no user's wallet takes. */
+export async function canonicalPrivateFpcInstance(artifact: Parameters<typeof getContractInstanceFromInstantiationParams>[0]) {
+	const instance = await getContractInstanceFromInstantiationParams(artifact, { salt: new Fr(1n), deployer: AztecAddress.ZERO })
+	if (instance.address.toString() !== PRIVATE_FPC_ADDRESS) {
+		throw new Error(`the package's PrivateFPC derives ${instance.address.toString()}, not the wallet's ${PRIVATE_FPC_ADDRESS}`)
+	}
+	return instance
+}
 
 export interface AztecTestConfig {
 	nodeUrl: string
@@ -635,18 +647,12 @@ export async function setupPreFundedAccount(
 	const { PrivateFPCContract } = await import("@alejoamiras/private-fee-juice/artifacts/private")
 	const { bridgeForMint } = await import("./aztec-private-fpc-bridge")
 
-	// PrivateFPC instance salt MUST match Nulo's auto-discovery (fpc/protocol-fpcs.ts: the CANONICAL
-	// salt 0x…01 from 5.0.0 onward + deployer=AztecAddress.ZERO; protocol-fpcs.test.ts pins the
-	// canonical address). 5.0 rejects the old `deploy().register()` path here
-	// ("deployer is not yet locked" — a ZERO deployer isn't locked, and 5.0 moved salt/deployer
-	// to construction-time options). Compute + register the instance the SAME way the wallet
-	// does, which both sidesteps that and guarantees the address matches the auto-discovery.
+	// 5.0 rejects the old `deploy().register()` path here ("deployer is not yet locked": a ZERO
+	// deployer isn't locked, and 5.0 moved salt/deployer to construction-time options), so the
+	// instance is computed and registered the way the wallet discovers it.
 	// biome-ignore lint/suspicious/noExplicitAny: aztec-stdlib instance mismatch between @wonderland's pinned version and Nulo's
 	const fpcArtifact = (PrivateFPCContract as any).artifact
-	const fpcInstance = await getContractInstanceFromInstantiationParams(fpcArtifact, {
-		salt: new Fr(1n),
-		deployer: AztecAddress.ZERO,
-	})
+	const fpcInstance = await canonicalPrivateFpcInstance(fpcArtifact)
 	// biome-ignore lint/suspicious/noExplicitAny: see above
 	await (wallet as any).registerContract(fpcInstance, fpcArtifact)
 	// biome-ignore lint/suspicious/noExplicitAny: see above

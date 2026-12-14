@@ -270,11 +270,11 @@ runtime env var can never arm a build-time flag.
 - **Network** — `pr-extension-network-e2e.yml` → `_extension-network-e2e-lane.yml` → `_extension-network-e2e.yml`.
   Filters: the extension's build inputs and its own `extension-network`; label `e2e:extension-network`. The lane file is the partition every caller runs (both
   PR lanes, the nightly, release's opt-in run); a file moves between the pool and a dedicated job there alone. Lanes: 7 vitest shards (`--shard=N/7`, split by the timings record, proverless, retry 0,
-  the 12 dedicated files excluded); three heavy lanes (`fee-methods` + `selfpay-phase`,
+  the 13 dedicated files excluded); three heavy lanes (`fee-methods` + `selfpay-phase`,
   `concurrent-sendtx-confirm` + `same-token-concurrent-sends`, and `snack-placement` + `failed-send-check`,
   proverless); the **canary** lane prover-ON with the SHA-256-pinned
   `presto-server` and `VITE_NULO_PRESTO_REQUIRED=1` (`transfers`, `tx-sendTx-default`,
-  `frozen-account-canary`, `passkey-execution-canary`, `delete-after-prove`) — a canary run with zero `Proving succeeded` lines fails; the
+  `frozen-account-canary`, `passkey-execution-canary`, `private-fpc-canary`, `delete-after-prove`) — a canary run with zero `Proving succeeded` lines fails; the
   `disable_presto` dispatch input (or the `NULO_E2E_DISABLE_PRESTO` variable) is the
   rollback to WASM. The **chaos** lane replays two fixed `send-chaos` seeds (one matrix leg each, proverless,
   retry 0; the nightly hands its own seed and runs `chaos / sends` instead); a red seed is fixed or proven a flake by replaying it (a re-run of the leg does), never given

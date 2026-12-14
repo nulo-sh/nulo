@@ -577,6 +577,15 @@ export type AwaitingCardBackend = { backend: "presto" | "browser"; subtitle: str
 export const PRESTO_AWAITING_CARD: AwaitingCardBackend = { backend: "presto", subtitle: "Proving with Presto ✦" }
 export const BROWSER_AWAITING_CARD: AwaitingCardBackend = { backend: "browser", subtitle: "Proving in browser…" }
 
+/** The backends a prove may show in this run. A runner starts presto-server for required-mode builds
+ *  only, so a plain build there must prove in the browser; elsewhere a healthy local Presto may take
+ *  the proof. */
+export function provingBackendsForThisRun(): readonly AwaitingCardBackend[] {
+	if (process.env.VITE_NULO_PRESTO_REQUIRED === "1") return [PRESTO_AWAITING_CARD]
+	if (process.env.GITHUB_ACTIONS === "true") return [BROWSER_AWAITING_CARD]
+	return [PRESTO_AWAITING_CARD, BROWSER_AWAITING_CARD]
+}
+
 /**
  * Wait for an awaiting card in `proving` to carry one of the accepted backends
  * (`data-backend`) WITH that backend's exact subtitle. The card is the popup's
