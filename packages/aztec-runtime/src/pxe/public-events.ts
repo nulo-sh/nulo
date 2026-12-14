@@ -189,7 +189,6 @@ function declaredEvent(artifact: ContractArtifact, path: string): StructType {
 	return matches[0]
 }
 
-/** The `Transfer` event as the bundled Token's compiled ABI declares it. */
 const TRANSFER_EVENT_TYPE = declaredEvent(TOKEN_ARTIFACT, TRANSFER_EVENT_PATH)
 
 export interface TransferEventMetadata {

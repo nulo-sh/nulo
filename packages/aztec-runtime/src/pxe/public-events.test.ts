@@ -14,7 +14,9 @@ import { BlockHash } from "@aztec-labs/stdlib/block"
 import type { AztecNode } from "@aztec-labs/stdlib/interfaces/client"
 import type { LogResult } from "@aztec-labs/stdlib/logs"
 import { TxHash } from "@aztec-labs/stdlib/tx"
+import { readFileSync } from "node:fs"
 import { describe, expect, test } from "vitest"
+import { STANDARDS_TOKEN_FILES } from "./held-artifacts"
 import {
 	_resetPublicEventMemosForTests,
 	fetchPublicTokenTransferEvents,
@@ -487,11 +489,18 @@ describe("class gate", () => {
 })
 
 describe("Transfer event metadata", () => {
-	// The selector of `Transfer((Field),(Field),u128)`, which every listed token emits; the log tag
-	// and the decode order derive from it.
+	// The selector of `Transfer((Field),(Field),u128)`, which every listed token emits: the log tag
+	// derives from it, and the decoder reads the fields in this order.
 	test("the bundled Token's ABI yields the Transfer selector 0x70a1894e and field order", async () => {
 		const { selector, fieldNames } = await getTransferEventMetadata()
 		expect(selector.toString()).toBe("0x70a1894e")
 		expect(fieldNames).toEqual(["from", "to", "amount"])
+	})
+
+	// A static import cannot take its path from the record, so the pins would otherwise follow the
+	// record while the scanner read another file.
+	test("the scanner imports the Token file the held-artifact pins read", () => {
+		const source = readFileSync(new URL("./public-events.ts", import.meta.url), "utf8")
+		expect(source).toContain(`from "${STANDARDS_TOKEN_FILES.pkg}/${STANDARDS_TOKEN_FILES.artifact}"`)
 	})
 })

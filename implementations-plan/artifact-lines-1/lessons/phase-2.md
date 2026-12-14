@@ -42,3 +42,22 @@ Stacked on Arc 1 (`worktree-artifact-lines-1` at e9c4029d8, dev 7bab9c89e merged
   dependency: the residue check holds it by its own line.
 - `UPDATE.md`: the current-line note, a coupling bullet, and a Types-coupled entry for the
   `outputs.structs.events` read.
+
+## Review round 1 (one prompt file over `e9c4029d8..c6d2e5373`, implementation plans excluded)
+
+- Codex (`gpt-6.1-sol`, high, read-only): `conditional approve`. Should-fix: the documented npm alias
+  fails the residue check (its lockfile entry resolves aztec-standards off `STANDARDS_LINE`). Nit: a
+  comment restating `TRANSFER_EVENT_TYPE`. It compared the old wrapper's `abiType` with the raw
+  struct (equal) and found no green-test drift path.
+- Gemini: `GEMINI: answered (neon high rev=c6d2e53 in=225797 out=47829 cached=2358013 tools=72 6m4s)`,
+  `conditional approve`, no `tree=` or `conf=` mark (git config digest unchanged). F1 = Codex's
+  alias finding. F2: `public-events.ts` imports the Token file by a literal the record does not
+  check. F3: the `UPDATE.md` bullet sat under the rc.3 section; the package README named only
+  PrivateFPC. F4: comment wording; "runs no 6.0.0 code" needed "in the shipped wallet".
+- Applied: both docs say the alias PR allows its one lockfile key in the residue check and that
+  `HELD_ROOTS` would drop the 6.0.0 line; a test ties the scanner's import specifier to
+  `STANDARDS_TOKEN_FILES` (red when the specifier changes, mutation shown); the bullet moved to the
+  6.0.0 section; README, comments and the skill's scope fixed.
+- Not taken: F2's "`packages/aztec-runtime` must be a consumer" (a workspace that stops declaring the
+  package cannot resolve the import, so the build fails) and a per-consumer realpath assertion (the
+  residue check already compares physical identity across consumers).

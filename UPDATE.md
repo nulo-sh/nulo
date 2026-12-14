@@ -132,12 +132,6 @@ Current line: **`@aztec-labs/*` = 6.0.0**, with the `@aztec-foundation/*` toolch
   the package's own line only in a workspace that has none. Held across a bump, its JavaScript would
   run on a line it was not built for, so it moves with the line like presto: one release per line,
   each shipping the same frozen PrivateFPC bytes.
-- **aztec-standards is held, not followed.** The Token class every listed token runs comes from
-  its 6.0.0 file `artifacts/target/token_contract-Token.json`, read raw by the build alias and by
-  `packages/aztec-runtime/src/pxe/public-events.ts`, which derives the `Transfer` selector
-  (`0x70a1894e`) and field order from the artifact's `outputs` instead of the generated
-  `Token.js`. A later class comes by the signed token list once it can carry one, never by a pin
-  move; a fixture or dApp needing a later release uses an npm alias in its own workspace.
 - **`getBlockHashMembershipWitness`** needs a reference block the node holds and throws when the
   node's archive at that height differs; `probeAncestryWitness`
   (`packages/aztec-runtime/src/pxe/public-events.ts`) passes a held block hash, and both failures
@@ -170,6 +164,15 @@ Current line: **`@aztec-labs/*` = 6.0.0**, with the `@aztec-foundation/*` toolch
   exactly `FOUNDRY_MEMBERS` and extracts the four tools the installer copies.
 - **Bun applies a patch by line number** (the `aztec-update` skill, Gotchas): the pxe patch was
   re-created with `bun patch` and diffed against the `npm pack` tarball.
+
+- **aztec-standards is held, not followed.** The Token class every listed token runs comes from
+  its 6.0.0 file `artifacts/target/token_contract-Token.json`, read raw by the build alias and by
+  `packages/aztec-runtime/src/pxe/public-events.ts`, which derives the `Transfer` selector
+  (`0x70a1894e`) and field order from the artifact's `outputs` instead of the generated
+  `Token.js`. A later class comes by the signed token list once it can carry one, never by a pin
+  move. A fixture or dApp needing a later release takes it under an npm alias in its own
+  workspace, and that PR teaches `scripts/aztec-hold-residue-check.ts` to allow that one lockfile
+  key: the check refuses any other aztec-standards version, and `HELD_ROOTS` would drop its line.
 
 ## Bridge couplings — in `alejoamiras/unleashed`
 

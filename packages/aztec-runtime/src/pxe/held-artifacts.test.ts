@@ -18,7 +18,7 @@ const ROOT = fileURLToPath(new URL("../../../../", import.meta.url))
 const BUILD_WORKSPACE = "apps/extension"
 
 /**
- * Bytes the wallet compiles in from a held package: an address or a deployed instance commits to
+ * Held bytes the wallet compiles in: an address or a deployed instance commits to
  * their code, and the wallet builds its calls from their metadata, which the class id leaves out.
  * Independent literals: a red run holds the package's release, never re-pins.
  */
