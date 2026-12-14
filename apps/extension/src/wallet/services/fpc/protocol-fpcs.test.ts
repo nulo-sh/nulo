@@ -2,6 +2,7 @@
 // Node, not jsdom: bb.js poseidon2 throws std::bad_cast under jsdom.
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
+import { PRIVATE_FPC_FILES } from "@nulo/aztec-runtime/held-artifacts"
 import { resolvePackageAsset } from "@nulo/resolve-asset"
 import { describe, expect, test } from "vitest"
 import { isPrivateFpc, PRIVATE_FPC_ADDRESS } from "./private-fpc-address"
@@ -26,12 +27,12 @@ const CANONICAL_SPONSORED_FPC = {
 	address: "0x2d8fff82a3b0c15d0a89169e7d8d043e079ab94d52031f1de1e4972ebad169d3",
 }
 
-/** sha256 of the key-sorted `target/` artifact without its debug file map, as reviewed for
- *  `@alejoamiras/private-fee-juice@6.0.0`. */
+/** sha256 of the key-sorted artifact without its debug file map, as reviewed for
+ *  `@alejoamiras/private-fee-juice@6.0.0`. Every release of the package ships these bytes. */
 const REVIEWED_PRIVATE_FPC_ARTIFACT = "e527c5dd4b59a4c62dfbba2bc4f6abf24380a83befa8ef38d6ae65909cfd0369"
 
 function artifactWithoutDebugInfo(file: string): unknown {
-	const path = resolvePackageAsset("@alejoamiras/private-fee-juice", file, { from: import.meta.url })
+	const path = resolvePackageAsset(PRIVATE_FPC_FILES.pkg, file, { from: import.meta.url })
 	const { file_map: _debugInfo, ...artifact } = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>
 	return artifact
 }
@@ -61,9 +62,9 @@ describe("protocol FPC derivation", () => {
 		expect(isPrivateFpc(undefined)).toBe(false)
 	})
 
-	// The package publishes the address it was released for; the wallet and unleashed both copy it.
+	// Every release of the package publishes this one address beside the same bytes; unleashed copies it too.
 	test("the canonical PrivateFPC is the one the installed package publishes", () => {
-		const path = resolvePackageAsset("@alejoamiras/private-fee-juice", "canonical-deployment.json", { from: import.meta.url })
+		const path = resolvePackageAsset(PRIVATE_FPC_FILES.pkg, PRIVATE_FPC_FILES.deployment, { from: import.meta.url })
 		const { salt, expectedAddress } = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>
 		expect({ salt, address: expectedAddress }).toEqual({ salt: CANONICAL_PRIVATE_FPC.salt, address: CANONICAL_PRIVATE_FPC.address })
 	})
@@ -89,16 +90,15 @@ describe("protocol FPC derivation", () => {
 	// calls it builds, so an artifact change can keep the address above and still alter them. Red
 	// means review the new artifact, then re-pin.
 	test("the wallet's PrivateFPC artifact is the reviewed one", () => {
-		const canonical = JSON.stringify(sortKeys(artifactWithoutDebugInfo("target/private_contract-PrivateFPC.json")))
+		const canonical = JSON.stringify(sortKeys(artifactWithoutDebugInfo(PRIVATE_FPC_FILES.artifact)))
 		expect(createHash("sha256").update(canonical).digest("hex")).toBe(REVIEWED_PRIVATE_FPC_ARTIFACT)
 	})
 
-	// The wallet derives from `target/` (the `@private-fpc-artifact` alias); the package's
-	// `PrivateFPCContract` — what the e2e fixtures and dApps register — loads `dist/target/`. The
-	// copies may differ only in the debug file map, or the two sides register different contracts.
+	// The copies may differ only in the debug file map, or the wallet and the package's own
+	// `PrivateFPCContract` register different contracts.
 	test("the package's runtime artifact is the one the wallet derives from", () => {
-		expect(artifactWithoutDebugInfo("dist/target/private_contract-PrivateFPC.json")).toStrictEqual(
-			artifactWithoutDebugInfo("target/private_contract-PrivateFPC.json"),
+		expect(artifactWithoutDebugInfo(PRIVATE_FPC_FILES.runtimeArtifact)).toStrictEqual(
+			artifactWithoutDebugInfo(PRIVATE_FPC_FILES.artifact),
 		)
 	})
 })
