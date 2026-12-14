@@ -73,6 +73,8 @@ export type DiscoverContext = {
 	pxe: IPXE
 	account: IAccountContract
 	scopes: AztecAddress[]
+	/** The wallet's accounts among `scopes`: the run stubs these and no other scope. */
+	accountScopes: AztecAddress[]
 	/** Stored chain identity for the user-selected network. Used to rebind
 	 *  the live node's `getNodeInfo()` before deriving the authwit
 	 *  `chainInfo`. */
@@ -106,7 +108,7 @@ export class AuthwitDiscoverer {
 		op: Parameters<BuildTxRequestFn>[0],
 		buildTxRequest: BuildTxRequestFn,
 	): Promise<DiscoveredPrivateAuthwits> {
-		const { txRequest, node, pxe, account, scopes, network } = await buildTxRequest(
+		const { txRequest, node, pxe, account, scopes, accountScopes, network } = await buildTxRequest(
 			op,
 			AccountFeePaymentMethodOptions.PREEXISTING_FEE_JUICE,
 		)
@@ -131,7 +133,7 @@ export class AuthwitDiscoverer {
 				skipFeeEnforcement: true,
 				scopes,
 			},
-			scopes.map((scope) => scope.toString()),
+			accountScopes.map((scope) => scope.toString()),
 		)
 
 		const effects = collectOffchainEffects(simulationResult.privateExecutionResult)

@@ -1,0 +1,35 @@
+# The top of the 1.4.0 changelog page. Its bottom part is release-notes/1.4.0.md.
+version = "1.4.0"
+date = "2026-12-15"
+title = "Sooner fees, lighter backups."
+lede = "Five changes you will notice first. The full notes are below."
+
+[[change]]
+icon = "zap"
+area = "Fees"
+title = "The fee, sooner"
+line = "Choosing a token, payer or recipient starts the fee estimate at once, and so does leaving the amount field. Typing keeps its short pause."
+
+[[change]]
+icon = "download"
+area = "Backup"
+title = "Much smaller backups"
+line = "A full backup stores each contract's code once. Older backup files still restore."
+
+[[change]]
+icon = "fee"
+area = "App windows"
+title = "Fee Juice first"
+line = "Unless a payer was chosen, app windows start on private Fee Juice you hold. On Alpha, with none, they start on public Fee Juice and Send's warning."
+
+[[change]]
+icon = "contacts"
+area = "Contacts"
+title = "Names read as names"
+line = "Contacts refuses a name that looks like an address, and shows a saved one only there, for you to rename."
+
+[[change]]
+icon = "network-edit"
+area = "Networks"
+title = "Retired networks, named"
+line = "A retired network shows its name and version, and a network you renamed shows the name you gave it."

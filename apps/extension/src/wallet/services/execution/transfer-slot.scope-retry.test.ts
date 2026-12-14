@@ -69,7 +69,7 @@ describe("register-on-demand while a send holds the execution slot", () => {
 			await pxe.getRegisteredAccounts()
 		}
 		const registrar = createScopeRegistrar(
-			{ getAccountContract: vi.fn(async () => ({ ensureRegistered }) as never) },
+			{ getAccount: vi.fn(async () => ({}) as never), getAccountContract: vi.fn(async () => ({ ensureRegistered }) as never) },
 			{ isChainLive: vi.fn(async () => true) },
 		)
 		const client = new PxeServiceClientBase({ log: () => {} })

@@ -35,8 +35,8 @@ const REAL_CRYPTO: AuthwitDecodeCrypto = {
 export interface AuthwitSend {
 	/** The account the wallet signs as. */
 	readonly signer: AztecAddress
-	/** The accounts whose private state the send reads, the signer among them; the bridge admitted
-	 *  each as an approved account of the session. */
+	/** The addresses whose private state the send reads, the signer among them; the bridge admitted
+	 *  each as an approved account of the session or a contract the app registered with its key. */
 	readonly scopes: readonly AztecAddress[]
 	/** The request hashes of the witnesses the simulated request carries ({@link carriedHashes}). */
 	readonly carried: ReadonlySet<string>

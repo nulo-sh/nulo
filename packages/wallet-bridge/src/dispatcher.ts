@@ -100,7 +100,7 @@ import type {
 	Operation,
 } from "./operation"
 import type { OperationResult } from "./operation-result"
-import { enforceScope, enforceScopeWithSession } from "./scope-enforcement"
+import { enforceScope, enforceScopeWithSession, namesNonSessionScope } from "./scope-enforcement"
 import { scopeViolation } from "./scope-violation"
 import { authorizationsEffective, grantsOfType, isCreateAuthWitCoveredByTxOrSimulationScope, readConsent } from "./method-scope-checkers"
 import type { IAccountRef, IDappSessionRef, INetworkRef } from "./session-types"
@@ -236,7 +236,7 @@ export class WalletSdkDispatcher {
 		// After the capability check, so an origin with no grant cannot make the worker parse a large
 		// payload; before the scope check, so no checker, handler or window reads an unparsed value.
 		await assertWalletSchemaArgs(method, args)
-		this.enforceScopeFor(method, args, grants, dappSession)
+		await this.enforceScopeFor(method, args, grants, dappSession, ctx)
 		// Every call past those checks answers CHAIN_NOT_SUPPORTED on a chain the wallet does not serve,
 		// a quarantined one included, even when its handler never reads a network.
 		await this.resolveNetwork(ctx)
@@ -295,20 +295,23 @@ export class WalletSdkDispatcher {
 		return { method: methodName, grants: this.enforceCapability(methodName, ctx, dappSession) }
 	}
 
-	/** Per-operation and per-account scope, against the grants the capability check returned. */
-	private enforceScopeFor(
+	/** Per-operation and per-account scope, against the grants the capability check returned. The
+	 *  app's keyed contracts are read only for a request that names a scope outside the session. */
+	private async enforceScopeFor(
 		method: MethodName,
 		args: unknown[],
 		grants: GrantedCapabilityRecord[],
 		dappSession: IDappSessionRef | undefined,
-	): void {
+		ctx: SessionContext,
+	): Promise<void> {
 		if (!grants.length) return
 		// A non-empty grant list implies a session; the fallback only avoids throwing the wrong error.
-		if (dappSession) {
-			enforceScopeWithSession(method, args, grants, sessionAccountsOf(dappSession))
-		} else {
-			enforceScope(method, args, grants)
-		}
+		if (!dappSession) return enforceScope(method, args, grants)
+		const sessionAccounts = sessionAccountsOf(dappSession)
+		const keyed = namesNonSessionScope(method, args, sessionAccounts)
+			? await this.dappSessionService.keyedRegistrationsOf(ctx.origin, ctx.profileId, ctx.chainId)
+			: []
+		enforceScopeWithSession(method, args, grants, sessionAccounts, keyed)
 	}
 
 	/** Routes the `via: "handler"` methods — returning the handler's EXACT promise
