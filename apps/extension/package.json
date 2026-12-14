@@ -101,7 +101,7 @@
 		"@types/ws": "^8.18.2",
 		"@vitejs/plugin-vue": "^6.0.7",
 		"@vue/compiler-sfc": "^3.5.42",
-		"@vue/test-utils": "^2.4.11",
+		"@vue/test-utils": "^2.6.0",
 		"@webext-core/fake-browser": "^2.0.1",
 		"chrome-types": "^0.1.429",
 		"cross-env": "^10.1.0",
@@ -123,6 +123,6 @@
 		"vitest": "^4.1.12",
 		"vue-tsc": "^3.3.5",
 		"webext-bridge": "^6.0.1",
-		"ws": "8.21.3"
+		"ws": "8.23.1"
 	}
 }

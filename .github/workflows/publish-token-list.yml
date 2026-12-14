@@ -6,9 +6,10 @@ run-name: "publish-token-list ← ${{ github.event_name }} at ${{ github.sha }}"
 # - `prepare` holds no secret: it runs the tree invariants and writes the review summary (token, flag
 #   and price feed diffs, the digest `sign` will hold to, and every signing-relevant change since the
 #   last publish). The `token-list` environment approves a run, not its code: read the summary before
-#   approving. Its advisory live check reads each entry from a keyless public node, and its advisory
-#   price feed check asks CoinGecko, keyless, whether each feed's quote sits in its band; no failure
-#   of either blocks `sign`, which they delay by at most their 5 and 2 min timeouts.
+#   approving. Its advisory live check reads each entry from a keyless public node of the entry's
+#   chain, and its advisory price feed check asks CoinGecko, keyless, whether each feed's quote sits
+#   in its band; no failure of either blocks `sign`, which they delay by at most their 5 and 2 min
+#   timeouts.
 # - `sign` runs in the `token-list` environment (owner reviewer, branch `dev`), reads its secret in
 #   one step, installs nothing and runs the signer with `bun --no-install`; the signer's import
 #   closure is pinned to `node:` and its own package. It refuses any token set but the summary's,
@@ -55,11 +56,11 @@ jobs:
       - name: Review summary
         id: summary
         run: bun infra/token-list/scripts/summary.ts >> "$GITHUB_STEP_SUMMARY"
-      # Committed and pinned in behavior-gating.test.ts: the node URL must carry no key.
+      # Committed and pinned in behavior-gating.test.ts: one keyless node per chain the list holds.
       - name: Live check (advisory)
         continue-on-error: true
         timeout-minutes: 5
-        run: bun infra/token-list/scripts/live-check.ts https://aztec-testnet.drpc.org >> "$GITHUB_STEP_SUMMARY"
+        run: bun infra/token-list/scripts/live-check.ts https://aztec-testnet.drpc.org https://aztec-mainnet.drpc.org >> "$GITHUB_STEP_SUMMARY"
       - name: Price feed check (advisory)
         continue-on-error: true
         timeout-minutes: 2
