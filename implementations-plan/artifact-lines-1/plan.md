@@ -587,6 +587,16 @@ details in `lessons/phase-1.md`).
   parity (no wallet code loads it).
 - Round 2: Codex `approve`, Gemini `approve`, no new finding.
 
+**Arc 2, post-implementation** (same reviewers, a new session each; details in `lessons/phase-2.md`).
+- Round 1: both conditional approve, no blocking finding. Applied: the npm-alias advice also names
+  the residue check's allowance for the alias's one lockfile key (the check refuses any other
+  aztec-standards version, and `HELD_ROOTS` would drop the 6.0.0 line); a test ties the scanner's
+  literal import to `STANDARDS_TOKEN_FILES`; doc placement, README and comment fixes. Not taken:
+  requiring `packages/aztec-runtime` as a consumer, and a per-consumer realpath assertion the
+  residue check already makes.
+- Round 2: Codex `approve` (nit: the first "not taken" reason holds on a clean install with no
+  ancestor `node_modules` holding the package), Gemini `approve`, no finding.
+
 ## Known limits
 
 Each becomes a closed `known-limit` issue at close-out:

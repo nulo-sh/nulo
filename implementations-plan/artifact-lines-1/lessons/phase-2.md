@@ -61,3 +61,12 @@ Stacked on Arc 1 (`worktree-artifact-lines-1` at e9c4029d8, dev 7bab9c89e merged
 - Not taken: F2's "`packages/aztec-runtime` must be a consumer" (a workspace that stops declaring the
   package cannot resolve the import, so the build fails) and a per-consumer realpath assertion (the
   residue check already compares physical identity across consumers).
+
+## Review round 2 (both resumed on one follow-up file, the fix diff c6d2e5373..7edeef10e)
+
+- Codex: `approve`. Nit on the review's reasoning, not the code: a workspace that stops declaring
+  the package fails to resolve the import only on a clean install with no ancestor `node_modules`
+  holding it; Vite searches upward. Today the root holds no `@aztec-foundation/` directory, and a
+  root declaration would put `.` in `declaringWorkspaces`, which pins its bytes.
+- Gemini: `GEMINI: answered (neon high rev=7edeef1 in=28847 out=4183 cached=466131 tools=6 0m35s)`,
+  `approve`, no finding, both "not taken" reasons checked. No `tree=` or `conf=` mark.
