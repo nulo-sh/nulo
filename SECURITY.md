@@ -610,7 +610,7 @@ rather than a clean result.
   user is acknowledged, in a reviewed PR. A bundled one needs a reason that
   says why the extension cannot reach it; without one it is not acknowledged.
 
-What is acknowledged today (34 advisories; the ack file holds each one):
+What is acknowledged today (40 advisories; the ack file holds each one):
 
 | Package | Advisories | Comes in through | Reopens at |
 |---|---|---|---|
@@ -618,7 +618,9 @@ What is acknowledged today (34 advisories; the ack file holds each one):
 | `@opentelemetry/core`, `@opentelemetry/propagator-jaeger` 1.x, `systeminformation` 5.23.8 | 10 (7 high) | `@aztec-labs/telemetry-client`, which nothing here imports | the next Aztec bump |
 | `undici` 7.29.0, `sharp` 0.35.2 | 20 (8 high) | miniflare, wrangler's local simulator (`apps/landing`, `infra/passkey-rp`, `infra/rpc-proxy`, `infra/subscribe`, `infra/token-list`) | the next wrangler bump |
 | `elliptic` 6.6.1 | 1 (low) | `vite-plugin-node-polyfills`' crypto-browserify | a fixed release (none exists) |
-| `glob` 10.5.0 and 13.0.6, `minimatch` 9.0.9 and 10.2.6 | 2 | js-beautify (`@vue/test-utils`) and `@aztec-foundation/noir-noir_codegen` | the next `@vue/test-utils` or Aztec bump |
+| `glob` 13.0.7, `minimatch` 10.2.6 | 4 | the command-line entries of js-beautify (`@vue/test-utils`) and `@aztec-foundation/noir-noir_codegen` | a js-beautify or editorconfig release on glob 14 and minimatch 11, or the next Aztec bump |
+| `css-what` 6.2.2 | 3 | css-select 5 and node-html-parser, which `@crxjs/vite-plugin` runs only in the Vite dev server | the next `@crxjs/vite-plugin` bump, or a css-select 5 or node-html-parser 7 release on css-what ≥ 8.1.0 |
+| `ws` 8.21.0 | 1 (high) | exact pins in viem 2.57.1 (the Aztec line) and miniflare | the next Aztec or wrangler bump |
 
 None of them is in either extension zip.
 

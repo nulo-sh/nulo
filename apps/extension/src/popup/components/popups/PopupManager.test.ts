@@ -9,7 +9,7 @@
  */
 
 import { type VueWrapper, flushPromises, mount as rawMount } from "@vue/test-utils"
-import { reactive } from "vue"
+import { type DefineComponent, reactive } from "vue"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
 // ── Reactive store stand-ins ────────────────────────────────────────────
@@ -233,7 +233,7 @@ function reset() {
 // continue firing on subsequent tests' state mutations.
 const trackedWrappers: VueWrapper<unknown>[] = []
 function mount(component: unknown, options?: Parameters<typeof rawMount>[1]): VueWrapper<unknown> {
-	const w = rawMount(component as never, options)
+	const w = rawMount(component as DefineComponent, options)
 	trackedWrappers.push(w)
 	return w
 }
