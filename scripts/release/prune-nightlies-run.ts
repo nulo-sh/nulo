@@ -4,9 +4,10 @@
  *   bun scripts/release/prune-nightlies-run.ts [--apply]
  *
  * Without `--apply` it prints the selection and deletes nothing. Each deletion re-reads its target
- * first and reads it back after until it reads gone, and the run stops at the first failure: a
- * refusal (the tag ruleset, an immutable release) is reported, never worked around, and the next run
- * starts over from the inventories. Environment: GITHUB_REPOSITORY, GH_TOKEN (contents: write).
+ * first and reads it back after, for up to 75 s until it reads gone, and the run stops at the first
+ * failure: a refusal (the tag ruleset, an immutable release) is reported, never worked around, and
+ * the next run starts over from the inventories. Environment: GITHUB_REPOSITORY, GH_TOKEN
+ * (contents: write).
  */
 
 import { type Doomed, KEEP, planPrune, type ReleaseEntry } from "./prune-nightlies"
@@ -30,9 +31,9 @@ export interface PruneIO {
 /**
  * The waits between the reads that confirm an accepted deletion. GitHub can answer a read from
  * state older than a delete it just accepted (the ref endpoint advertises `s-maxage=60`), so only a
- * target that still reads present after more than a minute counts as not deleted.
+ * target that still reads present on two reads past a minute counts as not deleted.
  */
-export const READ_BACK_WAITS_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 16_000, 32_000]
+export const READ_BACK_WAITS_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000, 15_000]
 
 /** Whether `what` still reads present once every wait has passed. */
 async function outlastsDeletion(io: PruneIO, what: string, present: () => Promise<boolean>): Promise<boolean> {
@@ -42,7 +43,7 @@ async function outlastsDeletion(io: PruneIO, what: string, present: () => Promis
 		await io.sleep(READ_BACK_WAITS_MS[reads - 1])
 		waited += READ_BACK_WAITS_MS[reads - 1]
 	}
-	if (waited > 0) io.log(`${what} still read present after its deletion, gone after ${waited / 1000} s`)
+	if (waited > 0) io.log(`${what} still read present after its deletion, then gone after waiting ${waited / 1000} s`)
 	return false
 }
 
