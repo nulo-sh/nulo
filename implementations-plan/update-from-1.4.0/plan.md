@@ -32,7 +32,7 @@ v1.4.0 shipped on 2026-12-15, so the next promote updates from it (`.claude/skil
 - F1. Our download of v1.4.0 (tag commit `e5c550207`, on `main`): Chrome `4635135a…312e`, Firefox `c782a837…a630`. `sha256sum -c` OK; equal to GitHub's asset digests; `gh attestation verify` with #1903's flags and `--source-digest e5c55020736bfeaa76fa413a44959656e2dfc66a` exit 0 for both; `isImmutable: true`, `gh release verify` and `verify-asset` exit 0. Both manifests read `1.4.0.0`.
 - F2. v1.4.0's six traits equal v1.3.0's: `storage: sealed`, `connect: own-window`, `passkey: unlocks`, `testnetHost: aztec-testnet.drpc.org`, `sponsor: listed-chains`, `send: person-first`, each from the tag's files ([recon.md § Traits](recon.md#traits-from-the-tags-files)).
 - F3. v1.4.0's product source is `dev`'s at `7f1fd7bef` but for #2067's path record (recon § The candidate), so every candidate-side helper the populate uses drives v1.4.0 as it drives the candidate.
-- F4. **No new trait** (D1). The three candidates the brief names need no branch, each by code trace (recon § What moved): the app window saves any payer press, its selected row's included, so its new first payer (#1891) changes no saved pick; no scenario exports a backup from the release; the contact-name rule refuses only address-shaped names, and the scenarios' are `Alice` and `Bob`.
+- F4. **No new trait** (D1). The three candidates the brief names need no branch, each by code trace (recon § What moved): the app window saves any payer press, its selected row's included, so its new first payer on the sandbox (public Fee Juice where a chain offers no sponsor, #1915's branch) changes no saved pick; no scenario exports a backup from the release; the contact-name rule refuses only address-shaped names, and the scenarios' are `Alice` and `Bob`.
 - F5. **The candidate rises.** `dev` reads `1.4.0` (#2078), so its candidate is `1.4.0.1`, above `1.4.0.0` (`fixtures/update/in-place.ts:42`).
 - F6. **The egress guard needs no edit.** `DECLARED_REFUSALS` builds each release's Testnet refusal from `RELEASE_TRAITS` (`tests/e2e/fixtures/egress-guard.ts:89-98`), so v1.4.0 joins `aztec-testnet.drpc.org`'s entry beside v1.2.0 and v1.3.0. Its Mainnet and relay hosts are the candidate's (one blob each, recon), which `MAINNET_NODE_HOST` and `RELAY_NODE_HOSTS` declare; `moveEndpointsToLoopback` moves every outside endpoint, the relay's included.
 - F7. `scripts/e2e/update-recording.test.ts:44-46` requires the same tags in both maps and `:78-89` a recording for every sealing tag, so the pins commit reds that one case until the recording lands. The candidate check excludes `apps/extension/tests` and `implementations-plan` only from the uncommitted-change check (`fixtures/update/source.ts:7`); a candidate names its exact commit, so every commit needs a rebuild.
@@ -44,7 +44,7 @@ v1.4.0 shipped on 2026-12-15, so the next promote updates from it (`.claude/skil
 
 Files, under `apps/extension/tests/e2e/fixtures/update/`: `release.ts` (pins and traits), `v1.4.0.storage.json` (new, written by the scenario). No product file, no doc, none of the colliding leads' files (`tests/e2e/port-registry.ts` and its test).
 
-### Phase 1: pins and traits
+### Phase 1: pins and traits ✓ (`bc41e06bb`; the pass: approve from both legs, Gemini's two plan fixes applied)
 1. `RELEASE_DIGESTS["v1.4.0"]` from F1; `RELEASE_TRAITS["v1.4.0"]` from F2.
 2. Commit: `test(e2e): pin v1.4.0 and its traits`, with the plan files.
 - **Gate:** `bun run lint`; `bun run typecheck:all`; `cd apps/extension && bun --bun vitest run scripts/e2e`. Pass: exit 0 except exactly one failure, `the committed v1.4.0 recording …` (F7).
@@ -54,7 +54,7 @@ Files, under `apps/extension/tests/e2e/fixtures/update/`: `release.ts` (pins and
 Never set `NULO_E2E_BACKUP_RECORD`; never touch another tag's recording or the pinned backups. Each run through `e2e:agent` (live) or `test:e2e` (replay) with `NULO_E2E_UPDATE_FROM=v1.4.0`, `NULO_E2E_UPDATE_TO`, `NULO_E2E_RETRY=0` / `--retry=0`, its log polled in a bounded loop inside one tool call. Before each: load1 under 150 and `git status --porcelain -- apps/extension` empty (but the untracked recording before its commit).
 1. Build both candidates at the Phase 1 commit (`scripts/e2e/build-update-candidate.sh chrome|firefox`): manifests `1.4.0.1`. Note the browser versions.
 2. Live, Chrome, `NULO_E2E_UPDATE_RECORD=1`. The UTC window: the recording's dApp session expires 7 days after it was made.
-3. Check the recording as #1903 did (tag, browser, loopback dials, no `nulo:e2e:` key, every plaintext URL loopback, no `0x` plaintext, `recordingProblems` clean, its families against v1.3.0's), then commit it with the measured runtime: `test(e2e): record v1.4.0's storage for the update replay`. Phase 1's gate now passes in full.
+3. Check the recording as #1903 did (tag, browser, loopback dials, no `nulo:e2e:` key, every plaintext URL loopback, no `0x` plaintext, `recordingProblems` clean, its families against v1.3.0's), then commit it: `test(e2e): record v1.4.0's storage for the update replay`, its measured runtime in the commit message, the lessons and the PR body (no source comment changes). Phase 1's gate now passes in full.
 4. Merge `origin/dev` if it moved; that head is `T`. Rebuild both candidates at `T`, then at retry 0: live Chrome, live Firefox, replay Chrome, replay Firefox.
 - **Gate:** steps 2 and 4 pass, all four replay cases on both browsers (a skipped case is not a pass). A red a pin, a trait or a driver answers returns to Phase 1 (fix, commit, rebuild, restart at step 2). A red the candidate causes is reported, not patched: `ARC_FAILED`. The scenario writes the recording inside `populate`, before the update and its checks (`network/update-in-place.test.ts:625-629`): after any recording run that did not pass, delete `v1.4.0.storage.json` and check it is gone before the next run.
 
@@ -86,7 +86,8 @@ None. Test files only; no screen changes.
 
 ## Review verdicts
 
-(to be filled by the pass)
+- **Codex pass** (gpt-6.1-sol, high, read-only, session `01a27ab2`, over the plan and `bc41e06bb`): **approve**, high confidence, no findings. Verified every trait at the tag, the app window's re-press saving its pick, F4's other two dismissals, F6, Phase 2's order and gates, and the pins against the recon's evidence (the external checks not repeated).
+- **Gemini run** (neon, high, same prompt): **approve**, medium-high confidence. P2, accepted: F4 and recon credited the sandbox's new first payer to #1891 and dismissed #1915 as Mainnet-only, but #1915's branch keys on a chain that offers no sponsor, so on the sandbox the window opens on public Fee Juice (`useFeeSelection.ts:189-208` at the tag); the conclusion stands, the rationale is rewritten. P3, accepted: Phase 2 step 3 said "with the measured runtime" while the file map lists no test-file edit; the runtime goes in the commit message, the lessons and the PR body. Its record line was `tree=changed conf=changed`, both attributed ([lessons/phase-1.md](lessons/phase-1.md)).
 
 ## Delivery
 

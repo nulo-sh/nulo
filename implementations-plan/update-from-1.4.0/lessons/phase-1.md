@@ -1,0 +1,9 @@
+# Phase 1: pins, traits, the pass
+
+- 2026-12-15, gate at `bc41e06bb`: `lint` 0, `typecheck:all` 0, `bun --bun vitest run scripts/e2e` 793 passed and the one expected failure (no v1.4.0 recording, F7).
+- 2026-12-15, Codex pass (gpt-6.1-sol, high, read-only; session `01a27ab2-978d-7700-a03d-b912cb8ad2cb`) over the plan and `bc41e06bb`: **approve**, high confidence, no findings.
+- 2026-12-15, Gemini run on the same prompt file: `GEMINI: answered (neon high rev=bc41e06 in=229865 out=38795 cached=4152983 tools=47 5m58s tree=changed conf=changed)`. **Approve**, medium-high confidence.
+  - P2, accepted: the sandbox's new first payer is #1915's branch (a chain that offers no sponsor), not #1891's; F4 and recon rewritten, conclusion unchanged.
+  - P3, accepted: Phase 2 step 3's runtime goes in the commit message, the lessons and the PR body; no test-file edit.
+  - `tree=changed`, attributed to this session: the candidate builds rewrite `apps/extension/package.json` while they run and restore it, and the recording run wrote the untracked `v1.4.0.storage.json` (17:19:03 UTC); `git status` after the call showed only that file.
+  - `conf=changed`, attributed to another session on the shared clone: the listing showed only the common `.git/config` (mtime 17:17:41.836 UTC). PR #2079 merged at 17:17:01; the canonical `dev` fast-forwarded at 17:17:30 (`pull --ff-only -q`); at 17:17:41.82-.84 `.git/worktrees/`, `packed-refs` and `config` were rewritten together, a worktree teardown deleting its branch and the branch's section. Gemini's 46 commands, parsed from its log, hold no git write and no file write (only `2>/dev/null` redirects), and its tools were reads. The config holds only `branch.*.{remote,merge}`, `remote.origin.*` and `core.*` with `core.hooksPath = .githooks`; the hooks dir was not listed as changed.
