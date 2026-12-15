@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test"
-import { main, nextPage, type PruneIO, realPruneIO } from "./prune-nightlies-run"
+import { main, nextPage, type PruneIO, READ_BACK_WAITS_MS, realPruneIO } from "./prune-nightlies-run"
 
 const nights = (count: number, start = 26200): string[] => Array.from({ length: count }, (_, i) => `v0.30.2-nightly.${start + i}`)
 
@@ -8,12 +8,13 @@ interface World {
 	tags: Set<string>
 	calls: string[]
 	logs: string[]
+	sleeps: number[]
 	/** Overrides one call, keyed `<method> <target>`. */
 	fail?: Record<string, () => unknown>
 }
 
 function world(tags: readonly string[]): World {
-	return { releases: new Map(tags.map((tag, i) => [i + 1, tag])), tags: new Set(tags), calls: [], logs: [] }
+	return { releases: new Map(tags.map((tag, i) => [i + 1, tag])), tags: new Set(tags), calls: [], logs: [], sleeps: [] }
 }
 
 function io(w: World): PruneIO {
@@ -29,6 +30,7 @@ function io(w: World): PruneIO {
 		tagExists: async (tag) => record(`read tag ${tag}`, () => w.tags.has(tag)),
 		deleteRelease: async (id) => record(`delete release ${id}`, () => void w.releases.delete(id)),
 		deleteTag: async (tag) => record(`delete tag ${tag}`, () => void w.tags.delete(tag)),
+		sleep: async (ms) => void w.sleeps.push(ms),
 		log: (message) => void w.logs.push(message),
 	}
 }
@@ -56,6 +58,8 @@ describe("prune-nightlies-run", () => {
 		])
 		expect([...w.tags]).toEqual(tags.slice(1))
 		expect([...w.releases.values()]).toEqual(tags.slice(1))
+		expect(w.sleeps).toEqual([])
+		expect(w.logs).toEqual(["1 nightly name(s) past the newest 14: v0.30.2-nightly.26200", "deleted v0.30.2-nightly.26200"])
 	})
 
 	test("finishes a tag an interrupted run left without its release", async () => {
@@ -87,13 +91,56 @@ describe("prune-nightlies-run", () => {
 		expect(w.logs.at(-1)).toBe("::error::prune stopped at v0.30.2-nightly.26200: release 1 now holds v0.30.2")
 	})
 
-	test("fails when a deleted release or tag reads back", async () => {
-		for (const key of ["delete release 1", "delete tag v0.30.2-nightly.26200"]) {
+	test("waits out a read-back that trails an accepted delete, through the last read", async () => {
+		const tag = "v0.30.2-nightly.26200"
+		for (const { read, what, present, gone, stale } of [
+			{ read: `read tag ${tag}`, what: tag, present: true, gone: false, stale: 2 },
+			{ read: `read tag ${tag}`, what: tag, present: true, gone: false, stale: READ_BACK_WAITS_MS.length },
+			{ read: "read release 1", what: "release 1", present: tag, gone: null, stale: 1 },
+		]) {
+			const w = world(nights(15))
+			const deletion = read.replace("read", "delete")
+			// Present until the delete, then `stale` reads that answer from before it, then gone.
+			let trailing = stale
+			w.fail = { [read]: () => (!w.calls.includes(deletion) || trailing-- > 0 ? present : gone) }
+			expect(await main(["--apply"], io(w)), `${read} ${stale}`).toBe(0)
+			const waits = READ_BACK_WAITS_MS.slice(0, stale)
+			expect(w.sleeps, `${read} ${stale}`).toEqual(waits)
+			expect(w.logs.slice(1), `${read} ${stale}`).toEqual([
+				`${what} still read present after its deletion, then gone after waiting ${waits.reduce((sum, ms) => sum + ms) / 1000} s`,
+				`deleted ${tag}`,
+			])
+		}
+	})
+
+	test("fails when a deleted release or tag still reads present past a minute", async () => {
+		for (const [key, reads] of [
+			["delete release 1", "read release 1"],
+			["delete tag v0.30.2-nightly.26200", "read tag v0.30.2-nightly.26200"],
+		]) {
 			const w = world(nights(15))
 			w.fail = { [key]: () => undefined }
 			expect(await main(["--apply"], io(w)), key).toBe(1)
 			expect(w.logs.at(-1), key).toMatch(/still exists after its deletion$/)
+			expect(w.sleeps, key).toEqual([...READ_BACK_WAITS_MS])
+			expect(w.calls.slice(w.calls.indexOf(key) + 1), key).toEqual(Array(READ_BACK_WAITS_MS.length + 1).fill(reads))
 		}
+		// The last two reads come a minute or more after the first.
+		expect(READ_BACK_WAITS_MS.slice(0, -1).reduce((sum, ms) => sum + ms)).toBeGreaterThanOrEqual(60_000)
+	})
+
+	test("a failed read-back stops the run at once, never read as present", async () => {
+		const tag = "v0.30.2-nightly.26200"
+		const w = world(nights(15))
+		w.fail = {
+			[`read tag ${tag}`]: () => {
+				if (w.calls.includes(`delete tag ${tag}`)) throw new Error(`GET git/ref/tags/${tag}: HTTP 502`)
+				return true
+			},
+		}
+		expect(await main(["--apply"], io(w))).toBe(1)
+		expect(w.sleeps).toEqual([])
+		expect(w.logs.at(-1)).toBe(`::error::prune stopped at ${tag}: GET git/ref/tags/${tag}: HTTP 502`)
 	})
 
 	test("refuses an unknown argument before reading anything", async () => {
