@@ -62,10 +62,10 @@ jobs:
       shard_label: ${{ matrix.shard.label }}
       retry: ${{ inputs.retry }}
       # Exactly the files the jobs below run: one left in the pool would run twice.
-      exclude_files: "tests/e2e/network/fee-methods.test.ts tests/e2e/network/selfpay-phase.test.ts tests/e2e/network/concurrent-sendtx-confirm.test.ts tests/e2e/network/transfers.test.ts tests/e2e/network/tx-sendTx-default.test.ts tests/e2e/network/frozen-account-canary.test.ts tests/e2e/network/passkey-execution-canary.test.ts tests/e2e/network/delete-after-prove.test.ts tests/e2e/network/same-token-concurrent-sends.test.ts tests/e2e/network/send-chaos.test.ts tests/e2e/network/snack-placement.test.ts tests/e2e/network/failed-send-check.test.ts"
+      exclude_files: "tests/e2e/network/fee-methods.test.ts tests/e2e/network/selfpay-phase.test.ts tests/e2e/network/concurrent-sendtx-confirm.test.ts tests/e2e/network/transfers.test.ts tests/e2e/network/tx-sendTx-default.test.ts tests/e2e/network/frozen-account-canary.test.ts tests/e2e/network/passkey-execution-canary.test.ts tests/e2e/network/private-fpc-canary.test.ts tests/e2e/network/delete-after-prove.test.ts tests/e2e/network/same-token-concurrent-sends.test.ts tests/e2e/network/send-chaos.test.ts tests/e2e/network/snack-placement.test.ts tests/e2e/network/failed-send-check.test.ts"
       proverless: true
 
-  # fee-methods (four real fee-juice flows, about 6 minutes) queued enough proving to push the next
+  # fee-methods (several real fee-juice flows) queued enough proving to push the next
   # file on its shard past its waitForPgResult budgets. selfpay-phase (about ten dApp sends across
   # two accounts and three fee routes) shares the runner so the L1 dev-key bridges stay serialized.
   network-e2e-heavy:
@@ -107,10 +107,10 @@ jobs:
       proverless: true
 
   # The only prover-ON job: real proving for the wallet send (transfers), the dApp send the node
-  # validates (tx-sendTx-default), the address-freeze and passkey execution canaries, and deleting
-  # a profile while bb.js holds its CRS store open (delete-after-prove). A fake proof would green a
-  # frozen artifact the prover can no longer prove (CLAUDE.md "Account-address freeze"); a red canary
-  # on either browser holds an Aztec bump.
+  # validates (tx-sendTx-default), the address-freeze, passkey and PrivateFPC execution canaries, and
+  # deleting a profile while bb.js holds its CRS store open (delete-after-prove). A fake proof would
+  # green a frozen artifact the prover can no longer prove (CLAUDE.md "Account-address freeze"); a red
+  # canary on either browser holds an Aztec bump.
   network-e2e-canary:
     name: canary / real-proving
     uses: ./.github/workflows/_extension-network-e2e.yml
@@ -119,7 +119,7 @@ jobs:
       browser: ${{ inputs.browser }}
       shard_label: "canary"
       retry: ${{ inputs.retry }}
-      test_files: "tests/e2e/network/transfers.test.ts tests/e2e/network/tx-sendTx-default.test.ts tests/e2e/network/frozen-account-canary.test.ts tests/e2e/network/passkey-execution-canary.test.ts tests/e2e/network/delete-after-prove.test.ts"
+      test_files: "tests/e2e/network/transfers.test.ts tests/e2e/network/tx-sendTx-default.test.ts tests/e2e/network/frozen-account-canary.test.ts tests/e2e/network/passkey-execution-canary.test.ts tests/e2e/network/private-fpc-canary.test.ts tests/e2e/network/delete-after-prove.test.ts"
       disable_presto: ${{ inputs.disable_presto }}
 
   # The PR lanes and release replay two fixed seeds, each from the nightly run beside it; the

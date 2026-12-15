@@ -5,9 +5,10 @@
  * key to the bare position when only one dependent exists — and no package of the retired `@aztec`
  * scope is locked at all. Runtime resolution must agree: every consumer, and
  * everything that must share its generation, reaches one physical copy of each Aztec package.
- * A package's exact-pinned Aztec PEER only re-binds to the workspace line when the consuming
- * workspace DECLARES that package at the pinned version; otherwise it silently nests its own copy,
- * which is why every peer is checked from every consumer rather than a sample.
+ * A package's exact-pinned Aztec PEER binds to the copy already in the consuming workspace's tree,
+ * whatever its version (Bun 1.4.2 only warns `incorrect peer dependency`), and nests its own copy
+ * only where the tree has none, which is why every peer is checked from every consumer rather than
+ * a sample.
  *
  * One generation in the prover path is load-bearing: upstream's `getVKIndex` discriminates with
  * `instanceof` and silently mis-resolves when two copies of
@@ -129,7 +130,7 @@ for (const [ws, meta] of Object.entries(lock.workspaces)) {
 	}
 	for (const held of HELD_ROOTS) {
 		if (!declared[held]) continue
-		// A held package's exact-pinned peers only rebind when this workspace declares them.
+		// A held package's exact-pinned peers bind to this workspace's copy when its tree holds one.
 		for (const spec of aztecDepsOf(held, "peerDependencies")) {
 			checks.push({ consumer: ws, chain: [held], spec, want: lineOf(spec) })
 		}

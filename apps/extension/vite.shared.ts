@@ -1,4 +1,5 @@
 import { fileURLToPath, URL } from "node:url"
+import { PRIVATE_FPC_FILES } from "@nulo/aztec-runtime/held-artifacts"
 import { resolvePackageAsset } from "@nulo/resolve-asset"
 import type { InlineConfig } from "vitest/node"
 import packageJson from "./package.json" with { type: "json" }
@@ -61,7 +62,7 @@ export const sharedDefine: Record<string, string> = {
 /** Contract-artifact aliases (bypass each package's `exports`), shared by the
  *  build + unit configs. */
 export const artifactAliases: Record<string, string> = {
-	"@private-fpc-artifact": resolvePackageFile("@alejoamiras/private-fee-juice", "target/private_contract-PrivateFPC.json"),
+	"@private-fpc-artifact": resolvePackageFile(PRIVATE_FPC_FILES.pkg, PRIVATE_FPC_FILES.artifact),
 	"@wonderland-token-artifact": resolvePackageFile("@aztec-foundation/aztec-standards", "artifacts/target/token_contract-Token.json"),
 }
 

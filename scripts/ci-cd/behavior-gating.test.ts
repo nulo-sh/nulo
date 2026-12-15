@@ -1612,10 +1612,11 @@ describe("network lane", () => {
 		.sort()
 		.map((name) => `tests/e2e/network/${name}`)
 
-	test("the two execution canaries are on disk", () => {
+	test("the three execution canaries are on disk", () => {
 		expect(canaryFiles).toEqual([
 			"tests/e2e/network/frozen-account-canary.test.ts",
 			"tests/e2e/network/passkey-execution-canary.test.ts",
+			"tests/e2e/network/private-fpc-canary.test.ts",
 		])
 	})
 

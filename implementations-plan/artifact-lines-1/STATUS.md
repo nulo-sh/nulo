@@ -1,0 +1,17 @@
+# Status
+
+- 2026-12-11 phase 0.75: adopted worktree `artifact-lines-1`; recon written (`recon.md`).
+- 2026-12-11 deep step 1: main draft written; Codex and Gemini independent drafts running.
+- 2026-12-11 deep step 1: Codex and Gemini drafts in (both pick D); consolidated draft written; Fable draft running.
+- 2026-12-11 deep step 2: consolidated plan.md + decision ledger; step 3 contradiction check running (Codex, Gemini; Fable next).
+2026-12-11T15:29:39Z step 3 contradiction check closed; step 4 triple audit
+2026-12-11T15:58:16Z step 4 triple audit closed; step 5 final fresh passes
+2026-12-11T16:10:12Z step 5 final passes closed: codex approve, gemini approve
+2026-12-11T16:10:57Z approval gate: plan staged, check:plans green
+- 2026-12-11T18:25:01Z revision 2: owner answers applied (D1, D3 reversed); plan and OWNER-ASKS rewritten; review next
+- 2026-12-11T18:45:14Z revision 2 review closed: Gemini approve; Codex conditional (Q4-2 disposition), applied; awaiting owner
+- 2026-12-14T12:52:53Z build: owner answers O7, O8 recorded (D19); merged dev 0b37c28e8; Arc 1 starts
+- 2026-12-14T13:18:13Z arc 1: phases 1.1-1.2 committed; gate G green but test:release's 7 zip tests (no zip on host); proverless fee-methods+selfpay-phase Chrome green
+- 2026-12-14T13:45:28Z arc 1: review round 1 (codex, gemini: conditional approve) fixed; canary prover-ON green on Chrome (93 s) and Firefox (119 s)
+- 2026-12-14T13:47:09Z arc 1: review converged (round 2: codex approve, gemini approve)
+- 2026-12-14T13:55:10Z arc 1: merged dev 7bab9c89e; lint, typecheck, ci-gating, check:plans green; test:all one load timeout in log-payload-ban (passes alone)
