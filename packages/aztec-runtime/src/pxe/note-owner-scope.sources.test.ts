@@ -8,6 +8,7 @@
  */
 import { readFileSync } from "node:fs"
 import { resolvePackageAsset } from "@nulo/resolve-asset"
+import { PRIVATE_FPC_FILES } from "./held-artifacts"
 import { describe, expect, test } from "vitest"
 
 const read = (pkg: string, path: string) => readFileSync(resolvePackageAsset(pkg, path, { from: import.meta.url }), "utf8")
@@ -93,7 +94,7 @@ async function unusedHelper(utilityExecutor, syncStateFunctionCall, scope) {
 const RECEIPT_CLASSES = [
 	["aztec-standards Token", "@aztec-foundation/aztec-standards", "artifacts/target/token_contract-Token.json"],
 	["noir-contracts Token", "@aztec-labs/noir-contracts.js", "artifacts/token_contract-Token.json"],
-	["PrivateFPC", "@alejoamiras/private-fee-juice", "target/private_contract-PrivateFPC.json"],
+	["PrivateFPC", PRIVATE_FPC_FILES.pkg, PRIVATE_FPC_FILES.artifact],
 ] as const
 
 function embeddedSource(pkg: string, path: string, suffix: string): string {

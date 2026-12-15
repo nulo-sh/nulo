@@ -207,7 +207,7 @@ jobs:
     with:
       ref: ${{ needs.resolve.outputs.sha }}
       shard_label: "canary-wasm"
-      test_files: "tests/e2e/network/transfers.test.ts tests/e2e/network/tx-sendTx-default.test.ts tests/e2e/network/frozen-account-canary.test.ts tests/e2e/network/passkey-execution-canary.test.ts tests/e2e/network/delete-after-prove.test.ts"
+      test_files: "tests/e2e/network/transfers.test.ts tests/e2e/network/tx-sendTx-default.test.ts tests/e2e/network/frozen-account-canary.test.ts tests/e2e/network/passkey-execution-canary.test.ts tests/e2e/network/private-fpc-canary.test.ts tests/e2e/network/delete-after-prove.test.ts"
       disable_presto: true
 
   # rpc-failover-chaos.test.ts at one fixed seed, proverless on Chrome, beside the lane's send chaos

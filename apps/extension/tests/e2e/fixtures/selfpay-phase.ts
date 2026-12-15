@@ -8,13 +8,12 @@
  */
 import { AztecAddress } from "@aztec-labs/aztec.js/addresses"
 import { Fr } from "@aztec-labs/aztec.js/fields"
-import { getContractInstanceFromInstantiationParams } from "@aztec-labs/aztec.js/contracts"
 import type { AztecNode } from "@aztec-labs/aztec.js/node"
 import { ProtocolContractAddress } from "@aztec-labs/aztec.js/protocol"
 import type { EmbeddedWallet } from "@aztec-labs/wallets/embedded"
 import { TokenContract } from "@aztec-foundation/aztec-standards/artifacts/src/artifacts/Token.js"
 import { GasFees } from "@aztec-labs/stdlib/gas"
-import { type AztecTestConfig, createSponsoredFeeOptions, createTestWallet, mintPublicTokens } from "./aztec"
+import { type AztecTestConfig, canonicalPrivateFpcInstance, createSponsoredFeeOptions, createTestWallet, mintPublicTokens } from "./aztec"
 import { bridgeForMint } from "./aztec-private-fpc-bridge"
 
 type ScriptWallet = InstanceType<typeof EmbeddedWallet>
@@ -83,7 +82,7 @@ export async function privateFpcInstance(): Promise<{ address: AztecAddress; art
 	const { PrivateFPCContract } = await import("@alejoamiras/private-fee-juice/artifacts/private")
 	// biome-ignore lint/suspicious/noExplicitAny: aztec-stdlib instance mismatch between the FPC package's pinned version and Nulo's
 	const artifact = (PrivateFPCContract as any).artifact
-	const instance = await getContractInstanceFromInstantiationParams(artifact, { salt: new Fr(1n), deployer: AztecAddress.ZERO })
+	const instance = await canonicalPrivateFpcInstance(artifact)
 	return { address: instance.address, artifact, instance }
 }
 

@@ -8,6 +8,9 @@
 	"tests/e2e/network/passkey-execution-canary.test.ts": [
 		"passkey canary — register via PRF ceremony, ctor-deploy with real proof, authwit consume, SW-restart ceremony re-unlock"
 	],
+	"tests/e2e/network/private-fpc-canary.test.ts": [
+		"private-fpc canary — a transfer whose fee PrivateFPC.pay_fee pays, with a real proof the node accepts"
+	],
 	"tests/e2e/network/rpc-failover-chaos.test.ts": [
 		"rpc-failover-chaos — a seeded fault on the primary around a send: one submission, its hash read only where it went, every context served"
 	],

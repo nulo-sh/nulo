@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs"
+import { PRIVATE_FPC_FILES } from "@nulo/aztec-runtime/held-artifacts"
 import { assertPackageIdentity, resolveExportedAsset, resolvePackageAsset } from "@nulo/resolve-asset"
 import { describe, expect, it } from "vitest"
 
@@ -53,7 +54,7 @@ describe("layout identity — extension-anchored", () => {
 	it("contract-artifact aliases resolve from the extension's declared dependencies", () => {
 		expect(
 			existsSync(
-				resolvePackageAsset("@alejoamiras/private-fee-juice", "target/private_contract-PrivateFPC.json", {
+				resolvePackageAsset(PRIVATE_FPC_FILES.pkg, PRIVATE_FPC_FILES.artifact, {
 					from: fromExtension,
 				}),
 			),

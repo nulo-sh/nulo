@@ -133,60 +133,6 @@ test.skipIf(!hasConfig)("transfer with public Fee Juice", { timeout: 300_000 }, 
 	await page.close()
 })
 
-// Same fixture, exercise PrivateFPC.pay_fee path.
-// The fixture pre-funded the PrivateFPC's internal balance for the imported
-// account via bridgeForMint + claim + mint (all from the same-secret script
-// wallet, so msg_sender == claimer). This test verifies the FpcStrategy can
-// spend that balance to sponsor a transfer.
-test.skipIf(!hasConfig)("transfer with private Fee Juice", { timeout: 300_000 }, async ({ feeJuiceImportedExtension }) => {
-	const page = await openPopup(feeJuiceImportedExtension)
-	await waitForHash(page, "#/popup/general")
-
-	await openSend(page)
-	await chooseRecipient(page, feeJuiceImportedExtension.accountAddress)
-
-	// Public→public (the token transfer itself is public; fee payment is what's
-	// private, paid via PrivateFPC's internal FJ balance). Use the polling helper
-	// so we don't no-op while async token-capability flags are still arriving.
-	await setActiveSendType(page, "send-from-type", "public")
-	await setActiveSendType(page, "send-to-type", "public")
-
-	// Wait for amount input to be enabled
-	await page.waitForFunction(
-		() => {
-			const input = document.querySelector('[data-testid="send-amount-input"]') as HTMLInputElement
-			return input && !input.disabled
-		},
-		{ timeout: 60_000, polling: 2_000 },
-	)
-
-	await replaceInputValue(page, '[data-testid="send-amount-input"]', "1")
-
-	// Switch fee method to Private Fee Juice — exercises FpcStrategy paying
-	// via PrivateFPC.pay_fee using the FPC's internal balance. The amount input
-	// enables on the token balance alone, so the fee card's first FPC and
-	// balance read, which the row waits on, can still be in flight here.
-	await selectSendFeeMethod(page, "private")
-	console.log("[fee-methods] Switched to Fee Juice (private)")
-
-	// Wait for re-estimation (private path involves more PXE work — note proofs
-	// for FPC scope, etc. — so allow generous timeout).
-	await page.waitForFunction(
-		() => {
-			const btn = document.querySelector<HTMLButtonElement>('[data-testid="send-submit"]')
-			return Boolean(btn) && !btn?.disabled
-		},
-		{ timeout: 180_000, polling: 3_000 },
-	)
-
-	await submitSend(page)
-
-	await waitForToast(page, "Transaction submitted", 60_000)
-
-	console.log("✓ Transfer with Fee Juice (private) submitted")
-	await page.close()
-})
-
 // Uses feeJuiceImportedExtension. The fixture pre-funds
 // the imported account directly so getGasBalances reads non-zero public AND
 // private FeeJuice (PrivateFPC.balance_of) without UI claim flow.

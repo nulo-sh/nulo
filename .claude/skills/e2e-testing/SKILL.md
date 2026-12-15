@@ -26,7 +26,7 @@ Every suite runs on Chrome (default) and on Firefox (`NULO_E2E_BROWSER=firefox`)
 
 - **A browser difference goes on `BrowserDriver`** (`fixtures/browser/index.ts`), with a Chrome implementation next to the Firefox one. `scripts/e2e/browser-seam.test.ts` rejects a scheme literal, a direct `browser.close()` / `newPage()` / `waitForTarget()`, and any `isFirefox`/`BROWSER` branch under `fixtures/**` or `helpers/**`. A test file may use `isFirefox` to skip itself whole (`describe.skipIf(isFirefox)(CHROME_ONLY.<reason>, …)`), to keep a test headless Chrome cannot set up off Chrome (`describe.skipIf(!isFirefox)(FIREFOX_ONLY.<reason>, …)`), or to state a real difference in an expectation.
 - **Open, navigate, reload, focus, size and click through the helpers**: `newPage`, `gotoExtensionPage`, `reloadExtensionPage`, `bringToFront`, `setViewport`/`viewportOf`, `clickByTestId`/`clickSelector`, `pickFileByTestId`. Each hides a Firefox failure mode that does not look like its cause (a page in a window the wallet opened, a stranded context, a command Firefox refuses on an extension page, a missing user gesture, an unfocused window).
-- **A Chrome-only file is a capability statement, not a quarantine.** The set is two files: `backup-restore-sw-restart` kills the background under an open extension page (Firefox leaves an event page running while one is open), and `import-dead-rpc` redirects over CDP Fetch. The two execution canaries run on both browsers — the passkey one moves its post-kill ceremony to a fresh popup where the driver's `credentialOutlivesPage` says the credential survives the anchor page. Adding a Chrome-only file is the owner's call.
+- **A Chrome-only file is a capability statement, not a quarantine.** The set is two files: `backup-restore-sw-restart` kills the background under an open extension page (Firefox leaves an event page running while one is open), and `import-dead-rpc` redirects over CDP Fetch. The execution canaries run on both browsers — the passkey one moves its post-kill ceremony to a fresh popup where the driver's `credentialOutlivesPage` says the credential survives the anchor page. Adding a Chrome-only file is the owner's call.
 - **`bun run typecheck` checks the e2e tree** (`apps/extension/tsconfig.e2e.json`): it loads Node's types and no Bun types, so a `Bun` global is an error, as it would be at run time. A call form chrome-types leaves out goes in `tests/e2e/chrome-api.d.ts`, never under a `@ts-` directive. Types prove no timing: a spec still has to run.
 - **Red on Firefox only?** Read `document.visibilityState` and `document.hasFocus()` in the page before touching a fixture.
 - **Extension-page errors reach `pageErrors` and `consoleErrors` on Firefox through the driver's relay** (`fixtures/browser/firefox-page-errors.ts`, FIREFOX.md), proved on Firefox 153.0.4 and 158.0 by `page-error-capture.test.ts`. It calls two Firefox internals and fails the launch when either is gone. **A Firefox bump whose arming check or capture test fails is a hold on the bump**, never a `skipIf`, a soft-fail or a removed assertion. An error Firefox now records is a real failure: read its stack URL and text, never filter it.
@@ -121,8 +121,13 @@ trusted to run with `--slots-in-an-epoch 1`), which an `e2e:agent` run never doe
    owner, and writes it with the run id and a run marker to `.e2e-state/ports.json`. The rows go
    when the run ends (an `EXIT` trap, which signals nothing, plus an explicit release before the
    final `exec`); a SIGKILLed run's rows are dropped by the next claim on the host once their owner
-   is dead. The registry lock is shared with `alejoamiras/unleashed`'s writers (`open(..., "wx")`,
-   which break a lock older than 15 s); this client never breaks it and fails closed after 30 s.
+   is dead. Every repository's runs on the host write the registry, so a rewrite takes the host's
+   three locks in order (a kernel lock on `ports.md.lock.db`, then `ports.md.lock`, renewed every
+   5 s, then the directory `ports.lock`), reclaims an abandoned one by the protocol's rules, and fails
+   closed after waiting 20 s for one a live client holds (`tests/e2e/port-registry.ts`; README §
+   Troubleshooting). Its unit tests (`scripts/e2e/port-registry.test.ts`) give every case and child
+   process a registry under a temporary directory: a test that reached `~/.agents` would hold the
+   host's real locks.
 3. Builds the wallet armed: `VITE_LOCAL_NETWORK_RPC_URL` (this sandbox),
    `VITE_NULO_E2E_PRICE_MAP=1`, `VITE_NULO_E2E_MIGRATION_FIXTURE=1`,
    `VITE_NULO_E2E_TOKEN_SEEDS=1` + `_CONFIRM=1`, `VITE_NULO_E2E_CSP_REPORT=1`,
@@ -270,11 +275,11 @@ runtime env var can never arm a build-time flag.
 - **Network** — `pr-extension-network-e2e.yml` → `_extension-network-e2e-lane.yml` → `_extension-network-e2e.yml`.
   Filters: the extension's build inputs and its own `extension-network`; label `e2e:extension-network`. The lane file is the partition every caller runs (both
   PR lanes, the nightly, release's opt-in run); a file moves between the pool and a dedicated job there alone. Lanes: 7 vitest shards (`--shard=N/7`, split by the timings record, proverless, retry 0,
-  the 12 dedicated files excluded); three heavy lanes (`fee-methods` + `selfpay-phase`,
+  the 13 dedicated files excluded); three heavy lanes (`fee-methods` + `selfpay-phase`,
   `concurrent-sendtx-confirm` + `same-token-concurrent-sends`, and `snack-placement` + `failed-send-check`,
   proverless); the **canary** lane prover-ON with the SHA-256-pinned
   `presto-server` and `VITE_NULO_PRESTO_REQUIRED=1` (`transfers`, `tx-sendTx-default`,
-  `frozen-account-canary`, `passkey-execution-canary`, `delete-after-prove`) — a canary run with zero `Proving succeeded` lines fails; the
+  `frozen-account-canary`, `passkey-execution-canary`, `private-fpc-canary`, `delete-after-prove`) — a canary run with zero `Proving succeeded` lines fails; the
   `disable_presto` dispatch input (or the `NULO_E2E_DISABLE_PRESTO` variable) is the
   rollback to WASM. The **chaos** lane replays two fixed `send-chaos` seeds (one matrix leg each, proverless,
   retry 0; the nightly hands its own seed and runs `chaos / sends` instead); a red seed is fixed or proven a flake by replaying it (a re-run of the leg does), never given
