@@ -1,113 +1,130 @@
 # Owner asks — artifact-lines-1
 
-Revision 2 of the plan, after your answers of 2026-12-11. Answered and withdrawn asks come first, with
-your words; then the open ones (O9 to O12, then O2 and O3), each in plain words with options and a
-recommendation. Arcs 1–2 (the freeze work) are approved and being built; Arcs 3–5 start once O9 to O12
-are answered, on the plan re-confirmed then.
+Revision 3 of the plan, after your answers of 2026-12-14 and 2026-12-15. The freeze work (Arcs 1–2) is
+on `dev`: #2067 pinned the frozen PrivateFPC file and proved it pays a fee with real proofs; #2070 held
+the 6.0.0 token contract and read its class from the pinned file. The download work (Arcs 3–4) is
+re-cut for your answers and starts once you re-confirm this revision and answer O13. Open asks, in the
+order they block: **O13** (a size ceiling), **the public sentences** (the second half of O11), **O12**
+(six screen texts, with pictures), then **O2** and **O3**.
 
 ## Answered
 
-- **O1, how the wallet gets a later release's token code — answered.** "Download beside the list, but we
-  should have one pointer per version, bc if not it will be huge." The plan now uses B: the signed list
-  gets one entry per token contract version (class), naming one file; no code or pointer per token.
-- **O5, your `private-fee-juice` package — answered.** "Read my previous answer", that is O6's: "I need to
-  freeze the artifact on private-fee-juice, and just update it's javascript part." The plan's § Handoff
-  lists, as data for your repository, the exact bytes every release must keep, the sentence in
-  `canonical-deployment.json` to replace, and the test the package should carry. No session of this
-  program touches that repository.
-- **Approval — answered with a request to adjust.** "Read my previous messages, and adjust the plan if
-  needed?" The plan was adjusted (revision 2); your O7 answer approves Arcs 1–2.
-- On timing, earlier the same day: "yeah, no bump until 6.2.0 aztec.js exists, but all the other work we've
-  talked about (freezing artifacts) should go in either way. I had been postponing it." Arcs 1–2 ship now,
-  on 6.0.0; the bump is not an arc.
-
-- **O7, the store-policy risk and when to build the download — answered.** "Freeze, then build download":
-  option B. Arcs 1–2 now; the download (Arcs 3–4) right after, declared at the next store submission
-  with the rejection risk accepted. It still needs your answers to O9 (a second offline key), O10 (where
-  files live), O11 (what the download reveals, and the store and Privacy Policy wording) and O12 (six
-  screen texts).
-- **O8, what your fee package declares when the Aztec line moves — answered.** "I did not understand this.
-  But my idea is to release private-fee-juice for example on 6.1.0 or 6.2.0 aztecjs, but keeping a frozen
-  artifact per/release, so maybe a release has a folder that has version/6.0.0 version/6.1.0 bc its very
-  important that all users of the package use the same version so they share the anonimity set". And on
-  who changes the package: "I'll do it myself". Read as: you release the package once per Aztec line; a
-  release may carry one folder per compiled contract version; every user of the package must use the
-  same contract version, since the address is the anonymity set. The wallet pins exactly one version,
-  today's 6.0.0 file, wherever a later release puts it: the path lives in one place, so a release that
-  moves the file changes that path and no digest, class id or address (plan, D19). A second compiled
-  version would be a second address and a second anonymity set.
+- **O1, how the wallet gets a later release's token code.** "Download beside the list, but we should have
+  one pointer per version, bc if not it will be huge." One list entry per contract version, naming one file.
+- **O5 and O6, your fee package.** "Read my previous answer"; "Do we then need to do this? If I'm the owner
+  of private-fee-juice, maybe there is a better way? And actually I need to freeze the artifact on
+  private-fee-juice, and just update it's javascript part. Thoughts? " The package keeps its frozen file;
+  the wallet pins it (shipped in #2067). O6 was withdrawn.
+- **Approval and timing.** "Read my previous messages, and adjust the plan if needed?" and "yeah, no bump
+  until 6.2.0 aztec.js exists, but all the other work we've talked about (freezing artifacts) should go in
+  either way. I had been postponing it."
+- **O7.** "Freeze, then build download": the download is declared at the next store submission, with the
+  rejection risk accepted.
+- **O8.** "I did not understand this. But my idea is to release private-fee-juice for example on 6.1.0 or
+  6.2.0 aztecjs, but keeping a frozen artifact per/release, so maybe a release has a folder that has
+  version/6.0.0 version/6.1.0 bc its very important that all users of the package use the same version so
+  they share the anonimity set", and "I'll do it myself". The wallet pins one file, wherever a release puts it.
+- **O9, limiting the list key (2026-12-14, then 2026-12-15).** First: "None of all of that? Just sign with
+  the same key we always sign? I dont understand". Put again in plain words as one package, then: "Auto,
+  same key", and, told that every wallet would then download every listed contract and that this replaces
+  "Only when added": "token downloads: yes, key signs code too." Recorded as: no second key, no waiting
+  for a person to add the token; the usual list key signs contract entries; listed tokens of a new contract
+  version appear on their own; you accepted the stated risk. The plan's § Security R3 now states that risk
+  in full, who holds the key today, and every limit that still applies.
+- **O10, where files are kept (2026-12-14).** "One shared copy (Recommended)": one copy per device,
+  outside every profile.
+- **O11, when the wallet downloads.** First (2026-12-14): "Only when added". Superseded by your later
+  words of 2026-12-15 above: every wallet downloads every listed contract it can run, soon after a list
+  naming a new one arrives.
 
 ## Withdrawn
 
-- **O6, where the playground gets the PrivateFPC artifact — withdrawn.** "Do we then need to do this? If
-  I'm the owner of private-fee-juice, maybe there is a better way? And actually I need to freeze the
-  artifact on private-fee-juice, and just update it's javascript part. Thoughts? " The package stays, so
-  the playground keeps importing it and the rule in `CLAUDE.md` stays as written. My thoughts are the plan's
-  § PrivateFPC: your model works, the wallet adds pins that catch any byte change, and O8 is the one thing
-  left to decide about the package.
-- **O4, when a new token release enters the bundle — withdrawn.** Under B a new release enters the list,
-  and every list publish already waits for your approval. Its Send-screen part moved to O12.
+- **O4, when a new token release enters the bundle.** Under your O1 answer it enters the list, and every
+  list publish already waits for your approval.
+- **O6**, above.
 
 ## Decided in the plan, yours to overrule
 
-- **The 6.0.0 Token stays built into the extension.** All seven listed tokens use it, so a new install
-  shows them with no download and offline. It costs about 3 % of the download, already paid.
-- **It is frozen by holding `@aztec-foundation/aztec-standards` at 6.0.0, not by copying the file in.** The
-  package has no dependencies and an npm version never changes; the same pins catch any change. This is
-  your PrivateFPC reasoning applied to the Token.
+- The 6.0.0 token contract stays built into the extension, frozen by holding its package at 6.0.0.
+- **Your approval now covers the contract entries.** With no second key, your approval of each list
+  publish is the main check. The plan makes the signing step refuse any contract entry the review summary
+  you approved did not show, and makes the summary say, for each new one, "every wallet will download this
+  file and run its code". It also refuses a file that differs from the one the token's npm release ships.
+- The permanent record of which file each contract version had lives in the wallet's own storage, outside
+  every profile, beside the list it came from; the files themselves live in the browser's file storage.
+  Neither goes into a backup; resets keep both. The record remembers which key named each file, so a
+  release that retires a stolen key also forgets what that key named.
+- **What a retired key leaves behind.** If a stolen key ever named a doctored file for a contract version,
+  the profiles that loaded it keep that copy (Aztec's private store keeps the first copy it is given), so
+  the genuine file of that version stays unusable there until that network's data is reset. The plan
+  records this as a known limit rather than build a repair path for an event that has not happened.
 
-## O9. Limiting what the token list's key can do once it can name contract code
+## O13. A ceiling on what one list can make every wallet download (new)
 
-Today the list's signing key can only point at token contracts whose code ships inside Nulo. Under B, the
-key, with the server, can make every wallet download a contract of its choosing and run it with no click,
-because listed tokens are added to every profile automatically: reading the token's name, symbol, decimals
-and balance runs the contract's code under the person's account, and the symbol check happens only after.
-That code stays inside the contract sandbox, but it reads what any contract can read and can leak it
-through the node queries it makes. It also decides what the wallet shows for that token: any balance, any
-incoming transfers, and what Send's ordinary-looking transfer really does. A send still needs approval in
-its window.
+With the usual key signing code, nothing but the list's own limits caps how much a bad list (a stolen key,
+or a publish gone wrong) makes every device download and keep. Revision 2 allowed up to 8 contract
+versions of up to 16 MiB each: 128 MiB per device. One contract version is about 5 MB, and about one new
+version arrives per Aztec release.
 
-- **A (recommended): a second key, kept offline, must also sign every contract entry.** The online key
-  that signs routine list updates can then no longer add code. You sign once per new token release (about
-  once per Aztec line), the same way as the recovery key.
-- **B: downloaded contracts run nothing until the person adds that token themselves.** Listed tokens of a
-  new release stop appearing automatically; they would be offered instead, which changes Holdings.
-- **C: each Nulo release lists the exact files it accepts.** The list can only choose among them, so the
-  download only saves size and a new token release needs a Nulo release.
+- **A: keep revision 2's ceilings.** 8 versions, 16 MiB each.
+- **B (recommended): at most 4 versions of at most 8 MiB each.** The largest contract file measured is
+  7.5 MB. A quarter of A's worst case, and half the size one file can put through the wallet's internal
+  messaging; nothing a person sees changes, and four versions leave room for several Aztec releases at once.
+- **C: B, plus a 7-day wait.** A device runs a newly listed contract only after its list has named it for
+  7 days on that device, the same gate you set on npm packages. A stolen key's code then waits a week,
+  which gives a chance to ship a Nulo release that drops the key first (store review usually takes days,
+  never guaranteed). The cost: tokens of a new contract version
+  appear a week late, and on a new device a week after install, which includes the default tokens on a
+  network whose tokens all use a listed contract.
 
-## O10. Where downloaded contract files are kept
+B is recommended because it costs nothing a person sees and matches your "Auto" answer; C is the only
+option that changes what a stolen key achieves, and it does so by delaying what you chose to be automatic.
 
-- **A (recommended): one shared copy on the device,** outside every profile, reused by all of them: at most
-  the 8 files the current list names, plus a small permanent record of which file each contract version
-  had, so a later list can never swap one. The files are public and, with O11's A, every wallet holds the
-  same ones, so this reveals nothing beyond the public list. Profile and network resets keep it. A full
-  backup carries a listed contract a profile uses, and leaves it out first when the backup is too large,
-  since the list can supply it again. If an app registered a different copy of that contract in a profile
-  before the list named it, that profile does not use the listed token (Nulo keeps the first copy it was
-  given there).
-- **B: inside each profile's encrypted per-network store.** Downloaded again per profile and network, and a
-  copy an app registered earlier would win over the signed one.
-- **C: a new encrypted storage entry per profile.** One more stored format to version and migrate,
-  downloaded again per profile.
+## The public sentences (the second half of O11)
 
-## O11. What the download reveals, and the new public wording
+Your answers change what Nulo tells both stores and its users: the token list can now name contract code,
+signed with the usual key, which runs when the wallet reads a listed token, with no prompt. Every public
+text that says otherwise changes together, so none contradicts another. The plan's § g holds the exact
+drafts, for your sign-off sentence by sentence; no file changes before it:
 
-- **A (recommended): every wallet downloads every listed contract it can run,** soon after a list naming a
-  new one arrives. Every wallet then asks for the same files, so the server learns nothing about what a
-  person holds. About 2 MB per new token release per device, once.
-- **B: download only when a person adds such a token.** Smaller, but the request tells the server which
-  kind of token that person adds.
-- **C: download only for the networks a person uses.** In between: the request tells the server which
-  networks are in use.
+- **First, Chrome's yes-or-no "Are you using remote code?".** Both stores define remote code as script or
+  WebAssembly the browser runs, which the list never sends; Chrome's rules also forbid "an interpreter to
+  run complex commands fetched from a remote source, even if those commands are fetched as data", which
+  is the case a reviewer may read the list as. Recommended: keep "No", with the justification below saying
+  plainly what the list delivers. "Yes" asks Chrome, whose current rules admit no remotely hosted code, to
+  refuse the update. Either way you accepted the rejection risk in O7.
 
-With it, please sign off the drafted sentences in the plan's § g for `store/remote-code.md`, the Chrome
-justification, the Firefox reviewer notes and the Privacy Policy (§ 5.11 and § 13). I recommend a minor
-(material) Privacy Policy version: a new download is "what leaves the device". It blocks nobody and shows
-the usual notice in Settings → About. A patch would only fix wording.
+- **`store/remote-code.md`** (the repository note both store declarations point to): a list can name which
+  contract versions every wallet downloads and runs; the same key signs them; the wallet keeps a file only
+  if its size, fingerprint and contract id match the list, and runs it in the bundled sandbox. A new line
+  says listed tokens run their contract's code under the person's account with no window.
+- **Chrome's remote-code justification** (if you keep "No"): adds
+  that the signed token list names contract files, and that the bytecode it names runs without a user action
+  when the wallet reads a listed token.
+- **Firefox's reviewer notes**: the same, in their words, and "loads no code from the network" becomes
+  "loads no JavaScript or WebAssembly from the network".
+- **`store/listing.md`**: a data-table row for the contract files (where they live, that the device's
+  copy is in no backup while a profile's registered copy travels in its backup like other contract code,
+  downloaded from `tokens.nulo.sh`, never uploaded), and the storage permission's reason names them.
+- **Privacy Policy § 5.11**: the list can name contract files; the wallet downloads each one it can run
+  and does not already hold, keeps it for every profile, uses it only if it matches; reading listed tokens runs that code without
+  a prompt. "Every wallet requests the same file" becomes "every wallet of the same version requests the
+  same files". §§ 2 and 3, the legal basis and the appendix say the same in their places.
+- **Privacy Policy § 13**: "loads no remote code" stays, made precise (no JavaScript or WebAssembly comes
+  from the network); contract code arrives from connected apps and from the list, runs in the sandbox, for
+  a listed token without a prompt; it cannot reach storage, pages or any host but your node, but can carry
+  what it reads about your account in that contract in the queries it makes to that node.
+- **Minor or patch: minor (recommended), 1.3.2 → 1.4.** A new download is "what leaves the device", which
+  the legal README calls material. It blocks nobody (acceptance follows the Terms alone) and shows the
+  usual notice in Settings → About. The policy promises notice before new processing begins, so 1.4 goes
+  live at `nulo.sh/privacy` before the release that downloads reaches users. A patch would claim the change
+  is only wording.
 
 ## O12. What a person sees (Arc 5; nothing is built until you pick)
 
-Today every case below shows "Something went wrong. Try again." when adding a token by address.
+Pictures of each option, drawn with the real screens, are on the picture page. Today every case 1–3 below
+shows "Something went wrong. Try again." when adding a token by address, in Holdings and in the New token
+popup.
 
 1. **Adding a token whose contract file is still downloading.**
    - "Getting this token's contract. Try again in a minute." (recommended)
@@ -119,13 +136,18 @@ Today every case below shows "Something went wrong. Try again." when adding a to
    - "This token's contract file didn't download. Try again later."
 3. **The list names a contract this version of Nulo cannot run** (a newer Aztec version, or a file that
    failed its check).
-   - "This token needs a newer version of Nulo." (recommended)
+   - "This token needs a newer version of Nulo." (recommended: the common case is a newer Aztec version)
    - "Nulo can't run this token's contract version."
    - "Nulo doesn't support this token's contract version yet."
 4. **Send's note "Nulo can't check this token's contract. What a send publishes depends on its code."**
    for tokens of a listed contract.
-   - Drop it, as for the built-in Token (recommended with O9's A, since you would have signed the
-     contract yourself).
+   - **Drop it, as for the built-in token (recommended, for a new reason).** Revision 2 recommended
+     dropping it because you would sign each contract with a second key. With no second key, dropping it
+     means trusting a contract your approved list names the way a release's built-in contract is trusted:
+     what a send publishes still depends on that contract's code, which your approval chose. The note
+     cannot tell a contract you approved from one a stolen key listed; it would read the same on both, and
+     on every default token of a new release, teaching people to skip the one line that matters for
+     tokens nobody vouched for.
    - Keep it as it is.
    - Reword it: "This token's contract comes from Nulo's token list."
 5. **Listed tokens of a new release appear a few minutes after the others** (once their file is in).
@@ -137,14 +159,17 @@ Today every case below shows "Something went wrong. Try again." when adding a to
    - A line in Settings → Tokens: "Some listed tokens need a newer version of Nulo."
    - The same line under the token list in Holdings.
 
-## Still open from revision 1 (O2, O3)
+## Still open from revision 1
 
-- **O2, the refusal for a token whose contract Nulo has neither built in nor listed.** Unchanged: keep
-  "Something went wrong. Try again."; say what happened (recommended, for example "Nulo doesn't support
-  this token's contract version yet."); or add what to do ("Open the token's app once to add it.").
-- **O3, the three sample contracts in the bundle.** Unchanged: keep them following each Aztec release
-  (recommended); freeze today's three and keep each later release's beside them; drop them; or drop only
-  the sample FPC.
+- **O2, the refusal for a token whose contract Nulo has neither built in nor listed.** Keep "Something
+  went wrong. Try again."; say what happened, "Nulo doesn't support this token's contract version yet."
+  (recommended); or add what to do, "Nulo doesn't support this token's contract version yet. Open the
+  token's app once to add it." If you pick the same words for O12-3, the two cases read alike, which is
+  true from the person's side: neither can be added from Nulo alone.
+- **O3, the three sample contracts in the bundle** (a sample token, NFT and fee payer that ship with each
+  Aztec release, which apps can use without sending their code). Keep them following each Aztec release
+  (recommended: nobody is known to hold value in them on a public network); freeze today's three and keep
+  each later release's beside them; or drop them (all three, or only the sample fee payer).
 
 ## At the bump, not now
 

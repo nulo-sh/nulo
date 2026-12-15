@@ -170,3 +170,58 @@ PrivateFPC package stays and freezes its own artifact). Evidence gathered for th
   1.2); the disposition corrected. Not re-verified by a second resume (one per leg, as briefed).
   Gemini: `GEMINI: answered (neon high rev=77abcde in=53804 out=7206 cached=900914 tools=4 1m6s)`, `approve`;
   its note that an on-demand download should join the whole prefetch was applied (§ c).
+
+## Revision 3 (2026-12-15, after the owner's answers to O9–O11)
+
+Facts re-read at dev `e18514c70` for the revision (one Sonnet explorer for storage, resets and
+backups; the driver checked each cited line):
+
+- **Who holds the routine key.** `nulo-ci-1` is the `TOKEN_LIST_SIGNING_KEY` secret of the `token-list`
+  environment, read in one step of `sign`, which runs from `dev` after the owner approves the run
+  (`publish-token-list.yml:13-16,69-104`); the seed also lives in the owner's 1Password vault
+  (`infra/token-list/README.md` § Keys). `nulo-recovery-1` is offline. A release that drops a key
+  discards a kept list it signed (`packages/token-list/src/keys.ts:9`, `token-list/service.ts:184-196`);
+  until then the leaked key verifies, and no sequence the recovery key signs can be guaranteed above one
+  the leaked key signs.
+- **What the approval binds today.** `prepare` summarizes and `sign` refuses any other
+  `listSha256({ tokens, flagged, priceFeeds })` (`summary.ts:189`, `sign.ts:23-24,77`,
+  `--expect-tokens-sha256`). A class entry outside that digest would be signed unreviewed, so the revision
+  extends it (D24).
+- **Older readers.** Wallet mode ignores unknown keys (`parse.ts:90-96`), accepts an unbundled class at
+  parse (`:190`) and skips it in `selectEntries` before the 16-per-chain cap (`:305-306`); an unknown
+  `format` refuses the list (`:244`); the envelope is capped at 64 KiB (`envelope.ts:15`).
+- **Storage.** The list's state is `nulo:core:token-list`, a plaintext described JSON key
+  (`stored-shapes.ts:244`, census `root-census.test.ts:27`, goldens stamp 0). The registry and its scans
+  cover `chrome.storage.local` only. The offscreen document has no `chrome.storage`
+  (`offscreen/index.ts:94`). Every OPFS removal is under `pxe/` (`opfs-store.ts:245-316`; the orphan sweep
+  `pxe/service.ts:261-297`; chain purge `:770-805`; profile erase `:857-870`). No backup slice names a
+  device-wide root (`backup-migration-registry.ts:204-224`); `account-state` caps at 32 contracts a
+  network and a 40 MiB slice under a 64 MiB file (`normalize.ts:43-60`, `full-backup-helpers.ts:32`).
+  `unlimitedStorage` is granted (`manifest.config.ts:46`).
+- **Decision D20** (the record in `chrome.storage.local`, the files in OPFS): the registry, goldens,
+  census and migration rule bind only `chrome.storage.local`, and the list's trust state already lives in
+  the token-list service; a pair enters the record only after the host verified its file, so a list cannot
+  block a future class by pinning a digest no real file has. Revision 2 had the record in OPFS beside the
+  files, outside every shape guard.
+- **O13.** Revision 2's ceilings (8 classes × 16 MiB) allow 128 MiB per device; about one class arrives
+  per Aztec line (I3). A 7-day first-seen wait was weighed: it is the only cheap bound that changes what a
+  stolen key achieves (a release can drop the key first), but it delays every new device, including the
+  default tokens on a network whose tokens use a listed class. Put to the owner with B recommended.
+- **O12-4 re-judged.** With no second key, dropping the note still holds: its claim would be false for a
+  listed class (the file is checked against the signed list and its class recomputed), it would mark
+  default tokens, and the stolen-key case it would warn about controls the token's name too.
+
+### Revision 3 review (one prompt file to both legs, each resumed once)
+
+- Codex (`gpt-6.1-sol`, high, read-only), session `01a27ad6-244d-…`: conditional approve, F1–F7; round 2
+  conditional approve (items 1–3, 5, 7–10 fixed; 4 a new gap: a delisted class with its file gone could not
+  restore after a chain reset; 6 editorial). Applied; not re-verified by a third call.
+- Gemini: `GEMINI: answered (neon high rev=e18514c-dirty in=587582 out=31629 cached=3749905 tools=98 4m41s tree=changed)`.
+  `tree=changed` attributed: the driver appended to this file during the call; the render subagent's
+  untracked capture kit under `apps/extension/capture/` (scratch, removed before any commit); git config
+  and hooks digests unchanged. Conditional approve, F1–F7; F1 (the record survives rotation), F2 (the
+  message bound), F3 (`own ?? artifact`), F4 (other privacy sections) blocking; all verified and applied.
+- Gemini round 2: `GEMINI: answered (neon high rev=e18514c-dirty in=413736 out=5519 cached=720670 tools=3 1m8s)`,
+  `approve`, editorial carryovers applied.
+- The plan had cited closed known limit #355 (large dApp registrations over the secure-message bound) as
+  if it covered the service worker ↔ host messaging; it does not. Read the issue before citing it.

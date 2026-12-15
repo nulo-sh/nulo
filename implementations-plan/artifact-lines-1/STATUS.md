@@ -18,3 +18,4 @@
 - 2026-12-14T14:33:51Z arc 2: phases 2.1-2.2 committed (gates G, B, proverless and prover-ON e2e green); phase 2.3 docs written
 - 2026-12-14T14:53:46Z arc 2: review round 1 (codex, gemini: conditional approve) fixed; gate G green
 - 2026-12-14T14:56:15Z arc 2: review converged (round 2: codex approve, gemini approve)
+- 2026-12-15T18:05:34Z revision 3: O9-O11 answers recorded (D20-D24); security R3 restated; Arcs 3-4 re-cut; O13 added; review closed (gemini approve; codex conditional, applied); awaiting owner
