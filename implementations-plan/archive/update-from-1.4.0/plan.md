@@ -30,7 +30,7 @@ trunk: dev
 
 # update-from-1.4.0: the update scenarios run from v1.4.0
 
-v1.4.0 shipped on 2026-12-15, so the next promote updates from it (`.claude/skills/release/SKILL.md` § Stable release, step 1). One arc, one PR against `dev`, test files only, closing #2080, in the shape #1903 set for v1.3.0 ([archive](../archive/update-from-1.3.0/plan.md)). Evidence: [recon.md](recon.md).
+v1.4.0 shipped on 2026-12-15, so the next promote updates from it (`.claude/skills/release/SKILL.md` § Stable release, step 1). One arc, one PR against `dev`, test files only, closing #2080, in the shape #1903 set for v1.3.0 ([archive](../update-from-1.3.0/plan.md)). Evidence: [recon.md](recon.md).
 
 ## Outcome & Quality Bar
 
