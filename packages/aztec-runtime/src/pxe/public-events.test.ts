@@ -4,23 +4,25 @@
  * Covers the gate's named scenarios: tag memo; fixture-page decode incl. `from`-sentinel variants;
  * malformed-log skip; NON-monotonic page rejection; cursor-beyond-checkpointed-tip rejection;
  * partial-page `scannedThrough`; empty-page `null`; `fromBlock` honored; cursor zod round-trip;
- * class-id constant matches the bundled artifact; upgraded-class → gate-fails-closed (node-direct).
+ * class id and Transfer selector pinned to independent literals; upgraded-class → gate-fails-closed
+ * (node-direct).
  */
 import { BlockNumber } from "@aztec-labs/foundation/branded-types"
 import { Fr } from "@aztec-labs/foundation/curves/bn254"
 import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
 import { BlockHash } from "@aztec-labs/stdlib/block"
-import { getContractClassFromArtifact } from "@aztec-labs/stdlib/contract"
 import type { AztecNode } from "@aztec-labs/stdlib/interfaces/client"
 import type { LogResult } from "@aztec-labs/stdlib/logs"
 import { TxHash } from "@aztec-labs/stdlib/tx"
-import { TokenContract, TokenContractArtifact } from "@aztec-foundation/aztec-standards/artifacts/src/artifacts/Token.js"
+import { readFileSync } from "node:fs"
 import { describe, expect, test } from "vitest"
+import { STANDARDS_TOKEN_FILES } from "./held-artifacts"
 import {
 	_resetPublicEventMemosForTests,
 	fetchPublicTokenTransferEvents,
 	getBundledTokenClassId,
 	getPublicScanTips,
+	getTransferEventMetadata,
 	getTransferLogTag,
 	PRIVATE_ADDRESS_MAGIC_VALUE,
 	PublicEventCursorSchema,
@@ -418,10 +420,9 @@ describe("getPublicScanTips", () => {
 })
 
 describe("class gate", () => {
-	test("class-id constant matches a fresh recompute from the bundled artifact", async () => {
-		const id = await getBundledTokenClassId()
-		const recomputed = (await getContractClassFromArtifact(TokenContractArtifact)).id
-		expect(id.equals(recomputed)).toBe(true)
+	// The class every listed token runs; `held-artifacts.test.ts` pins the file to the same id.
+	test("the gate admits the held aztec-standards 6.0.0 Token class", async () => {
+		expect((await getBundledTokenClassId()).toString()).toBe("0x2ff0939914ff64bd3f7979926dbe8cf3332bc2fee55928bf3cc9ca802568ea9f")
 	})
 
 	test("standard token (current class == bundled) → standard", async () => {
@@ -487,9 +488,19 @@ describe("class gate", () => {
 	})
 })
 
-describe("Transfer event metadata sanity", () => {
-	test("bundled Token exposes the Transfer event selector 0x70a1894e", () => {
-		expect(TokenContract.events.Transfer.eventSelector.toString()).toBe("0x70a1894e")
-		expect(TokenContract.events.Transfer.fieldNames).toEqual(["from", "to", "amount"])
+describe("Transfer event metadata", () => {
+	// The selector of `Transfer((Field),(Field),u128)`, which every listed token emits: the log tag
+	// derives from it, and the decoder reads the fields in this order.
+	test("the bundled Token's ABI yields the Transfer selector 0x70a1894e and field order", async () => {
+		const { selector, fieldNames } = await getTransferEventMetadata()
+		expect(selector.toString()).toBe("0x70a1894e")
+		expect(fieldNames).toEqual(["from", "to", "amount"])
+	})
+
+	// A static import cannot take its path from the record, so the pins would otherwise follow the
+	// record while the scanner read another file.
+	test("the scanner imports the Token file the held-artifact pins read", () => {
+		const source = readFileSync(new URL("./public-events.ts", import.meta.url), "utf8")
+		expect(source).toContain(`from "${STANDARDS_TOKEN_FILES.pkg}/${STANDARDS_TOKEN_FILES.artifact}"`)
 	})
 })
