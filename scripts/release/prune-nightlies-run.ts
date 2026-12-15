@@ -4,9 +4,9 @@
  *   bun scripts/release/prune-nightlies-run.ts [--apply]
  *
  * Without `--apply` it prints the selection and deletes nothing. Each deletion re-reads its target
- * first and reads it back after, and the run stops at the first failure: a refusal (the tag ruleset,
- * an immutable release) is reported, never worked around, and the next run starts over from the
- * inventories. Environment: GITHUB_REPOSITORY, GH_TOKEN (contents: write).
+ * first and reads it back after until it reads gone, and the run stops at the first failure: a
+ * refusal (the tag ruleset, an immutable release) is reported, never worked around, and the next run
+ * starts over from the inventories. Environment: GITHUB_REPOSITORY, GH_TOKEN (contents: write).
  */
 
 import { type Doomed, KEEP, planPrune, type ReleaseEntry } from "./prune-nightlies"
@@ -23,7 +23,27 @@ export interface PruneIO {
 	tagExists(tag: string): Promise<boolean>
 	deleteRelease(id: number): Promise<void>
 	deleteTag(tag: string): Promise<void>
+	sleep(ms: number): Promise<void>
 	log(message: string): void
+}
+
+/**
+ * The waits between the reads that confirm an accepted deletion. GitHub can answer a read from
+ * state older than a delete it just accepted (the ref endpoint advertises `s-maxage=60`), so only a
+ * target that still reads present after more than a minute counts as not deleted.
+ */
+export const READ_BACK_WAITS_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 16_000, 32_000]
+
+/** Whether `what` still reads present once every wait has passed. */
+async function outlastsDeletion(io: PruneIO, what: string, present: () => Promise<boolean>): Promise<boolean> {
+	let waited = 0
+	for (let reads = 1; await present(); reads++) {
+		if (reads > READ_BACK_WAITS_MS.length) return true
+		await io.sleep(READ_BACK_WAITS_MS[reads - 1])
+		waited += READ_BACK_WAITS_MS[reads - 1]
+	}
+	if (waited > 0) io.log(`${what} still read present after its deletion, gone after ${waited / 1000} s`)
+	return false
 }
 
 /** Why `doomed` could not be pruned; null once it is gone. */
@@ -34,11 +54,12 @@ async function prune(io: PruneIO, { tag, releaseIds }: Doomed): Promise<string |
 		// A release can be retagged after the listing; only the name read now decides.
 		if (held !== tag) return `release ${id} now holds ${held}`
 		await io.deleteRelease(id)
-		if ((await io.releaseTag(id)) !== null) return `release ${id} still exists after its deletion`
+		const release = async () => (await io.releaseTag(id)) !== null
+		if (await outlastsDeletion(io, `release ${id}`, release)) return `release ${id} still exists after its deletion`
 	}
 	if (!(await io.tagExists(tag))) return null
 	await io.deleteTag(tag)
-	return (await io.tagExists(tag)) ? `the tag still exists after its deletion` : null
+	return (await outlastsDeletion(io, tag, () => io.tagExists(tag))) ? `the tag still exists after its deletion` : null
 }
 
 export async function main(argv: readonly string[], io: PruneIO): Promise<0 | 1> {
@@ -121,6 +142,7 @@ export function realPruneIO(repo: string, token: string): PruneIO {
 		tagExists: async (tag) => (await present(`git/ref/tags/${tag}`)) !== null,
 		deleteRelease: (id) => remove(`releases/${id}`),
 		deleteTag: (tag) => remove(`git/refs/tags/${tag}`),
+		sleep: (ms) => Bun.sleep(ms),
 		log: (message) => console.log(message),
 	}
 }
