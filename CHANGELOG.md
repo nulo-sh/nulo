@@ -1,5 +1,129 @@
 # Changelog
 
+## [1.4.0](https://github.com/nulo-sh/nulo/compare/v1.3.0...v1.4.0) (2026-12-15)
+
+
+### Features
+
+* **approval:** placeholder rows show while the wallet reads an authorization's arguments ([#1992](https://github.com/nulo-sh/nulo/issues/1992)) ([8124634](https://github.com/nulo-sh/nulo/commit/81246341bfd0f2783736bf5222280f004294ebaa))
+* **backup:** a full backup's contract part always fits what its import accepts ([#2035](https://github.com/nulo-sh/nulo/issues/2035)) ([7571c77](https://github.com/nulo-sh/nulo/commit/7571c775e08ca82e97eaadc9adb8ec7e0278cb24))
+* **backup:** store each contract class's code once in a full backup ([#2005](https://github.com/nulo-sh/nulo/issues/2005)) ([93394e1](https://github.com/nulo-sh/nulo/commit/93394e1e7f8df6cda5ddc5f31cf9299a95b31d38))
+* **contacts:** a name can't read as an address, and send matches a typed address whole ([#2002](https://github.com/nulo-sh/nulo/issues/2002)) ([0a76b11](https://github.com/nulo-sh/nulo/commit/0a76b115c245de3eddffa6476f2d146aa630e767))
+* **contacts:** a name shaped like an address is refused whatever letters fill it ([#2015](https://github.com/nulo-sh/nulo/issues/2015)) ([cb4e1b8](https://github.com/nulo-sh/nulo/commit/cb4e1b89535b5b658de6e569df78852ea35cc6e2))
+* **contacts:** letters drawn like a dot, a zero or an x count as one in a name's shape ([#2031](https://github.com/nulo-sh/nulo/issues/2031)) ([6f78e23](https://github.com/nulo-sh/nulo/commit/6f78e2381b707136fafde1e385807edec4daca8f))
+* **extension:** draw a listed token's bridge picture as a badge on its mark ([#1905](https://github.com/nulo-sh/nulo/issues/1905)) ([0caecf5](https://github.com/nulo-sh/nulo/commit/0caecf503e136dc63efa955a6e85bea9375b8384))
+* **fees:** mainnet app windows open on public fee juice with send's warning ([#1915](https://github.com/nulo-sh/nulo/issues/1915)) ([f7b78cc](https://github.com/nulo-sh/nulo/commit/f7b78cc5eba05e2ce63b76c7b60446a436483a02))
+* **holdings:** add a token in one press from holdings ([#1892](https://github.com/nulo-sh/nulo/issues/1892)) ([aa68867](https://github.com/nulo-sh/nulo/commit/aa6886781ac2e308c1d69fef0e86a16110b49eaf))
+* **home:** tapping the what's new row also closes it ([#1920](https://github.com/nulo-sh/nulo/issues/1920)) ([f8e75f0](https://github.com/nulo-sh/nulo/commit/f8e75f0a405062b5cfec0d5514f35ac8331ff244))
+* **home:** the total drops the "priced assets only" line ([#1894](https://github.com/nulo-sh/nulo/issues/1894)) ([20ed0cd](https://github.com/nulo-sh/nulo/commit/20ed0cdda6dc355afc3ad6ab09339bd996284bc7))
+* **networks:** a retired chain reads as its network and version ([#1991](https://github.com/nulo-sh/nulo/issues/1991)) ([748ba3d](https://github.com/nulo-sh/nulo/commit/748ba3d54e677cd0afe73503543e983f18a7c2ac))
+* **networks:** a retired network says so, and a network reads by the name you gave it ([#2009](https://github.com/nulo-sh/nulo/issues/2009)) ([2174f62](https://github.com/nulo-sh/nulo/commit/2174f625877ae612b93e3b68aa86d871745ef1b6))
+* **rows:** the hover band runs from edge to edge on home, holdings and history ([#1898](https://github.com/nulo-sh/nulo/issues/1898)) ([6cfb89e](https://github.com/nulo-sh/nulo/commit/6cfb89e57bffcabd6db97f6feb4d594c0c189d93))
+* **send:** "same as last time" leaves for the visit once used or skipped ([#1897](https://github.com/nulo-sh/nulo/issues/1897)) ([93877b8](https://github.com/nulo-sh/nulo/commit/93877b8b132e38488c6a889cb883d1b1f7688c33))
+* **send:** enter in the amount field settles the amount and starts the fee estimate ([#2030](https://github.com/nulo-sh/nulo/issues/2030)) ([74222af](https://github.com/nulo-sh/nulo/commit/74222af7d2a7a01ff560217bfa2fbdca6ecf63ec))
+* **send:** the token picker's rows take the edge-to-edge band ([#1910](https://github.com/nulo-sh/nulo/issues/1910)) ([86a1a96](https://github.com/nulo-sh/nulo/commit/86a1a966f0dc1746f778c6b095a079dfcf0a2461))
+* **token-list:** an entry's optional `bridgeIcon`, signed with the list ([#1904](https://github.com/nulo-sh/nulo/issues/1904)) ([d36fb2c](https://github.com/nulo-sh/nulo/commit/d36fb2c1f0c6dab9722e1b2f5f040d6ae48cde1d))
+* **token-list:** list `rUSDC` (raven house usdc) on alpha mainnet ([#1886](https://github.com/nulo-sh/nulo/issues/1886)) ([b9d0214](https://github.com/nulo-sh/nulo/commit/b9d0214a55474a77b2b9fe56df3ca4d57cc7edf6))
+* **token-list:** shield and raven house badges on `cUSDC`, `cWETH` and `rUSDC` ([#1906](https://github.com/nulo-sh/nulo/issues/1906)) ([c6b1ec1](https://github.com/nulo-sh/nulo/commit/c6b1ec147d029ef6052279c333efb0107213a565))
+
+
+### Bug Fixes
+
+* **approval:** placeholder rows fit a narrow window, and a public grant shows them too ([#2006](https://github.com/nulo-sh/nulo/issues/2006)) ([e1e5ea3](https://github.com/nulo-sh/nulo/commit/e1e5ea3704c28b6702da517508385b98865a4f8e))
+* **ci:** the run certifier reads job logs on gh 2.103 and later ([#2016](https://github.com/nulo-sh/nulo/issues/2016)) ([eef03e7](https://github.com/nulo-sh/nulo/commit/eef03e726366dba55a282fe952c78ddc3af30b6d))
+* **dapp:** `getPrivateEvents` answers decoded events, as the sdk expects ([#2046](https://github.com/nulo-sh/nulo/issues/2046)) ([100771c](https://github.com/nulo-sh/nulo/commit/100771cdc343b5607f8783a71dd67d69dc9e8cd2))
+* **dapp:** a batch carries at most 1,024 calls, and a batch inside a batch is refused ([#1984](https://github.com/nulo-sh/nulo/issues/1984)) ([5a2b43e](https://github.com/nulo-sh/nulo/commit/5a2b43ec1fb875c05b860c97ebe1dd7db7de4dfc))
+* **dapp:** a dapp's open approval windows end when its connection ends ([#2051](https://github.com/nulo-sh/nulo/issues/2051)) ([fe2e3f3](https://github.com/nulo-sh/nulo/commit/fe2e3f3d9b6f191fa452f35e0421eb26001b45dd))
+* **dapp:** a send may use a contract its app registered with a key, when the grant lists it ([#2062](https://github.com/nulo-sh/nulo/issues/2062)) ([003355e](https://github.com/nulo-sh/nulo/commit/003355eaa9dc4881ae7f16175a5eba1c14b322d0))
+* **dapp:** an oversized message ends its session, and developer mode admits larger ones ([#2050](https://github.com/nulo-sh/nulo/issues/2050)) ([ef2a785](https://github.com/nulo-sh/nulo/commit/ef2a7855113ad0944f19d8bb01a262c1c1479644))
+* **dapp:** bind discovery ids to their first tab, category-only log lines ([#1943](https://github.com/nulo-sh/nulo/issues/1943)) ([7a766e6](https://github.com/nulo-sh/nulo/commit/7a766e676bd73e0db0d6b2c7b785014d7643ff5b))
+* **dapp:** pace discovery per tab, keep a bounded set of finished app tasks ([#1949](https://github.com/nulo-sh/nulo/issues/1949)) ([6812f77](https://github.com/nulo-sh/nulo/commit/6812f772faa111687064d9bd095465b85ce7f9de))
+* **dapp:** scope counts in logs, sender-hiding sims on the pxe, tab-bound disconnects ([#1924](https://github.com/nulo-sh/nulo/issues/1924)) ([fe2a125](https://github.com/nulo-sh/nulo/commit/fe2a125243fb1d39af89410b9a98d6b65b5c7a8a))
+* **extension:** the extension pages' policy sets base-uri and form-action ([#2052](https://github.com/nulo-sh/nulo/issues/2052)) ([cecdb2b](https://github.com/nulo-sh/nulo/commit/cecdb2bd59dfc7aff8fc61d86e65bff9751adb86))
+* **fees:** mainnet app windows read fee juice balances fresh, as send does ([#1918](https://github.com/nulo-sh/nulo/issues/1918)) ([a83fca7](https://github.com/nulo-sh/nulo/commit/a83fca7c88cd239ca596d56814f685dbdfa0e5d1))
+* **fees:** the first transaction window opens on private fee juice when it can pay ([#1891](https://github.com/nulo-sh/nulo/issues/1891)) ([b68a66b](https://github.com/nulo-sh/nulo/commit/b68a66b271fa0c5d811fea6a08a01f724c28080b))
+* **incoming:** a health read refused before the first connect is read again ([#2000](https://github.com/nulo-sh/nulo/issues/2000)) ([e885595](https://github.com/nulo-sh/nulo/commit/e8855955ea89dd42309d1f924c872c6fb51d07e7))
+* **send:** the fee estimate asks again only when the token or the amount changes ([#2042](https://github.com/nulo-sh/nulo/issues/2042)) ([2387a61](https://github.com/nulo-sh/nulo/commit/2387a61b2219035aa7d26ab84d0aa35b090552e8))
+* **settings:** delete profile names imported accounts on chains with no network row ([#1942](https://github.com/nulo-sh/nulo/issues/1942)) ([0aabc01](https://github.com/nulo-sh/nulo/commit/0aabc016d4fb0851966b18bcc65282721ce27859))
+* **settings:** delete profile waits for a running reset, and passkeys get export first ([#1999](https://github.com/nulo-sh/nulo/issues/1999)) ([df53d97](https://github.com/nulo-sh/nulo/commit/df53d9711824fb32f00bdd3356b9a16143d2c7d3))
+* **tasks:** a task names the profile it belongs to, and joins only that profile's list ([#1993](https://github.com/nulo-sh/nulo/issues/1993)) ([e068bf2](https://github.com/nulo-sh/nulo/commit/e068bf208847416270da4394d3ec106d9de63f4a))
+* **tasks:** the task registry learns the active profile at start ([#1927](https://github.com/nulo-sh/nulo/issues/1927)) ([c0eb5d0](https://github.com/nulo-sh/nulo/commit/c0eb5d07204e5ed39cd375710c199ceae2c0b0ab))
+* **tokens:** one bound on a token's decimals, at import and where metadata is read ([#1945](https://github.com/nulo-sh/nulo/issues/1945)) ([c19f163](https://github.com/nulo-sh/nulo/commit/c19f163fe5fe2c070f61035b1c029455ff2ab0aa))
+
+
+### Performance
+
+* **estimate:** a pick starts the fee estimate at once, and typing keeps its pause ([#2018](https://github.com/nulo-sh/nulo/issues/2018)) ([48ef589](https://github.com/nulo-sh/nulo/commit/48ef589bd1499424492a38975f62566452835ddf))
+* **execution:** a build sends its independent node reads together ([#1998](https://github.com/nulo-sh/nulo/issues/1998)) ([5220abf](https://github.com/nulo-sh/nulo/commit/5220abffadc89a2b157e2361b01152ef83bd16f1))
+* **fee:** an estimate reads the payer's balance while its simulation runs ([#2029](https://github.com/nulo-sh/nulo/issues/2029)) ([a1e2b8c](https://github.com/nulo-sh/nulo/commit/a1e2b8cc4aa53498b4d01ebce2c668fb19a30f29))
+* **send:** leaving the amount field starts the waiting fee estimate ([#2028](https://github.com/nulo-sh/nulo/issues/2028)) ([35aef1b](https://github.com/nulo-sh/nulo/commit/35aef1bde3966760e9cb24c0cb223441ba2ef4ba))
+
+
+### Refactoring
+
+* **execution:** the dapp estimate and preview subsystem moves into its own class ([#1965](https://github.com/nulo-sh/nulo/issues/1965)) ([6be8ab9](https://github.com/nulo-sh/nulo/commit/6be8ab97b20473a9f1f513825eb21fedbd166353))
+* **network:** the route snapshot schema has one home, in a leaf entry ([#2033](https://github.com/nulo-sh/nulo/issues/2033)) ([6d722c1](https://github.com/nulo-sh/nulo/commit/6d722c1057e9df081e5c3c060512e94713c2806e))
+* **popup:** approval endings, the pending-send toast and the reconnect rule get a home ([#1988](https://github.com/nulo-sh/nulo/issues/1988)) ([8823604](https://github.com/nulo-sh/nulo/commit/8823604123c7850ab99711d21eba0e06b9515a4d))
+* **profile:** the restore workflow's pending state moves into its own class ([#1955](https://github.com/nulo-sh/nulo/issues/1955)) ([967c626](https://github.com/nulo-sh/nulo/commit/967c626d104f894eeabecec3d29fe541aee70ef1))
+* **send:** the fiat gate moves into a composable and the send split closes ([#2021](https://github.com/nulo-sh/nulo/issues/2021)) ([435175e](https://github.com/nulo-sh/nulo/commit/435175e02d5c7bfd57d1b2f1ab5773c5f034abd2))
+* **send:** the send page's data loading moves into a composable ([#2014](https://github.com/nulo-sh/nulo/issues/2014)) ([1608de2](https://github.com/nulo-sh/nulo/commit/1608de2b0eba1fc685c73e447e0132e2f5d53935))
+* **services:** name sibling services by spec constant, not by implementation ([#1947](https://github.com/nulo-sh/nulo/issues/1947)) ([4a333b3](https://github.com/nulo-sh/nulo/commit/4a333b34364d7246bdca676a907c163443f98ab1))
+* **styles:** form sections and the filled auth tabs get one home each ([#2008](https://github.com/nulo-sh/nulo/issues/2008)) ([6bab000](https://github.com/nulo-sh/nulo/commit/6bab0009eb7baf5eaf1e0d933135f815e3162b48))
+* **styles:** text actions and visually hidden get one home each; a scan closes the edge ([#1973](https://github.com/nulo-sh/nulo/issues/1973)) ([9c91367](https://github.com/nulo-sh/nulo/commit/9c913679b52e02b98ddd5ceb4f85ca0127bb0250))
+* **tooling:** one biome report reader for the baseline scripts, one subscribe client ([#1986](https://github.com/nulo-sh/nulo/issues/1986)) ([60ae3cc](https://github.com/nulo-sh/nulo/commit/60ae3cc88834c30051a058bcb54ef92e10db5e20))
+* **utils:** pure policy leaves popup for utils, and lint closes the edge ([#1948](https://github.com/nulo-sh/nulo/issues/1948)) ([65182f8](https://github.com/nulo-sh/nulo/commit/65182f8d13af038fc7ad523f398c76719f1cc696))
+* wallet-core guards replace their inline restatements, and a guard stops regrowth ([#1956](https://github.com/nulo-sh/nulo/issues/1956)) ([e1243ce](https://github.com/nulo-sh/nulo/commit/e1243ce5cfdb54a4a1765bdb1cecfb02e36cb4e8))
+* **wallet:** backup, sdk and token sites call the wallet-core guards ([#1972](https://github.com/nulo-sh/nulo/issues/1972)) ([d784377](https://github.com/nulo-sh/nulo/commit/d784377ac8a492d8a76dcacf4fed3611b7a0e158))
+* **wallet:** endpoint edits share one opener and commit; prove backends get one list ([#1989](https://github.com/nulo-sh/nulo/issues/1989)) ([4bbfe03](https://github.com/nulo-sh/nulo/commit/4bbfe03f6c4d8ffd1d0fddae9c37d04f5814de82))
+* **wallet:** remove code that removed features left unused ([#2032](https://github.com/nulo-sh/nulo/issues/2032)) ([8a90f14](https://github.com/nulo-sh/nulo/commit/8a90f146ffbd5b53ef8e69e77db63ebd28fa426e))
+* **wallet:** services and storage call the wallet-core guards ([#1963](https://github.com/nulo-sh/nulo/issues/1963)) ([2eaa560](https://github.com/nulo-sh/nulo/commit/2eaa560b8a3d8a7646c3194ed740ee9e724ed711))
+
+
+### Tests
+
+* **e2e:** `pointerClick` aims once more at a control that moved off its press ([#1913](https://github.com/nulo-sh/nulo/issues/1913)) ([033dfcd](https://github.com/nulo-sh/nulo/commit/033dfcd9c7523a0b594c95a811d1d5be6147cb7c))
+* **e2e:** the chaos allowlist reads the routed refusal on a stand-in network ([#1964](https://github.com/nulo-sh/nulo/issues/1964)) ([2e2604c](https://github.com/nulo-sh/nulo/commit/2e2604c76eeaf2659048549d571199c17cf08bf0))
+* **e2e:** the chaos driver expects no passkey on a refused short file password ([#1968](https://github.com/nulo-sh/nulo/issues/1968)) ([4d18591](https://github.com/nulo-sh/nulo/commit/4d18591bd88dd7ccf8176ae40cabc27f5590b943))
+* **e2e:** the update scenarios run from v1.3.0 ([#1903](https://github.com/nulo-sh/nulo/issues/1903)) ([0040cb9](https://github.com/nulo-sh/nulo/commit/0040cb9465e789a692c9a92e11353ece9c6fc153))
+* **e2e:** the v1.3.0 recording refreshed for the 1.4.0 candidate ([#2066](https://github.com/nulo-sh/nulo/issues/2066)) ([f08db03](https://github.com/nulo-sh/nulo/commit/f08db0328f9e67e7e06cf95cd731ec8594dfa099))
+* **fee-race:** the no_from preview stub returns the shape its callers read ([#1970](https://github.com/nulo-sh/nulo/issues/1970)) ([1444f1e](https://github.com/nulo-sh/nulo/commit/1444f1e90c4554f5a0374696612c150a0ad089a3))
+* no unit test pays for a cold import inside its own budget ([#1952](https://github.com/nulo-sh/nulo/issues/1952)) ([633cf2a](https://github.com/nulo-sh/nulo/commit/633cf2ac93ede61c43b43fae18e7e5b19cd9c345))
+* tests that reset modules warm their graph at collection ([#1971](https://github.com/nulo-sh/nulo/issues/1971)) ([f6a4b4d](https://github.com/nulo-sh/nulo/commit/f6a4b4db3ef1465229885281713b058c4a312ccb))
+
+
+### CI
+
+* **e2e:** the shard timings record is read from seven-shard runs ([#2022](https://github.com/nulo-sh/nulo/issues/2022)) ([b97f916](https://github.com/nulo-sh/nulo/commit/b97f9168eb6181aa7715a50061d866a13adfa578))
+* one source for the extension lanes' build-input path filter ([#1944](https://github.com/nulo-sh/nulo/issues/1944)) ([4d62d8c](https://github.com/nulo-sh/nulo/commit/4d62d8c9254da2a254bba1fbe737b3ff1df9c7b7))
+* seven network shards, four smoke shards and a three-way unit test split ([#2011](https://github.com/nulo-sh/nulo/issues/2011)) ([de08144](https://github.com/nulo-sh/nulo/commit/de0814413665a73774df3569920f744d7cba89bc))
+* **token-list:** the publish run's live check reads every chain the list holds ([#2056](https://github.com/nulo-sh/nulo/issues/2056)) ([f601b0f](https://github.com/nulo-sh/nulo/commit/f601b0f05c8f9bd314ca06b97a20030bc36f5a54))
+
+
+### Misc
+
+* **deps:** bump actions/create-github-app-token from 3.3.0 to 3.4.0 ([#2037](https://github.com/nulo-sh/nulo/issues/2037)) ([1711b64](https://github.com/nulo-sh/nulo/commit/1711b64146a8d45187f3a561c9ed9ea5f13e4b1a))
+* **deps:** bump node-forge and fast-xml-parser for setup-aztec ([#1917](https://github.com/nulo-sh/nulo/issues/1917)) ([3af9f70](https://github.com/nulo-sh/nulo/commit/3af9f70520e2c09b7537a17da93d519c9635d713))
+* **deps:** bump reviewdog/action-actionlint from 1.83.0 to 1.84.1 ([#1922](https://github.com/nulo-sh/nulo/issues/1922)) ([22b9b8a](https://github.com/nulo-sh/nulo/commit/22b9b8a3e0ef26229f874e2d154dd128457a1f7d))
+* **deps:** bump the actions group across 2 directories with 2 updates ([#2064](https://github.com/nulo-sh/nulo/issues/2064)) ([0b37c28](https://github.com/nulo-sh/nulo/commit/0b37c28e8ddc50b8fe48ed46188f1035cd638d1a))
+* **deps:** clear bun.lock's audit backlog ([#2063](https://github.com/nulo-sh/nulo/issues/2063)) ([f4018f1](https://github.com/nulo-sh/nulo/commit/f4018f13f9b0a73bb6a2a4251173ba63c5f7bfc3))
+* **deps:** setup-aztec's cli lockfile takes the in-range fixes ([#2058](https://github.com/nulo-sh/nulo/issues/2058)) ([9e06092](https://github.com/nulo-sh/nulo/commit/9e0609210a8c02012791e757da30a9ef8e5e9999))
+* **deps:** setup-aztec's cli tree takes the ws, glob and minimatch fixes through overrides ([#2060](https://github.com/nulo-sh/nulo/issues/2060)) ([16da00a](https://github.com/nulo-sh/nulo/commit/16da00afdbaa76bc99b386ec97b244e6ad21c44f))
+* re-baseline prerelease manifest to 1.3.0 ([ab16004](https://github.com/nulo-sh/nulo/commit/ab16004c16b902e6653e82098bc2c70f484a8a49))
+* sync main → dev ([#1900](https://github.com/nulo-sh/nulo/issues/1900)) ([46dc91c](https://github.com/nulo-sh/nulo/commit/46dc91c3f9f6aa3f098bf6e412693d28ec705e02))
+* **token-list:** publish sequence 1795127181 ([#1902](https://github.com/nulo-sh/nulo/issues/1902)) ([a78dee0](https://github.com/nulo-sh/nulo/commit/a78dee0e49378a5e02c9aa3a0dabeb615230be1c))
+* **token-list:** publish sequence 1795141662 ([#1911](https://github.com/nulo-sh/nulo/issues/1911)) ([3b55551](https://github.com/nulo-sh/nulo/commit/3b5555171f2a9525554d7766634f7a8cf1dd997f))
+
+
+### Docs
+
+* **aztec-runtime:** the readme names every entry the package exports ([#2038](https://github.com/nulo-sh/nulo/issues/2038)) ([51f48ee](https://github.com/nulo-sh/nulo/commit/51f48ee540e7525747173e351ba33e5734ae9625))
+* **before-launch:** tick the 1.3.0 after-deploy boxes and fix the listing's command ([#1923](https://github.com/nulo-sh/nulo/issues/1923)) ([8ae2c06](https://github.com/nulo-sh/nulo/commit/8ae2c06a4e2b6e9e77ac8cfa6adf59d8a6b0995f))
+* **before-launch:** tick what the 1.3.0 deploy verified ([#1895](https://github.com/nulo-sh/nulo/issues/1895)) ([93aeedb](https://github.com/nulo-sh/nulo/commit/93aeedbc1891c5dc5d81b0d541b510cc6c709264))
+* **e2e:** the shard timings refresh waits for one shard to lead the median ([#2024](https://github.com/nulo-sh/nulo/issues/2024)) ([bbba2b3](https://github.com/nulo-sh/nulo/commit/bbba2b324bf0952cde56bea01844963f7966e795))
+* **plans:** close bridge-badge-1 ([#1909](https://github.com/nulo-sh/nulo/issues/1909)) ([b579e65](https://github.com/nulo-sh/nulo/commit/b579e6547a86f259e58a14f353b6050c38db2d80))
+* **plans:** service-imports-1 counts reads, not lines ([#1950](https://github.com/nulo-sh/nulo/issues/1950)) ([a6812e2](https://github.com/nulo-sh/nulo/commit/a6812e26d24e2bf855b71f41d1ad1115220bd67c))
+* **release:** the 1.4.0 release notes and changelog page ([#2065](https://github.com/nulo-sh/nulo/issues/2065)) ([7bab9c8](https://github.com/nulo-sh/nulo/commit/7bab9c89e41696da01f5bc862c69916a8c744b6b))
+
 ## [1.3.0](https://github.com/nulo-sh/nulo/compare/v1.2.0...v1.3.0) (2026-11-19)
 
 
