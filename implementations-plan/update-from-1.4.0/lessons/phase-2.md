@@ -21,3 +21,14 @@ The recording: written 17:19:03 UTC, SHA-256 `45cc7253feae5b8495e391caf16b3e9c04
 
 - The replay's first case took its no-takeover branch: the recording's Testnet chain is this build's seed (`seeds.ts` one blob at the tag and `dev`).
 - Like for like on Chrome, the populate-and-update test took 141.2 s and 139.6 s from v1.4.0, against 142.0 s from v1.3.0 on the 1.4.0 candidate (#2066). These specs are opt-in and run in no CI lane, so no suite's wall-clock changes.
+
+## At `T2` = `36c74c3d8` (`origin/dev` at `e18514c70` merged: #2070 changed `packages/aztec-runtime/src/pxe/`, so the candidate changed; rebuilt, every run redone)
+
+| Run (UTC) | Outcome | Wall-clock |
+|---|---|---|
+| Live, Chrome, 18:08:02-18:14:01 | 2 passed: 148.3 s, 98.3 s | vitest 342.4 s |
+| Live, Firefox, 18:14:31-18:21:35 | 2 passed: 198.7 s, 130.6 s | vitest 407.9 s |
+| Replay, Chrome, 18:21:35-18:22:39 | 4 passed: 25.8, 13.3, 8.8, 11.0 s | vitest 63.1 s |
+| Replay, Firefox, 18:22:39-18:24:04 | 4 passed: 35.3, 19.0, 11.5, 13.8 s | vitest 84.5 s |
+
+Each started with load1 under 150. `lint`, `typecheck:all` and `test:all` (18 workspaces; the extension 1072 files, 19,482 tests) green at `T2`.

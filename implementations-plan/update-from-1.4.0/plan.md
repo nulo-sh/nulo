@@ -1,7 +1,7 @@
 ---
 plan: update-from-1.4.0
 tier: light
-status: in progress
+status: completed
 issues: "#2080 (arc 1)"
 driver: claude-code
 claude_model: opus
@@ -12,9 +12,21 @@ explainer: off
 eli5_mode: skipped (orchestrator-owned)
 budget: no recon agent (the planner read the tag by hand); one Codex pass and one Gemini run (gpt-6.1-sol high; neon high) over the plan and the completed diff, then targeted verification of material fixes (bounded work)
 post_implementation_hardening: not scheduled
-base: origin/dev at 7f1fd7bef
+base: origin/dev at 7f1fd7bef (tested at T = 026eb96dc, dev at 26a3eaac6; every run redone at T2 = 36c74c3d8, dev at e18514c70)
 trunk: dev
 ---
+
+## Outcome
+
+- Date: 2026-12-15.
+- Status: completed, delivered as one PR against `dev`, awaiting the merge.
+- Shipped: `RELEASE_DIGESTS` and `RELEASE_TRAITS` pin v1.4.0 (zips checked four ways, F1; traits equal to v1.3.0's, F2); `fixtures/update/v1.4.0.storage.json` is its Chrome recording. No new trait, no driver change, no doc edit (D1, D4). At `T2` = `36c74c3d8` the live scenario and all four replay cases pass from v1.4.0 on both browsers, at retry 0, as they did at `T` = `026eb96dc`. Closes #2080.
+- Did not hold: the planner's reason for dismissing the app window's new first payer (Gemini's P2: the sandbox meets #1915's no-sponsor branch, not #1891's); the conclusion stood, and the live runs confirm it.
+- Lessons: none promoted; `lessons.md` holds 8148 of its 8192 bytes, and nothing here generalizes beyond the run record.
+- Known limits: none.
+- Open items: none.
+- Deadline: the v1.4.0 recording's dApp session expires on 2026-12-22 between 17:15 and 17:19 UTC; the replay refuses it from about 17:05 that day. Re-record before a promote after that (the v1.3.0 recording expires about 2026-12-21 13:14 UTC, #2066).
+- Seeds retired: the `/goal` and `/loop` seeds below. Do not run them.
 
 # update-from-1.4.0: the update scenarios run from v1.4.0
 
@@ -58,7 +70,7 @@ Never set `NULO_E2E_BACKUP_RECORD`; never touch another tag's recording or the p
 4. Merge `origin/dev` if it moved; that head is `T`. Rebuild both candidates at `T`, then at retry 0: live Chrome, live Firefox, replay Chrome, replay Firefox.
 - **Gate:** steps 2 and 4 pass, all four replay cases on both browsers (a skipped case is not a pass). A red a pin, a trait or a driver answers returns to Phase 1 (fix, commit, rebuild, restart at step 2). A red the candidate causes is reported, not patched: `ARC_FAILED`. The scenario writes the recording inside `populate`, before the update and its checks (`network/update-in-place.test.ts:625-629`): after any recording run that did not pass, delete `v1.4.0.storage.json` and check it is gone before the next run.
 
-### Phase 3: delivery
+### Phase 3: delivery ✓ (`dev` merged twice, the runs redone at `T2`; `lint`, `typecheck:all`, `test:all` green at `T` and `T2`; the close-out above)
 1. Targeted verification of any material fix since the pass; a fix outside `implementations-plan/` moves `T`: rebuild, rerun Phase 2 step 4.
 2. `lint`, `typecheck:all`, `test:all`, `check:plans` at `T`. Close-out commits (plan files only); `git diff --stat T HEAD -- . ':(exclude)implementations-plan'` empty.
 3. Push; open the PR ready, no label (`apps/extension/**` trips both e2e filters); `gh pr checks <n> --watch`.
