@@ -11,3 +11,10 @@ export const PRIVATE_FPC_FILES = {
 	runtimeArtifact: "dist/target/private_contract-PrivateFPC.json",
 	deployment: "canonical-deployment.json",
 } as const
+
+/** Where `@aztec-foundation/aztec-standards`, held at 6.0.0 for the Token class every listed token
+ *  runs, ships that artifact; the build's `@wonderland-token-artifact` alias reads it from here. */
+export const STANDARDS_TOKEN_FILES = {
+	pkg: "@aztec-foundation/aztec-standards",
+	artifact: "artifacts/target/token_contract-Token.json",
+} as const

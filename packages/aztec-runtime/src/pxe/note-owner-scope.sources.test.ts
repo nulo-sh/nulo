@@ -8,7 +8,7 @@
  */
 import { readFileSync } from "node:fs"
 import { resolvePackageAsset } from "@nulo/resolve-asset"
-import { PRIVATE_FPC_FILES } from "./held-artifacts"
+import { PRIVATE_FPC_FILES, STANDARDS_TOKEN_FILES } from "./held-artifacts"
 import { describe, expect, test } from "vitest"
 
 const read = (pkg: string, path: string) => readFileSync(resolvePackageAsset(pkg, path, { from: import.meta.url }), "utf8")
@@ -92,7 +92,7 @@ async function unusedHelper(utilityExecutor, syncStateFunctionCall, scope) {
 
 /** The bundled classes whose notes decode an amount, so they are the only notes that become receipts. */
 const RECEIPT_CLASSES = [
-	["aztec-standards Token", "@aztec-foundation/aztec-standards", "artifacts/target/token_contract-Token.json"],
+	["aztec-standards Token", STANDARDS_TOKEN_FILES.pkg, STANDARDS_TOKEN_FILES.artifact],
 	["noir-contracts Token", "@aztec-labs/noir-contracts.js", "artifacts/token_contract-Token.json"],
 	["PrivateFPC", PRIVATE_FPC_FILES.pkg, PRIVATE_FPC_FILES.artifact],
 ] as const

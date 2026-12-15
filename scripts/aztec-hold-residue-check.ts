@@ -24,7 +24,8 @@ const ROOT = join(import.meta.dir, "..")
 const LABS_LINE = "6.0.0"
 /** The `@aztec-foundation/*` toolchain numbers its releases apart; this is the one the labs line depends on. */
 const FOUNDATION_LINE = "6.0.0"
-/** Published from its own repository, on the labs numbering. */
+/** Held, not followed: the Token class every listed token runs is compiled in from this release
+ *  (`packages/aztec-runtime/src/pxe/held-artifacts.test.ts` pins its bytes). */
 const STANDARDS_LINE = "6.0.0"
 const lineOf = (name: string): string =>
 	name === "@aztec-foundation/aztec-standards" ? STANDARDS_LINE : name.startsWith("@aztec-foundation/") ? FOUNDATION_LINE : LABS_LINE

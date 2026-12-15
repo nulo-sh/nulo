@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs"
-import { PRIVATE_FPC_FILES } from "@nulo/aztec-runtime/held-artifacts"
+import { PRIVATE_FPC_FILES, STANDARDS_TOKEN_FILES } from "@nulo/aztec-runtime/held-artifacts"
 import { assertPackageIdentity, resolveExportedAsset, resolvePackageAsset } from "@nulo/resolve-asset"
 import { describe, expect, it } from "vitest"
 
@@ -61,7 +61,7 @@ describe("layout identity — extension-anchored", () => {
 		).toBe(true)
 		expect(
 			existsSync(
-				resolvePackageAsset("@aztec-foundation/aztec-standards", "artifacts/target/token_contract-Token.json", {
+				resolvePackageAsset(STANDARDS_TOKEN_FILES.pkg, STANDARDS_TOKEN_FILES.artifact, {
 					from: fromExtension,
 				}),
 			),

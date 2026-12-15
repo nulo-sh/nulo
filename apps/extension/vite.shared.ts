@@ -1,5 +1,5 @@
 import { fileURLToPath, URL } from "node:url"
-import { PRIVATE_FPC_FILES } from "@nulo/aztec-runtime/held-artifacts"
+import { PRIVATE_FPC_FILES, STANDARDS_TOKEN_FILES } from "@nulo/aztec-runtime/held-artifacts"
 import { resolvePackageAsset } from "@nulo/resolve-asset"
 import type { InlineConfig } from "vitest/node"
 import packageJson from "./package.json" with { type: "json" }
@@ -63,7 +63,7 @@ export const sharedDefine: Record<string, string> = {
  *  build + unit configs. */
 export const artifactAliases: Record<string, string> = {
 	"@private-fpc-artifact": resolvePackageFile(PRIVATE_FPC_FILES.pkg, PRIVATE_FPC_FILES.artifact),
-	"@wonderland-token-artifact": resolvePackageFile("@aztec-foundation/aztec-standards", "artifacts/target/token_contract-Token.json"),
+	"@wonderland-token-artifact": resolvePackageFile(STANDARDS_TOKEN_FILES.pkg, STANDARDS_TOKEN_FILES.artifact),
 }
 
 /** The artifacts the build ships without debug info — see `scripts/strip-artifact-debug-info.ts`. */
