@@ -28,7 +28,7 @@ vi.mock("@/wallet/services/transaction/client", () => ({
 vi.mock("@/stores/app.store", () => ({ useAppStore: () => ({ profile: undefined }) }))
 
 import { INIT_RETRY_BACKOFF_MS, useBalancesStore } from "@/stores/balances.store"
-import type { FeeScope } from "@/popup/components/modules/send/fee-helpers"
+import type { FeeScope } from "@/utils/fee/fee-helpers"
 import { type SnapshotSelection, useFeeSnapshot, watchFeeSnapshot } from "./useFeeSnapshot"
 
 const GAS = { publicFeeJuice: "5", privateFeeJuice: null }
@@ -59,14 +59,15 @@ function setup(over: Partial<SnapshotSelection<string>> = {}) {
 		reconcile: vi.fn((_: string, __: FeeScope) => {}),
 		...over,
 	}
+	const recovered = vi.fn()
 	const scope = effectScope()
 	const snapshot = scope.run(() => {
 		const s = useFeeSnapshot(props, { store: spy, selection: () => selection, accountUnusable })
-		watchFeeSnapshot(s)
+		watchFeeSnapshot(s, recovered)
 		return s
 	})
 	if (!snapshot) throw new Error("no scope")
-	return { snapshot, props, selection, spy, released, accountUnusable, scope }
+	return { snapshot, props, selection, spy, released, accountUnusable, recovered, scope }
 }
 
 beforeEach(() => {
@@ -183,6 +184,36 @@ describe("useFeeSnapshot", () => {
 		expect(t.selection.reconcile).toHaveBeenLastCalledWith("reloaded", expect.objectContaining({ accountAddress: "0xa" }))
 		expect(t.snapshot.failure.value).toBeNull()
 		expect(t.snapshot.gasBalances.value).toEqual(GAS)
+		expect(t.recovered).toHaveBeenCalledTimes(1)
+		t.snapshot.dispose()
+		t.scope.stop()
+	})
+
+	test("a retry that recovers one slice while the other stays degraded reports a recovery once it commits", async () => {
+		vi.useFakeTimers()
+		mocks.getGasBalances.mockRejectedValueOnce(new Error("boom"))
+		mocks.getFpcs.mockRejectedValue(new Error("boom"))
+		const t = setup()
+		await t.snapshot.run()
+		expect([t.snapshot.failure.value, t.recovered.mock.calls.length]).toEqual(["degraded", 0])
+
+		await vi.advanceTimersByTimeAsync(INIT_RETRY_BACKOFF_MS[0])
+		expect(t.snapshot.gasBalances.value).toEqual(GAS)
+		expect([t.snapshot.failure.value, t.recovered.mock.calls.length]).toEqual(["degraded", 1])
+		t.snapshot.dispose()
+		t.scope.stop()
+	})
+
+	test("a retry that lands after the identity moved on commits nothing and reports no recovery", async () => {
+		vi.useFakeTimers()
+		mocks.getGasBalances.mockRejectedValueOnce(new Error("boom"))
+		const t = setup()
+		await t.snapshot.run()
+		t.props.account = { address: "0xb" }
+		await vi.advanceTimersByTimeAsync(INIT_RETRY_BACKOFF_MS[0])
+		expect(mocks.getGasBalances).toHaveBeenCalledTimes(2)
+		expect(t.selection.reload).not.toHaveBeenCalled()
+		expect(t.recovered).not.toHaveBeenCalled()
 		t.snapshot.dispose()
 		t.scope.stop()
 	})

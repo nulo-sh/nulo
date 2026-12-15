@@ -1,11 +1,13 @@
 import type { SealedEntityStorage } from "@/wallet/storage/sealed-entity-storage"
 import { tokenKey } from "@nulo/token-list"
+import { TokenDecimalsOutOfRangeError } from "@nulo/extension-messaging/errors"
 import { LogLevel } from "@nulo/wallet-core/logger"
-import { createSerialQueue } from "@nulo/wallet-core/utils"
+import { createSerialQueue, isRecord } from "@nulo/wallet-core/utils"
 import type { ILogger } from "@/wallet/logger"
 import type { DefaultTokenSeed } from "./default-tokens"
 import type { SeedScope, SeedStatus, SeedStatusEntry, SeedStatusSnapshot, TokenInterface } from "./spec"
 import { TOKEN_SERVICE_NAME } from "./spec"
+import { isValidDecimals } from "@/utils/token-amount"
 
 const LOG_SOURCE = TOKEN_SERVICE_NAME
 
@@ -34,7 +36,6 @@ const MIN_CONTINUATION_DELAY_MS = 1_000
  *  and import title is cut to the same two. */
 export const NAME_MAX_LENGTH = 80
 export const SYMBOL_MAX_LENGTH = 32
-const DECIMALS_MAX = 18
 
 export type SeedMarkerEntry = {
 	attempts: number
@@ -116,8 +117,8 @@ const isOptionalString = (v: unknown): v is string | undefined => v === undefine
 /** One hostile marker entry → a clean one, or `undefined` to drop it. A valid
  *  tombstone survives any other corrupt field: losing it resurrects a token. */
 function parseMarkerEntry(raw: unknown, now: number): SeedMarkerEntry | undefined {
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined
-	const e = raw as Record<string, unknown>
+	if (!isRecord(raw)) return undefined
+	const e = raw
 	if (e.outcome === "deleted") return { attempts: 0, outcome: "deleted" }
 	if (typeof e.attempts !== "number" || !Number.isInteger(e.attempts) || e.attempts < 0) return undefined
 	if (e.outcome !== undefined && e.outcome !== "seeded") return undefined
@@ -141,7 +142,7 @@ function parseMarkerEntry(raw: unknown, now: number): SeedMarkerEntry | undefine
 
 /** A stored marker blob → its clean entries: a non-object blob reads as empty, a corrupt entry is dropped. */
 export function decodeSeedMarkers(stored: unknown, now: number): SeedMarkerState {
-	if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {}
+	if (!isRecord(stored)) return {}
 	const state: SeedMarkerState = {}
 	for (const [key, raw] of Object.entries(stored)) {
 		const entry = parseMarkerEntry(raw, now)
@@ -217,11 +218,11 @@ export class TokenSeeder {
 	private disposed = false
 
 	/** `markers` is the sealed marker root, one row per profile at the profile's id. */
-	public constructor(deps: TokenSeederDeps, markers: SealedEntityStorage<unknown>, logger: ILogger, getVersion?: () => string) {
+	public constructor(deps: TokenSeederDeps, markers: SealedEntityStorage<unknown>, logger: ILogger, getVersion: () => string) {
 		this.deps = deps
 		this.markers = markers
 		this.logger = logger
-		this.getVersion = getVersion ?? (() => chrome.runtime.getManifest().version)
+		this.getVersion = getVersion
 	}
 
 	/** Coalesce concurrent triggers (unlock + network-ready can race). */
@@ -657,6 +658,10 @@ export class TokenSeeder {
 				this.log(LogLevel.Warn, "seed rejected", { seedKey: key, category: "pin-mismatch" })
 				return undefined
 			}
+			if (err instanceof TokenDecimalsOutOfRangeError) {
+				this.log(LogLevel.Warn, "seed rejected", { seedKey: key, category: "metadata-bounds" })
+				return undefined
+			}
 			throw err
 		}
 		if (!this.metadataValid(seed, preview)) {
@@ -671,7 +676,7 @@ export class TokenSeeder {
 		if (preview.decimals !== seed.expectedDecimals) return false
 		if (preview.name.length === 0 || preview.name.length > NAME_MAX_LENGTH) return false
 		if (preview.symbol.length > SYMBOL_MAX_LENGTH) return false
-		if (!Number.isInteger(preview.decimals) || preview.decimals < 0 || preview.decimals > DECIMALS_MAX) return false
+		if (!isValidDecimals(preview.decimals)) return false
 		return true
 	}
 

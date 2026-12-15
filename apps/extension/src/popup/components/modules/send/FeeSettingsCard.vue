@@ -26,13 +26,15 @@ import {
 	buildFeeMethods,
 	feeJuiceBridgeUrl,
 	feePayerOf,
+	feeQuestionKey,
 	formatGasBalance,
 	liveFeeScope,
 	settingsForMethod,
 	shortfallFigures,
-} from "./fee-helpers"
+} from "@/utils/fee/fee-helpers"
 import { feeDisplay, feeText } from "@/utils/fee-estimation"
-import { applyFpcEdits } from "./fee-privacy"
+import { feeWarningShort, payerKindOf, publishFacts } from "@/utils/fee/publish-facts"
+import { applyFpcEdits } from "@/utils/fee/fee-privacy"
 import { usePrices } from "@/composables/usePrices"
 import { useSponsorVerdicts, watchSponsorVerdicts } from "@/composables/useSponsorVerdicts"
 import { useFeeSnapshot, watchFeeSnapshot } from "@/composables/useFeeSnapshot"
@@ -88,7 +90,8 @@ const props = defineProps({
 	estimateSlow: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(["retryEstimate"])
+/** `reread`: the settings this card publishes next re-ask after an answer, so their estimate waits the pause. */
+const emit = defineEmits(["retryEstimate", "reread"])
 
 const settings = defineModel()
 
@@ -277,7 +280,10 @@ watch(
 		rereadFor.add(estimate)
 		balancesStore
 			.ensure(liveFeeScope(props), { legs: ["gas"] })
-			.then(() => snapshot.refreshGas())
+			.then(() => {
+				emit("reread")
+				snapshot.refreshGas()
+			})
 			.catch((error) => console.debug("Fee Juice re-read failed", { error }))
 	},
 )
@@ -289,13 +295,24 @@ const sponsorFunding = computed(() => {
 	return verdict?.funded && effectiveMethod.value?.fpc?.id === verdict.fpcId ? "funded" : undefined
 })
 
-/** `undefined` until init commits a whole snapshot, so the parent never estimates against a partial one. */
-const derivedSettings = computed(() => {
+/** `undefined` until init commits a whole snapshot, so the parent never estimates against a partial one.
+ *  The same object while the estimate it asks stays the same: each page asks again on a new one. */
+const feeQuestion = computed((previous) => {
 	if (!isInitComplete.value) return undefined
 	const m = effectiveMethod.value
-	if (!m) return undefined
-	return settingsForMethod(m, selectedPriority.value, gasBalances.value)
+	const settings = m && settingsForMethod(m, selectedPriority.value, gasBalances.value)
+	if (!settings) return undefined
+	const key = feeQuestionKey(m, settings, gasBalances.value)
+	return previous?.key === key ? previous : { settings, key }
 })
+const derivedSettings = computed(() => feeQuestion.value?.settings)
+
+/** An app window cannot tell whether the app's calls are public, so it gives Send's warning for a
+ *  private send, read off the same settings it submits: never absent while they pay from public Fee
+ *  Juice. */
+const appWarning = computed(() =>
+	onSend ? null : feeWarningShort(publishFacts("private", "private", payerKindOf(derivedSettings.value, null))),
+)
 
 watch(
 	feeJuiceMissing,
@@ -361,10 +378,11 @@ const privateCoversFee = computed(() => {
 /** Only the PrivateFPC the wallet derives. Never a sponsor: Nulo's exists on some networks only, and
  *  a hand-added one may publish anything. Read from the rows at the press too, so a row that changed
  *  since is never picked. */
-const remedyMethod = computed(() => {
-	if (props.originPrivacy !== "private" || effectiveMethod.value?.type !== "fj" || !privateCoversFee.value) return null
+const privateTakeover = computed(() => {
+	if (effectiveMethod.value?.type !== "fj" || !privateCoversFee.value) return null
 	return methods.value.find((m) => m.type === "private_fpc" && m.fpc?.isProtocol === true && !m.disabled && !m.checking) ?? null
 })
+const remedyMethod = computed(() => (props.originPrivacy === "private" || (!onSend && !props.lockedMethod) ? privateTakeover.value : null))
 watch(
 	remedyMethod,
 	(m) => {
@@ -378,7 +396,7 @@ function applyRemedy() {
 }
 defineExpose({ applyRemedy, payerFocusTarget: () => methodSelector.value?.target?.() })
 
-/** The pressed fix leaves with the warning, so the keyboard goes to the radio it picked. */
+/** The pressed fix leaves with the warning, so the keyboard goes to the payer control. */
 async function onWarningFix() {
 	applyRemedy()
 	await nextTick()
@@ -451,7 +469,13 @@ watch(
 )
 
 // Keep this order: watchers one dependency triggers run in creation order.
-watchFeeSnapshot(snapshot)
+/** The degraded line promises a retry, and a recovered read can publish the same settings object: an
+ *  estimate that failed meanwhile is asked again, once the page has answered what the read changed. */
+watchFeeSnapshot(snapshot, () =>
+	nextTick(() => {
+		if (props.estimateFailed) emit("retryEstimate")
+	}),
+)
 watchSponsorVerdicts(verdicts, {
 	verdict: () => props.feeEstimate?.sponsorFunding,
 	txShape: () => props.txShape,
@@ -528,6 +552,17 @@ onBeforeUnmount(() => {
 			@open="isMethodsDropdownOpen = true"
 			@close="isMethodsDropdownOpen = false"
 		/>
+		<!-- Mounted with the card: a warning raised by a later pick is announced. -->
+		<div v-if="!onSend" role="status" aria-live="polite" aria-atomic="true" :class="$style.app_warning_live" data-testid="app-fee-warning-live">
+			<div v-if="appWarning" :class="mark.warning_box" data-testid="app-fee-warning">
+				<Icon name="warning" size="14" aria-hidden="true" :class="mark.warning_mark" />
+				<span :class="mark.warning_body">
+					<span>{{ appWarning }}</span>
+					<button v-if="remedyMethod" type="button" :class="mark.warning_fix" data-testid="app-fee-warning-fix" @click="onWarningFix">Pay it from private Fee Juice</button>
+					<a v-else-if="!privateTakeover" :href="feeJuiceUrl" target="_blank" rel="noopener noreferrer" :class="mark.warning_fix" data-testid="app-fee-warning-bridge">Get private Fee Juice</a>
+				</span>
+			</div>
+		</div>
 
 		<!-- Mounted empty with the card, so a notice that lands in it is announced. -->
 		<div role="status" aria-live="polite" aria-atomic="true" data-testid="fee-init-degraded-live">
@@ -684,6 +719,11 @@ onBeforeUnmount(() => {
    live region a screen reader never saw empty may not announce what lands in it. */
 .warning_live:not(:empty) {
 	padding-bottom: 12px;
+}
+
+/* Inside the card's 12 px gutter, under the payer control's own padding. */
+.app_warning_live:not(:empty) {
+	padding: 0 12px 12px;
 }
 
 .get_fee_juice {

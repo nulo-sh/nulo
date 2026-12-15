@@ -11,10 +11,12 @@ declare global {
   const ACCOUNT_FILE_NOT_BACKUP: typeof import('../composables/full-backup-selection').ACCOUNT_FILE_NOT_BACKUP
   const ACTIVITY_FEED_KINDS: typeof import('../utils/journal-state').ACTIVITY_FEED_KINDS
   const ADDED_COALESCE: typeof import('../utils/coalesce').ADDED_COALESCE
+  const ADDRESS_LIKE_NAME: typeof import('../utils/contact-rules').ADDRESS_LIKE_NAME
   const ALREADY_ADDED: typeof import('../utils/entity-rules').ALREADY_ADDED
   const ALREADY_EXISTS: typeof import('../utils/entity-rules').ALREADY_EXISTS
   const ARRIVALS_KEY: typeof import('../composables/useArrivals').ARRIVALS_KEY
   const ARRIVAL_WINDOW_MS: typeof import('../composables/useArrivals').ARRIVAL_WINDOW_MS
+  const AUTH_ENTRY_ROUTES: typeof import('../utils/should-advance-to-general').AUTH_ENTRY_ROUTES
   const AccessLevel: typeof import('../utils/confirmation-policies').AccessLevel
   const AccountFileNotBackupError: typeof import('../utils/full-backup-helpers').AccountFileNotBackupError
   const ActivationSupersededError: typeof import('../composables/unlockWait').ActivationSupersededError
@@ -68,6 +70,7 @@ declare global {
   const LEGAL_DECLINED_PATH: typeof import('../utils/legal-sheet').LEGAL_DECLINED_PATH
   const LEGAL_DISMISSED_KEY: typeof import('../utils/legal-sheet').LEGAL_DISMISSED_KEY
   const LOCAL_L1_CHAIN_ID: typeof import('../utils/chain-ids').LOCAL_L1_CHAIN_ID
+  const LOOKUP_DEADLINE_MS: typeof import('../utils/auth-guard').LOOKUP_DEADLINE_MS
   const MAINNET_L1_CHAIN_ID: typeof import('../utils/chain-ids').MAINNET_L1_CHAIN_ID
   const MAINNET_ROLLUP_VERSION: typeof import('../utils/chain-ids').MAINNET_ROLLUP_VERSION
   const MAX_BACKUP_FILE_BYTES: typeof import('../utils/full-backup-helpers').MAX_BACKUP_FILE_BYTES
@@ -75,6 +78,7 @@ declare global {
   const MAX_CONTACT_IMPORT_ROWS: typeof import('../utils/contacts-export-format').MAX_CONTACT_IMPORT_ROWS
   const MAX_DECIMALS: typeof import('../utils/token-amount').MAX_DECIMALS
   const MAX_PASSWORD_LENGTH: typeof import('../utils/password').MAX_PASSWORD_LENGTH
+  const MAX_SEALABLE_TEXT_BYTES: typeof import('../utils/full-backup-helpers').MAX_SEALABLE_TEXT_BYTES
   const MINT_SIGNATURES: typeof import('../utils/token-transfer-vocabulary').MINT_SIGNATURES
   const MIN_NEW_PASSWORD_LENGTH: typeof import('../utils/password').MIN_NEW_PASSWORD_LENGTH
   const MORE_FOOTPRINT_PX: typeof import('../composables/useMoreBelow').MORE_FOOTPRINT_PX
@@ -83,6 +87,7 @@ declare global {
   const ONBOARDING_COMPLETED_KEY: typeof import('../stores/app.store').ONBOARDING_COMPLETED_KEY
   const OWN_WINDOW_ROUTES: typeof import('../utils/own-window').OWN_WINDOW_ROUTES
   const PASSKEY_COPY: typeof import('../utils/passkey-copy').PASSKEY_COPY
+  const PENDING_SEND_REFUSAL: typeof import('../utils/pending-send').PENDING_SEND_REFUSAL
   const PHRASE_WORD_COUNT: typeof import('../utils/recovery-phrase').PHRASE_WORD_COUNT
   const PINNED_TOKENS_MAX: typeof import('../utils/pinned-tokens').PINNED_TOKENS_MAX
   const PINNED_TOKENS_MAX_CHAINS: typeof import('../utils/pinned-tokens').PINNED_TOKENS_MAX_CHAINS
@@ -91,10 +96,12 @@ declare global {
   const PROFILE_NAME_MAX: typeof import('../utils/profile-name').PROFILE_NAME_MAX
   const PROFILE_NOT_FIRST_ROOT: typeof import('../utils/profile-ui-keys').PROFILE_NOT_FIRST_ROOT
   const PROFILE_UI_KEY_PREFIXES: typeof import('../utils/profile-ui-keys').PROFILE_UI_KEY_PREFIXES
+  const QUOTE_DRIFT_LIMIT: typeof import('../utils/send-fiat-gate').QUOTE_DRIFT_LIMIT
   const RECOVERY_PHRASE_AUTO_CLOSE_MS: typeof import('../utils/recovery-phrase-warnings').RECOVERY_PHRASE_AUTO_CLOSE_MS
   const RECOVERY_PHRASE_WARNINGS: typeof import('../utils/recovery-phrase-warnings').RECOVERY_PHRASE_WARNINGS
   const RESTORE_OUTCOME_LEASE_MS: typeof import('../utils/restore-outcome').RESTORE_OUTCOME_LEASE_MS
   const RESTORE_OUTCOME_ROOT: typeof import('../utils/profile-ui-keys').RESTORE_OUTCOME_ROOT
+  const RETIRED_CHAINS: typeof import('../utils/chain-ids').RETIRED_CHAINS
   const REVIEW_ARM_MS: typeof import('../composables/useSendReview').REVIEW_ARM_MS
   const ROW_AMOUNT_LENGTH: typeof import('../utils/snack-amount').ROW_AMOUNT_LENGTH
   const RPC_URL_MIN_LENGTH: typeof import('../utils/entity-rules').RPC_URL_MIN_LENGTH
@@ -104,7 +111,9 @@ declare global {
   const SEND_FEE_PICKS_ROOT: typeof import('../utils/profile-ui-keys').SEND_FEE_PICKS_ROOT
   const SETTINGS_ROWS: typeof import('../utils/settings-search').SETTINGS_ROWS
   const SETTING_UPDATE_FAILED: typeof import('../composables/useSettingUpdate').SETTING_UPDATE_FAILED
+  const SLICE_PRETTY_INDENT: typeof import('../utils/full-backup-helpers').SLICE_PRETTY_INDENT
   const SNACK_GAP: typeof import('../composables/snackInset').SNACK_GAP
+  const SNAPSHOT_MAX_AGE_MS: typeof import('../utils/send-fiat-gate').SNAPSHOT_MAX_AGE_MS
   const STALE_NETWORK_KEY: typeof import('../composables/useStaleNetwork').STALE_NETWORK_KEY
   const STALLED_MIN_DISPLAY_MS: typeof import('../composables/useIncomingSyncHealth').STALLED_MIN_DISPLAY_MS
   const SUCCESS_TOAST_MS: typeof import('../composables/toast.js').SUCCESS_TOAST_MS
@@ -141,6 +150,7 @@ declare global {
   const arrivalChipLabel: typeof import('../composables/useArrivals').arrivalChipLabel
   const askProfilePasskey: typeof import('../utils/profile-passkey').askProfilePasskey
   const assembleFullBackup: typeof import('../utils/full-backup-helpers').assembleFullBackup
+  const authRequiredGate: typeof import('../utils/auth-guard').authRequiredGate
   const availableName: typeof import('../utils/profile-name').availableName
   const awaitLivenessAdvance: typeof import('../utils/background-liveness').awaitLivenessAdvance
   const awaitProfileActivation: typeof import('../composables/unlockWait').awaitProfileActivation
@@ -149,8 +159,11 @@ declare global {
   const balanceFormatted: typeof import('../utils/amount').balanceFormatted
   const bareAztecAddress: typeof import('../utils/aztec-address').bareAztecAddress
   const boundedString: typeof import('../utils/bounded-string').boundedString
+  const bridgeIconsOf: typeof import('../utils/token-icon').bridgeIconsOf
   const browser: typeof import('webextension-polyfill')
   const buildActivityRows: typeof import('../utils/activity-rows').buildActivityRows
+  const buildCancelHandler: typeof import('../utils/recent-activity-handlers').buildCancelHandler
+  const buildFocusHandler: typeof import('../utils/recent-activity-handlers').buildFocusHandler
   const buildIncomingCardProps: typeof import('../utils/received-display').buildIncomingCardProps
   const buildJournalTerminalCardProps: typeof import('../utils/journal-state').buildJournalTerminalCardProps
   const buildRestoreSecret: typeof import('../composables/full-backup-restore').buildRestoreSecret
@@ -187,12 +200,14 @@ declare global {
   const contactAddressError: typeof import('../utils/contact-rules').contactAddressError
   const contactNameError: typeof import('../utils/contact-rules').contactNameError
   const contactNameKey: typeof import('../utils/contact-name').contactNameKey
+  const contractVerdict: typeof import('../composables/useTokenImport').contractVerdict
   const copyFor: typeof import('../utils/presto-ui-state').copyFor
   const copyToClipboard: typeof import('../utils/clipboard').copyToClipboard
   const copyWithToast: typeof import('../utils/clipboard').copyWithToast
   const createApp: typeof import('vue').createApp
   const createContactImportGuard: typeof import('../stores/contact-import-guard').createContactImportGuard
   const createFailedNotice: typeof import('../utils/profile-flow-notices').createFailedNotice
+  const createReconnectCheck: typeof import('../composables/reconnectRead').createReconnectCheck
   const createReconnectRead: typeof import('../composables/reconnectRead').createReconnectRead
   const createRunFence: typeof import('../composables/runFence').createRunFence
   const customRef: typeof import('vue').customRef
@@ -219,6 +234,7 @@ declare global {
   const entityListReducers: typeof import('../utils/entity-list').entityListReducers
   const errorLogWriters: typeof import('../composables/restore-error-log').errorLogWriters
   const estimateWhenClear: typeof import('../utils/estimate-when-clear').estimateWhenClear
+  const evaluateFiatGate: typeof import('../utils/send-fiat-gate').evaluateFiatGate
   const exportsHeld: typeof import('../composables/useStaleNetwork').exportsHeld
   const feeDisplay: typeof import('../utils/fee-estimation').feeDisplay
   const feeFigure: typeof import('../utils/fee-estimation').feeFigure
@@ -277,7 +293,6 @@ declare global {
   const heroRoom: typeof import('../utils/hero-ruler').heroRoom
   const holdHeroFit: typeof import('../utils/hero-fit').holdHeroFit
   const hubValues: typeof import('../utils/settings-labels').hubValues
-  const humanizeErrorKind: typeof import('../utils/journal-state').humanizeErrorKind
   const humanizeMethodName: typeof import('../utils/tx-enrichment').humanizeMethodName
   const incomingInScope: typeof import('../utils/activity-rows').incomingInScope
   const incomingRow: typeof import('../utils/activity-rows').incomingRow
@@ -289,6 +304,7 @@ declare global {
   const isActivating: typeof import('../composables/useProfileBootstrap').isActivating
   const isActivatingOtherThan: typeof import('../composables/useProfileBootstrap').isActivatingOtherThan
   const isActiveScopeRow: typeof import('../utils/token-order').isActiveScopeRow
+  const isAddressShapedName: typeof import('../utils/contact-name').isAddressShapedName
   const isAmountAboveDustThreshold: typeof import('../utils/incoming-dust').isAmountAboveDustThreshold
   const isAnyActivating: typeof import('../composables/useProfileBootstrap').isAnyActivating
   const isApprovedSendInFlight: typeof import('../utils/in-flight-send').isApprovedSendInFlight
@@ -304,7 +320,9 @@ declare global {
   const isHiddenHolding: typeof import('../utils/token-fold').isHiddenHolding
   const isInFlightActivityOp: typeof import('../utils/journal-state').isInFlightActivityOp
   const isInFlightSend: typeof import('../utils/in-flight-send').isInFlightSend
+  const isMatchingTask: typeof import('../utils/recent-activity-handlers').isMatchingTask
   const isNewPasswordValid: typeof import('../utils/password').isNewPasswordValid
+  const isOwnTerminalRecord: typeof import('../utils/recent-activity-handlers').isOwnTerminalRecord
   const isPasskeyCancel: typeof import('../utils/passkey-copy').isPasskeyCancel
   const isPitchKind: typeof import('../utils/presto-ui-state').isPitchKind
   const isPopupSubmitKey: typeof import('../composables/usePopupEntity').isPopupSubmitKey
@@ -357,6 +375,7 @@ declare global {
   const listOwnAccountRow: typeof import('../utils/account-rows').listOwnAccountRow
   const listedTokensOf: typeof import('../utils/token-icon').listedTokensOf
   const logCredentialFailure: typeof import('../utils/credential-refusal').logCredentialFailure
+  const lookupActiveProfileWithBackoff: typeof import('../utils/auth-guard').lookupActiveProfileWithBackoff
   const managers: typeof import('../utils/core').managers
   const markGetStarted: typeof import('../utils/get-started').markGetStarted
   const markRaw: typeof import('vue').markRaw
@@ -444,6 +463,7 @@ declare global {
   const readAmountText: typeof import('../utils/amount').readAmountText
   const readAppPicks: typeof import('../utils/fee-picks').readAppPicks
   const readBackupFile: typeof import('../utils/full-backup-helpers').readBackupFile
+  const readBackupFileRest: typeof import('../utils/full-backup-helpers').readBackupFileRest
   const readContract: typeof import('../utils/contract-level').readContract
   const readGetStarted: typeof import('../utils/get-started').readGetStarted
   const readHandback: typeof import('../utils/panel-handback').readHandback
@@ -453,7 +473,6 @@ declare global {
   const readProtocolContract: typeof import('../utils/contract-level').readProtocolContract
   const readRestoreOutcome: typeof import('../utils/restore-outcome').readRestoreOutcome
   const readSendPicks: typeof import('../utils/fee-picks').readSendPicks
-  const readSendSlots: typeof import('../utils/fee-picks').readSendSlots
   const readonly: typeof import('vue').readonly
   const receivedDirection: typeof import('../utils/received-display').receivedDirection
   const receivedLabel: typeof import('../utils/received-display').receivedLabel
@@ -464,13 +483,13 @@ declare global {
   const releaseCore: typeof import('../utils/whats-new').releaseCore
   const releaseOwnWindow: typeof import('../utils/own-window').releaseOwnWindow
   const relinkRestoredTokenBalances: typeof import('../composables/full-backup-restore').relinkRestoredTokenBalances
-  const remapByMap: typeof import('../utils/full-backup-helpers').remapByMap
   const remapNetworkIdByChain: typeof import('../utils/full-backup-helpers').remapNetworkIdByChain
   const removeHandbackIfUnchanged: typeof import('../utils/panel-handback').removeHandbackIfUnchanged
   const replaceAccountClient: typeof import('../utils/core').replaceAccountClient
   const replaceNetworkClient: typeof import('../utils/core').replaceNetworkClient
   const requireAccount: typeof import('../utils/core').requireAccount
   const requireNetwork: typeof import('../utils/core').requireNetwork
+  const requoteReason: typeof import('../utils/send-fiat-gate').requoteReason
   const reseedNetworksStage: typeof import('../composables/full-backup-restore').reseedNetworksStage
   const resolveComponent: typeof import('vue').resolveComponent
   const resolveFromDisplay: typeof import('../utils/received-display').resolveFromDisplay
@@ -485,6 +504,7 @@ declare global {
   const restoreServiceSlices: typeof import('../composables/full-backup-restore').restoreServiceSlices
   const restoreTokensStage: typeof import('../composables/full-backup-restore').restoreTokensStage
   const restoredNetworkIds: typeof import('../composables/full-backup-restore').restoredNetworkIds
+  const retiredChain: typeof import('../utils/chain-ids').retiredChain
   const retryAccountStateStage: typeof import('../composables/full-backup-restore').retryAccountStateStage
   const retryNetworkIds: typeof import('../composables/full-backup-restore').retryNetworkIds
   const retryReplacedRows: typeof import('../composables/full-backup-restore').retryReplacedRows
@@ -533,6 +553,7 @@ declare global {
   const shallowReactive: typeof import('vue').shallowReactive
   const shallowReadonly: typeof import('vue').shallowReadonly
   const shallowRef: typeof import('vue').shallowRef
+  const shouldAdvanceToGeneral: typeof import('../utils/should-advance-to-general').shouldAdvanceToGeneral
   const shouldShowLegalSheet: typeof import('../utils/legal-sheet').shouldShowLegalSheet
   const showSnack: typeof import('../utils/snack').showSnack
   const showsDecryptCta: typeof import('../utils/full-backup-ctas').showsDecryptCta
@@ -560,6 +581,7 @@ declare global {
   const toRefs: typeof import('vue').toRefs
   const toRestoreError: typeof import('../utils/restore-error').toRestoreError
   const toValue: typeof import('vue').toValue
+  const toastPendingSendRefusal: typeof import('../utils/pending-send').toastPendingSendRefusal
   const tokenForReceipt: typeof import('../utils/received-display').tokenForReceipt
   const tokenHeroCandidates: typeof import('../utils/hero-fit').tokenHeroCandidates
   const tokenIconFor: typeof import('../utils/token-icon').tokenIconFor
@@ -651,7 +673,10 @@ declare global {
   const useSecretClipboardCopy: typeof import('../composables/useSecretClipboardCopy').useSecretClipboardCopy
   const useSecretCountdown: typeof import('../composables/useSecretCountdown').useSecretCountdown
   const useSeedStatus: typeof import('../composables/useSeedStatus').useSeedStatus
+  const useSendData: typeof import('../composables/useSendData').useSendData
+  const useSendEstimate: typeof import('../composables/useSendEstimate').useSendEstimate
   const useSendFeeSelection: typeof import('../composables/useFeeSelection').useSendFeeSelection
+  const useSendFiatGate: typeof import('../composables/useSendFiatGate').useSendFiatGate
   const useSendReview: typeof import('../composables/useSendReview').useSendReview
   const useSendStageLine: typeof import('../composables/useSendStageLine').useSendStageLine
   const useSendsInProgress: typeof import('../composables/useSendsInProgress').useSendsInProgress
@@ -667,7 +692,9 @@ declare global {
   const useToast: typeof import('../composables/toast.js').useToast
   const useTokenBalanceSnapshot: typeof import('../composables/useTokenBalanceSnapshot').useTokenBalanceSnapshot
   const useTokenFlags: typeof import('../composables/usePrices').useTokenFlags
+  const useTokenImport: typeof import('../composables/useTokenImport').useTokenImport
   const useWalletTxEstimates: typeof import('../composables/useWalletTxEstimates').useWalletTxEstimates
+  const utf8Length: typeof import('../utils/full-backup-helpers').utf8Length
   const vSnackAside: typeof import('../composables/snackInset').vSnackAside
   const vSnackFooter: typeof import('../composables/snackInset').vSnackFooter
   const vSnackSheet: typeof import('../composables/snackInset').vSnackSheet
@@ -844,6 +871,9 @@ declare global {
   export type { TokenBalanceSnapshotState } from '../composables/useTokenBalanceSnapshot'
   import('../composables/useTokenBalanceSnapshot')
   // @ts-ignore
+  export type { TokenImportPhase, TokenImportOutcome } from '../composables/useTokenImport'
+  import('../composables/useTokenImport')
+  // @ts-ignore
   export type { WalletTxEstimatesDeps } from '../composables/useWalletTxEstimates'
   import('../composables/useWalletTxEstimates')
   // @ts-ignore
@@ -870,6 +900,12 @@ declare global {
   // @ts-ignore
   export type { AmountRead, FormatBaseUnitsOpts } from '../utils/amount'
   import('../utils/amount')
+  // @ts-ignore
+  export type { AuthRequiredGate, ActiveProfileLookup } from '../utils/auth-guard'
+  import('../utils/auth-guard')
+  // @ts-ignore
+  export type { RetiredChain } from '../utils/chain-ids'
+  import('../utils/chain-ids')
   // @ts-ignore
   export type { CopyToastSpec } from '../utils/clipboard'
   import('../utils/clipboard')
@@ -907,7 +943,7 @@ declare global {
   export type { FullBackupCtaSource } from '../utils/full-backup-ctas'
   import('../utils/full-backup-ctas')
   // @ts-ignore
-  export type { AccountFileNotBackupError, AssemblyAbortedError, BackupFileType, BackupSelection, ProcessBackupResult, BackupSource, AssembledBackup } from '../utils/full-backup-helpers'
+  export type { AccountFileNotBackupError, AssemblyAbortedError, BackupFileType, BackupSelection, ProcessBackupResult, BackupSource, BackupFileRest, AssembledBackup } from '../utils/full-backup-helpers'
   import('../utils/full-backup-helpers')
   // @ts-ignore
   export type { GetStartedFlag, MarkableGetStartedFlag, GetStartedFlags, Holdings, GetStartedItem, GetStartedInput, GetStartedStep, GetStartedView } from '../utils/get-started'
@@ -961,6 +997,9 @@ declare global {
   export type { ReceivedType, FromDisplay } from '../utils/received-display'
   import('../utils/received-display')
   // @ts-ignore
+  export type { CancelExecutor, FocusExecutor } from '../utils/recent-activity-handlers'
+  import('../utils/recent-activity-handlers')
+  // @ts-ignore
   export type { PhraseVerdict } from '../utils/recovery-phrase'
   import('../utils/recovery-phrase')
   // @ts-ignore
@@ -969,6 +1008,9 @@ declare global {
   // @ts-ignore
   export type { Side, RowWay, RowDirection } from '../utils/row-direction'
   import('../utils/row-direction')
+  // @ts-ignore
+  export type { FiatGuard, FiatGateVerdict } from '../utils/send-fiat-gate'
+  import('../utils/send-fiat-gate')
   // @ts-ignore
   export type { HubConfig, HubValues } from '../utils/settings-labels'
   import('../utils/settings-labels')
@@ -979,7 +1021,7 @@ declare global {
   export type { Snack, Outcome } from '../utils/snack'
   import('../utils/snack')
   // @ts-ignore
-  export type { Aggregate, PriceMapping } from '../utils/token-aggregate'
+  export type { PriceMapping } from '../utils/token-aggregate'
   import('../utils/token-aggregate')
   // @ts-ignore
   export type { FiatOf } from '../utils/token-amount'
@@ -1009,10 +1051,12 @@ declare module 'vue' {
     readonly ACCOUNT_FILE_NOT_BACKUP: UnwrapRef<typeof import('../composables/full-backup-selection')['ACCOUNT_FILE_NOT_BACKUP']>
     readonly ACTIVITY_FEED_KINDS: UnwrapRef<typeof import('../utils/journal-state')['ACTIVITY_FEED_KINDS']>
     readonly ADDED_COALESCE: UnwrapRef<typeof import('../utils/coalesce')['ADDED_COALESCE']>
+    readonly ADDRESS_LIKE_NAME: UnwrapRef<typeof import('../utils/contact-rules')['ADDRESS_LIKE_NAME']>
     readonly ALREADY_ADDED: UnwrapRef<typeof import('../utils/entity-rules')['ALREADY_ADDED']>
     readonly ALREADY_EXISTS: UnwrapRef<typeof import('../utils/entity-rules')['ALREADY_EXISTS']>
     readonly ARRIVALS_KEY: UnwrapRef<typeof import('../composables/useArrivals')['ARRIVALS_KEY']>
     readonly ARRIVAL_WINDOW_MS: UnwrapRef<typeof import('../composables/useArrivals')['ARRIVAL_WINDOW_MS']>
+    readonly AUTH_ENTRY_ROUTES: UnwrapRef<typeof import('../utils/should-advance-to-general')['AUTH_ENTRY_ROUTES']>
     readonly AccessLevel: UnwrapRef<typeof import('../utils/confirmation-policies')['AccessLevel']>
     readonly AccountFileNotBackupError: UnwrapRef<typeof import('../utils/full-backup-helpers')['AccountFileNotBackupError']>
     readonly ActivationSupersededError: UnwrapRef<typeof import('../composables/unlockWait')['ActivationSupersededError']>
@@ -1066,6 +1110,7 @@ declare module 'vue' {
     readonly LEGAL_DECLINED_PATH: UnwrapRef<typeof import('../utils/legal-sheet')['LEGAL_DECLINED_PATH']>
     readonly LEGAL_DISMISSED_KEY: UnwrapRef<typeof import('../utils/legal-sheet')['LEGAL_DISMISSED_KEY']>
     readonly LOCAL_L1_CHAIN_ID: UnwrapRef<typeof import('../utils/chain-ids')['LOCAL_L1_CHAIN_ID']>
+    readonly LOOKUP_DEADLINE_MS: UnwrapRef<typeof import('../utils/auth-guard')['LOOKUP_DEADLINE_MS']>
     readonly MAINNET_L1_CHAIN_ID: UnwrapRef<typeof import('../utils/chain-ids')['MAINNET_L1_CHAIN_ID']>
     readonly MAINNET_ROLLUP_VERSION: UnwrapRef<typeof import('../utils/chain-ids')['MAINNET_ROLLUP_VERSION']>
     readonly MAX_BACKUP_FILE_BYTES: UnwrapRef<typeof import('../utils/full-backup-helpers')['MAX_BACKUP_FILE_BYTES']>
@@ -1073,6 +1118,7 @@ declare module 'vue' {
     readonly MAX_CONTACT_IMPORT_ROWS: UnwrapRef<typeof import('../utils/contacts-export-format')['MAX_CONTACT_IMPORT_ROWS']>
     readonly MAX_DECIMALS: UnwrapRef<typeof import('../utils/token-amount')['MAX_DECIMALS']>
     readonly MAX_PASSWORD_LENGTH: UnwrapRef<typeof import('../utils/password')['MAX_PASSWORD_LENGTH']>
+    readonly MAX_SEALABLE_TEXT_BYTES: UnwrapRef<typeof import('../utils/full-backup-helpers')['MAX_SEALABLE_TEXT_BYTES']>
     readonly MINT_SIGNATURES: UnwrapRef<typeof import('../utils/token-transfer-vocabulary')['MINT_SIGNATURES']>
     readonly MIN_NEW_PASSWORD_LENGTH: UnwrapRef<typeof import('../utils/password')['MIN_NEW_PASSWORD_LENGTH']>
     readonly MORE_FOOTPRINT_PX: UnwrapRef<typeof import('../composables/useMoreBelow')['MORE_FOOTPRINT_PX']>
@@ -1081,6 +1127,7 @@ declare module 'vue' {
     readonly ONBOARDING_COMPLETED_KEY: UnwrapRef<typeof import('../stores/app.store')['ONBOARDING_COMPLETED_KEY']>
     readonly OWN_WINDOW_ROUTES: UnwrapRef<typeof import('../utils/own-window')['OWN_WINDOW_ROUTES']>
     readonly PASSKEY_COPY: UnwrapRef<typeof import('../utils/passkey-copy')['PASSKEY_COPY']>
+    readonly PENDING_SEND_REFUSAL: UnwrapRef<typeof import('../utils/pending-send')['PENDING_SEND_REFUSAL']>
     readonly PHRASE_WORD_COUNT: UnwrapRef<typeof import('../utils/recovery-phrase')['PHRASE_WORD_COUNT']>
     readonly PINNED_TOKENS_MAX: UnwrapRef<typeof import('../utils/pinned-tokens')['PINNED_TOKENS_MAX']>
     readonly PINNED_TOKENS_MAX_CHAINS: UnwrapRef<typeof import('../utils/pinned-tokens')['PINNED_TOKENS_MAX_CHAINS']>
@@ -1089,10 +1136,12 @@ declare module 'vue' {
     readonly PROFILE_NAME_MAX: UnwrapRef<typeof import('../utils/profile-name')['PROFILE_NAME_MAX']>
     readonly PROFILE_NOT_FIRST_ROOT: UnwrapRef<typeof import('../utils/profile-ui-keys')['PROFILE_NOT_FIRST_ROOT']>
     readonly PROFILE_UI_KEY_PREFIXES: UnwrapRef<typeof import('../utils/profile-ui-keys')['PROFILE_UI_KEY_PREFIXES']>
+    readonly QUOTE_DRIFT_LIMIT: UnwrapRef<typeof import('../utils/send-fiat-gate')['QUOTE_DRIFT_LIMIT']>
     readonly RECOVERY_PHRASE_AUTO_CLOSE_MS: UnwrapRef<typeof import('../utils/recovery-phrase-warnings')['RECOVERY_PHRASE_AUTO_CLOSE_MS']>
     readonly RECOVERY_PHRASE_WARNINGS: UnwrapRef<typeof import('../utils/recovery-phrase-warnings')['RECOVERY_PHRASE_WARNINGS']>
     readonly RESTORE_OUTCOME_LEASE_MS: UnwrapRef<typeof import('../utils/restore-outcome')['RESTORE_OUTCOME_LEASE_MS']>
     readonly RESTORE_OUTCOME_ROOT: UnwrapRef<typeof import('../utils/profile-ui-keys')['RESTORE_OUTCOME_ROOT']>
+    readonly RETIRED_CHAINS: UnwrapRef<typeof import('../utils/chain-ids')['RETIRED_CHAINS']>
     readonly REVIEW_ARM_MS: UnwrapRef<typeof import('../composables/useSendReview')['REVIEW_ARM_MS']>
     readonly ROW_AMOUNT_LENGTH: UnwrapRef<typeof import('../utils/snack-amount')['ROW_AMOUNT_LENGTH']>
     readonly RPC_URL_MIN_LENGTH: UnwrapRef<typeof import('../utils/entity-rules')['RPC_URL_MIN_LENGTH']>
@@ -1102,7 +1151,9 @@ declare module 'vue' {
     readonly SEND_FEE_PICKS_ROOT: UnwrapRef<typeof import('../utils/profile-ui-keys')['SEND_FEE_PICKS_ROOT']>
     readonly SETTINGS_ROWS: UnwrapRef<typeof import('../utils/settings-search')['SETTINGS_ROWS']>
     readonly SETTING_UPDATE_FAILED: UnwrapRef<typeof import('../composables/useSettingUpdate')['SETTING_UPDATE_FAILED']>
+    readonly SLICE_PRETTY_INDENT: UnwrapRef<typeof import('../utils/full-backup-helpers')['SLICE_PRETTY_INDENT']>
     readonly SNACK_GAP: UnwrapRef<typeof import('../composables/snackInset')['SNACK_GAP']>
+    readonly SNAPSHOT_MAX_AGE_MS: UnwrapRef<typeof import('../utils/send-fiat-gate')['SNAPSHOT_MAX_AGE_MS']>
     readonly STALE_NETWORK_KEY: UnwrapRef<typeof import('../composables/useStaleNetwork')['STALE_NETWORK_KEY']>
     readonly STALLED_MIN_DISPLAY_MS: UnwrapRef<typeof import('../composables/useIncomingSyncHealth')['STALLED_MIN_DISPLAY_MS']>
     readonly SUCCESS_TOAST_MS: UnwrapRef<typeof import('../composables/toast.js')['SUCCESS_TOAST_MS']>
@@ -1139,6 +1190,7 @@ declare module 'vue' {
     readonly arrivalChipLabel: UnwrapRef<typeof import('../composables/useArrivals')['arrivalChipLabel']>
     readonly askProfilePasskey: UnwrapRef<typeof import('../utils/profile-passkey')['askProfilePasskey']>
     readonly assembleFullBackup: UnwrapRef<typeof import('../utils/full-backup-helpers')['assembleFullBackup']>
+    readonly authRequiredGate: UnwrapRef<typeof import('../utils/auth-guard')['authRequiredGate']>
     readonly availableName: UnwrapRef<typeof import('../utils/profile-name')['availableName']>
     readonly awaitLivenessAdvance: UnwrapRef<typeof import('../utils/background-liveness')['awaitLivenessAdvance']>
     readonly awaitProfileActivation: UnwrapRef<typeof import('../composables/unlockWait')['awaitProfileActivation']>
@@ -1147,8 +1199,11 @@ declare module 'vue' {
     readonly balanceFormatted: UnwrapRef<typeof import('../utils/amount')['balanceFormatted']>
     readonly bareAztecAddress: UnwrapRef<typeof import('../utils/aztec-address')['bareAztecAddress']>
     readonly boundedString: UnwrapRef<typeof import('../utils/bounded-string')['boundedString']>
+    readonly bridgeIconsOf: UnwrapRef<typeof import('../utils/token-icon')['bridgeIconsOf']>
     readonly browser: UnwrapRef<typeof import('webextension-polyfill')>
     readonly buildActivityRows: UnwrapRef<typeof import('../utils/activity-rows')['buildActivityRows']>
+    readonly buildCancelHandler: UnwrapRef<typeof import('../utils/recent-activity-handlers')['buildCancelHandler']>
+    readonly buildFocusHandler: UnwrapRef<typeof import('../utils/recent-activity-handlers')['buildFocusHandler']>
     readonly buildIncomingCardProps: UnwrapRef<typeof import('../utils/received-display')['buildIncomingCardProps']>
     readonly buildJournalTerminalCardProps: UnwrapRef<typeof import('../utils/journal-state')['buildJournalTerminalCardProps']>
     readonly buildRestoreSecret: UnwrapRef<typeof import('../composables/full-backup-restore')['buildRestoreSecret']>
@@ -1185,12 +1240,14 @@ declare module 'vue' {
     readonly contactAddressError: UnwrapRef<typeof import('../utils/contact-rules')['contactAddressError']>
     readonly contactNameError: UnwrapRef<typeof import('../utils/contact-rules')['contactNameError']>
     readonly contactNameKey: UnwrapRef<typeof import('../utils/contact-name')['contactNameKey']>
+    readonly contractVerdict: UnwrapRef<typeof import('../composables/useTokenImport')['contractVerdict']>
     readonly copyFor: UnwrapRef<typeof import('../utils/presto-ui-state')['copyFor']>
     readonly copyToClipboard: UnwrapRef<typeof import('../utils/clipboard')['copyToClipboard']>
     readonly copyWithToast: UnwrapRef<typeof import('../utils/clipboard')['copyWithToast']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
     readonly createContactImportGuard: UnwrapRef<typeof import('../stores/contact-import-guard')['createContactImportGuard']>
     readonly createFailedNotice: UnwrapRef<typeof import('../utils/profile-flow-notices')['createFailedNotice']>
+    readonly createReconnectCheck: UnwrapRef<typeof import('../composables/reconnectRead')['createReconnectCheck']>
     readonly createReconnectRead: UnwrapRef<typeof import('../composables/reconnectRead')['createReconnectRead']>
     readonly createRunFence: UnwrapRef<typeof import('../composables/runFence')['createRunFence']>
     readonly customRef: UnwrapRef<typeof import('vue')['customRef']>
@@ -1217,6 +1274,7 @@ declare module 'vue' {
     readonly entityListReducers: UnwrapRef<typeof import('../utils/entity-list')['entityListReducers']>
     readonly errorLogWriters: UnwrapRef<typeof import('../composables/restore-error-log')['errorLogWriters']>
     readonly estimateWhenClear: UnwrapRef<typeof import('../utils/estimate-when-clear')['estimateWhenClear']>
+    readonly evaluateFiatGate: UnwrapRef<typeof import('../utils/send-fiat-gate')['evaluateFiatGate']>
     readonly exportsHeld: UnwrapRef<typeof import('../composables/useStaleNetwork')['exportsHeld']>
     readonly feeDisplay: UnwrapRef<typeof import('../utils/fee-estimation')['feeDisplay']>
     readonly feeFigure: UnwrapRef<typeof import('../utils/fee-estimation')['feeFigure']>
@@ -1275,7 +1333,6 @@ declare module 'vue' {
     readonly heroRoom: UnwrapRef<typeof import('../utils/hero-ruler')['heroRoom']>
     readonly holdHeroFit: UnwrapRef<typeof import('../utils/hero-fit')['holdHeroFit']>
     readonly hubValues: UnwrapRef<typeof import('../utils/settings-labels')['hubValues']>
-    readonly humanizeErrorKind: UnwrapRef<typeof import('../utils/journal-state')['humanizeErrorKind']>
     readonly humanizeMethodName: UnwrapRef<typeof import('../utils/tx-enrichment')['humanizeMethodName']>
     readonly incomingInScope: UnwrapRef<typeof import('../utils/activity-rows')['incomingInScope']>
     readonly incomingRow: UnwrapRef<typeof import('../utils/activity-rows')['incomingRow']>
@@ -1287,6 +1344,7 @@ declare module 'vue' {
     readonly isActivating: UnwrapRef<typeof import('../composables/useProfileBootstrap')['isActivating']>
     readonly isActivatingOtherThan: UnwrapRef<typeof import('../composables/useProfileBootstrap')['isActivatingOtherThan']>
     readonly isActiveScopeRow: UnwrapRef<typeof import('../utils/token-order')['isActiveScopeRow']>
+    readonly isAddressShapedName: UnwrapRef<typeof import('../utils/contact-name')['isAddressShapedName']>
     readonly isAmountAboveDustThreshold: UnwrapRef<typeof import('../utils/incoming-dust')['isAmountAboveDustThreshold']>
     readonly isAnyActivating: UnwrapRef<typeof import('../composables/useProfileBootstrap')['isAnyActivating']>
     readonly isApprovedSendInFlight: UnwrapRef<typeof import('../utils/in-flight-send')['isApprovedSendInFlight']>
@@ -1302,7 +1360,9 @@ declare module 'vue' {
     readonly isHiddenHolding: UnwrapRef<typeof import('../utils/token-fold')['isHiddenHolding']>
     readonly isInFlightActivityOp: UnwrapRef<typeof import('../utils/journal-state')['isInFlightActivityOp']>
     readonly isInFlightSend: UnwrapRef<typeof import('../utils/in-flight-send')['isInFlightSend']>
+    readonly isMatchingTask: UnwrapRef<typeof import('../utils/recent-activity-handlers')['isMatchingTask']>
     readonly isNewPasswordValid: UnwrapRef<typeof import('../utils/password')['isNewPasswordValid']>
+    readonly isOwnTerminalRecord: UnwrapRef<typeof import('../utils/recent-activity-handlers')['isOwnTerminalRecord']>
     readonly isPasskeyCancel: UnwrapRef<typeof import('../utils/passkey-copy')['isPasskeyCancel']>
     readonly isPitchKind: UnwrapRef<typeof import('../utils/presto-ui-state')['isPitchKind']>
     readonly isPopupSubmitKey: UnwrapRef<typeof import('../composables/usePopupEntity')['isPopupSubmitKey']>
@@ -1355,6 +1415,7 @@ declare module 'vue' {
     readonly listOwnAccountRow: UnwrapRef<typeof import('../utils/account-rows')['listOwnAccountRow']>
     readonly listedTokensOf: UnwrapRef<typeof import('../utils/token-icon')['listedTokensOf']>
     readonly logCredentialFailure: UnwrapRef<typeof import('../utils/credential-refusal')['logCredentialFailure']>
+    readonly lookupActiveProfileWithBackoff: UnwrapRef<typeof import('../utils/auth-guard')['lookupActiveProfileWithBackoff']>
     readonly managers: UnwrapRef<typeof import('../utils/core')['managers']>
     readonly markGetStarted: UnwrapRef<typeof import('../utils/get-started')['markGetStarted']>
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
@@ -1442,6 +1503,7 @@ declare module 'vue' {
     readonly readAmountText: UnwrapRef<typeof import('../utils/amount')['readAmountText']>
     readonly readAppPicks: UnwrapRef<typeof import('../utils/fee-picks')['readAppPicks']>
     readonly readBackupFile: UnwrapRef<typeof import('../utils/full-backup-helpers')['readBackupFile']>
+    readonly readBackupFileRest: UnwrapRef<typeof import('../utils/full-backup-helpers')['readBackupFileRest']>
     readonly readContract: UnwrapRef<typeof import('../utils/contract-level')['readContract']>
     readonly readGetStarted: UnwrapRef<typeof import('../utils/get-started')['readGetStarted']>
     readonly readHandback: UnwrapRef<typeof import('../utils/panel-handback')['readHandback']>
@@ -1451,7 +1513,6 @@ declare module 'vue' {
     readonly readProtocolContract: UnwrapRef<typeof import('../utils/contract-level')['readProtocolContract']>
     readonly readRestoreOutcome: UnwrapRef<typeof import('../utils/restore-outcome')['readRestoreOutcome']>
     readonly readSendPicks: UnwrapRef<typeof import('../utils/fee-picks')['readSendPicks']>
-    readonly readSendSlots: UnwrapRef<typeof import('../utils/fee-picks')['readSendSlots']>
     readonly readonly: UnwrapRef<typeof import('vue')['readonly']>
     readonly receivedDirection: UnwrapRef<typeof import('../utils/received-display')['receivedDirection']>
     readonly receivedLabel: UnwrapRef<typeof import('../utils/received-display')['receivedLabel']>
@@ -1462,13 +1523,13 @@ declare module 'vue' {
     readonly releaseCore: UnwrapRef<typeof import('../utils/whats-new')['releaseCore']>
     readonly releaseOwnWindow: UnwrapRef<typeof import('../utils/own-window')['releaseOwnWindow']>
     readonly relinkRestoredTokenBalances: UnwrapRef<typeof import('../composables/full-backup-restore')['relinkRestoredTokenBalances']>
-    readonly remapByMap: UnwrapRef<typeof import('../utils/full-backup-helpers')['remapByMap']>
     readonly remapNetworkIdByChain: UnwrapRef<typeof import('../utils/full-backup-helpers')['remapNetworkIdByChain']>
     readonly removeHandbackIfUnchanged: UnwrapRef<typeof import('../utils/panel-handback')['removeHandbackIfUnchanged']>
     readonly replaceAccountClient: UnwrapRef<typeof import('../utils/core')['replaceAccountClient']>
     readonly replaceNetworkClient: UnwrapRef<typeof import('../utils/core')['replaceNetworkClient']>
     readonly requireAccount: UnwrapRef<typeof import('../utils/core')['requireAccount']>
     readonly requireNetwork: UnwrapRef<typeof import('../utils/core')['requireNetwork']>
+    readonly requoteReason: UnwrapRef<typeof import('../utils/send-fiat-gate')['requoteReason']>
     readonly reseedNetworksStage: UnwrapRef<typeof import('../composables/full-backup-restore')['reseedNetworksStage']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly resolveFromDisplay: UnwrapRef<typeof import('../utils/received-display')['resolveFromDisplay']>
@@ -1483,6 +1544,7 @@ declare module 'vue' {
     readonly restoreServiceSlices: UnwrapRef<typeof import('../composables/full-backup-restore')['restoreServiceSlices']>
     readonly restoreTokensStage: UnwrapRef<typeof import('../composables/full-backup-restore')['restoreTokensStage']>
     readonly restoredNetworkIds: UnwrapRef<typeof import('../composables/full-backup-restore')['restoredNetworkIds']>
+    readonly retiredChain: UnwrapRef<typeof import('../utils/chain-ids')['retiredChain']>
     readonly retryAccountStateStage: UnwrapRef<typeof import('../composables/full-backup-restore')['retryAccountStateStage']>
     readonly retryNetworkIds: UnwrapRef<typeof import('../composables/full-backup-restore')['retryNetworkIds']>
     readonly retryReplacedRows: UnwrapRef<typeof import('../composables/full-backup-restore')['retryReplacedRows']>
@@ -1531,6 +1593,7 @@ declare module 'vue' {
     readonly shallowReactive: UnwrapRef<typeof import('vue')['shallowReactive']>
     readonly shallowReadonly: UnwrapRef<typeof import('vue')['shallowReadonly']>
     readonly shallowRef: UnwrapRef<typeof import('vue')['shallowRef']>
+    readonly shouldAdvanceToGeneral: UnwrapRef<typeof import('../utils/should-advance-to-general')['shouldAdvanceToGeneral']>
     readonly shouldShowLegalSheet: UnwrapRef<typeof import('../utils/legal-sheet')['shouldShowLegalSheet']>
     readonly showSnack: UnwrapRef<typeof import('../utils/snack')['showSnack']>
     readonly showsDecryptCta: UnwrapRef<typeof import('../utils/full-backup-ctas')['showsDecryptCta']>
@@ -1558,6 +1621,7 @@ declare module 'vue' {
     readonly toRefs: UnwrapRef<typeof import('vue')['toRefs']>
     readonly toRestoreError: UnwrapRef<typeof import('../utils/restore-error')['toRestoreError']>
     readonly toValue: UnwrapRef<typeof import('vue')['toValue']>
+    readonly toastPendingSendRefusal: UnwrapRef<typeof import('../utils/pending-send')['toastPendingSendRefusal']>
     readonly tokenForReceipt: UnwrapRef<typeof import('../utils/received-display')['tokenForReceipt']>
     readonly tokenHeroCandidates: UnwrapRef<typeof import('../utils/hero-fit')['tokenHeroCandidates']>
     readonly tokenIconFor: UnwrapRef<typeof import('../utils/token-icon')['tokenIconFor']>
@@ -1649,7 +1713,10 @@ declare module 'vue' {
     readonly useSecretClipboardCopy: UnwrapRef<typeof import('../composables/useSecretClipboardCopy')['useSecretClipboardCopy']>
     readonly useSecretCountdown: UnwrapRef<typeof import('../composables/useSecretCountdown')['useSecretCountdown']>
     readonly useSeedStatus: UnwrapRef<typeof import('../composables/useSeedStatus')['useSeedStatus']>
+    readonly useSendData: UnwrapRef<typeof import('../composables/useSendData')['useSendData']>
+    readonly useSendEstimate: UnwrapRef<typeof import('../composables/useSendEstimate')['useSendEstimate']>
     readonly useSendFeeSelection: UnwrapRef<typeof import('../composables/useFeeSelection')['useSendFeeSelection']>
+    readonly useSendFiatGate: UnwrapRef<typeof import('../composables/useSendFiatGate')['useSendFiatGate']>
     readonly useSendReview: UnwrapRef<typeof import('../composables/useSendReview')['useSendReview']>
     readonly useSendStageLine: UnwrapRef<typeof import('../composables/useSendStageLine')['useSendStageLine']>
     readonly useSendsInProgress: UnwrapRef<typeof import('../composables/useSendsInProgress')['useSendsInProgress']>
@@ -1665,7 +1732,9 @@ declare module 'vue' {
     readonly useToast: UnwrapRef<typeof import('../composables/toast.js')['useToast']>
     readonly useTokenBalanceSnapshot: UnwrapRef<typeof import('../composables/useTokenBalanceSnapshot')['useTokenBalanceSnapshot']>
     readonly useTokenFlags: UnwrapRef<typeof import('../composables/usePrices')['useTokenFlags']>
+    readonly useTokenImport: UnwrapRef<typeof import('../composables/useTokenImport')['useTokenImport']>
     readonly useWalletTxEstimates: UnwrapRef<typeof import('../composables/useWalletTxEstimates')['useWalletTxEstimates']>
+    readonly utf8Length: UnwrapRef<typeof import('../utils/full-backup-helpers')['utf8Length']>
     readonly vSnackAside: UnwrapRef<typeof import('../composables/snackInset')['vSnackAside']>
     readonly vSnackFooter: UnwrapRef<typeof import('../composables/snackInset')['vSnackFooter']>
     readonly vSnackSheet: UnwrapRef<typeof import('../composables/snackInset')['vSnackSheet']>

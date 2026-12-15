@@ -67,12 +67,14 @@ vi.mock("@/wallet/services/price/client", () => ({
 				pricedTokens: TEST_PRICED_TOKENS,
 				flaggedTokens: flaggedKeysOf([TEST_FLAGGED, ...H.flagged.current]),
 				tokenIcons: {},
+				bridgeIcons: {},
 			})),
 			refreshIfStale: vi.fn().mockImplementation(async () => ({
 				quotes: H.quotes.current,
 				pricedTokens: TEST_PRICED_TOKENS,
 				flaggedTokens: flaggedKeysOf([TEST_FLAGGED, ...H.flagged.current]),
 				tokenIcons: {},
+				bridgeIcons: {},
 			})),
 		}
 	}),
@@ -135,7 +137,7 @@ const OTHER_ACCOUNT = `0x${"b".repeat(64)}`
 const row = (
 	id: number,
 	symbol: string,
-	over: Partial<{ chainId: number; contract: string; publicBalance: string; account: string }> = {},
+	over: Partial<{ chainId: number; contract: string; publicBalance: string; account: string; decimals: number }> = {},
 ) => ({
 	id: id + 100,
 	account: over.account ?? ACCOUNT,
@@ -145,7 +147,7 @@ const row = (
 		contract: over.contract ?? `0x${symbol.toLowerCase()}`,
 		name: `${symbol} Token`,
 		symbol,
-		decimals: 18,
+		decimals: over.decimals ?? 18,
 		hasDecimals: true,
 	},
 	publicBalance: over.publicBalance ?? "1",
@@ -208,6 +210,16 @@ describe("SelectTokenPopup", () => {
 		expect(H.getTokenBalances).toHaveBeenCalledWith(undefined, ACCOUNT)
 	})
 
+	test("a priced token with 24 decimals reads its balance and its dollar value", async () => {
+		H.quotes.current = { "usd-coin": { coingeckoId: "usd-coin", usd: 1, fetchedAt: Date.now(), providerUpdatedAt: null } }
+		const wrapper = await mountOpen([
+			row(1, "BIG", { contract: TEST_USDC, publicBalance: (15n * 10n ** 23n).toString(), decimals: 24 }),
+		])
+		const big = wrapper.get('[data-testid="select-token-row"][data-symbol="BIG"]')
+		expect(big.get('[data-testid="token-amount"]').text()).toBe("1.5")
+		expect(big.get('[data-testid="token-fiat"]').text()).toBe("≈ $1.50")
+	})
+
 	// The shell mounts the picker, hidden, in every unlocked document, a dApp window's included.
 	test("in a window document the hidden picker reads the cache and never asks for a refresh, whatever the route is by then; in the popup it refreshes", async () => {
 		const asked = () => {
@@ -230,7 +242,13 @@ describe("SelectTokenPopup", () => {
 			await flushPromises()
 			expect(asked()).toEqual([2, 0])
 			const quote = { coingeckoId: "usd-coin", usd: 1, fetchedAt: Date.now(), providerUpdatedAt: null }
-			H.quotesUpdated.emit({ quotes: { "usd-coin": quote }, pricedTokens: TEST_PRICED_TOKENS, flaggedTokens: [], tokenIcons: {} })
+			H.quotesUpdated.emit({
+				quotes: { "usd-coin": quote },
+				pricedTokens: TEST_PRICED_TOKENS,
+				flaggedTokens: [],
+				tokenIcons: {},
+				bridgeIcons: {},
+			})
 			await hidden.setProps({ show: true })
 			await flushPromises()
 			expect(rowSymbols(hidden)).toEqual(["PRICED", "ALPHA"])
@@ -308,16 +326,22 @@ describe("SelectTokenPopup", () => {
 		expect(wrapper.find('[data-testid="select-token-no-results"]').exists()).toBe(true)
 	})
 
-	test("selecting a row writes the TOKEN id (not the balance row id), marks it selected, and closes", async () => {
+	test("selecting a row writes the TOKEN id (not the balance row id), marks it selected, reports the pick and closes", async () => {
+		const onPicked = vi.fn()
+		H.payload.current = { onPicked }
 		const wrapper = await mountOpen([row(7, "ONE"), row(9, "TWO")])
 		expect(wrapper.findAll('[data-testid="select-token-row"]').map((el) => el.attributes("data-selected"))).toEqual(["false", "false"])
 
 		await wrapper.find('[data-testid="select-token-row"][data-symbol="TWO"]').trigger("click")
 		expect(H.cache.activeTokenIdx).toBe(9)
+		expect(onPicked.mock.calls).toEqual([[9]])
 		expect(wrapper.emitted("onClose")).toHaveLength(1)
 
 		await nextTick()
 		expect(wrapper.find('[data-testid="select-token-row"][data-symbol="TWO"]').attributes("data-selected")).toBe("true")
+		await wrapper.find('[data-testid="select-token-row"][data-symbol="TWO"]').trigger("click")
+		expect(onPicked).toHaveBeenCalledTimes(1)
+		expect(wrapper.emitted("onClose")).toHaveLength(2)
 	})
 
 	test("a fetch for the previous account that resolves late never lands; the scope change refetches", async () => {

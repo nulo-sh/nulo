@@ -31,6 +31,8 @@ const props = defineProps({
 	},
 	/** Called with a token the picker's paste-to-add imported, for the page to pick. */
 	onTokenAdded: Function,
+	/** Called with the id of the listed token the person picked, only when it replaces the active one. */
+	onTokenPicked: Function,
 	/** The signed list flags the token as a scam. */
 	flagged: {
 		type: Boolean,
@@ -38,6 +40,8 @@ const props = defineProps({
 	},
 	/** The signed list's picture for the token. */
 	icon: String,
+	/** The signed list's picture of the token's bridge. */
+	bridgeIcon: String,
 })
 
 /** A token handed in is always drawn: the page passes one only once its tokens have loaded. */
@@ -60,7 +64,7 @@ let skeletonTimer
 const handleSelectToken = () => {
 	if (isLoading.value) return
 	if (props.token) {
-		popupStore.open("select_token", { onAdded: props.onTokenAdded })
+		popupStore.open("select_token", { onAdded: props.onTokenAdded, onPicked: props.onTokenPicked })
 	} else if (props.failed) {
 		emit("retry")
 	} else {
@@ -109,7 +113,7 @@ onBeforeUnmount(() => {
 	>
 		<template v-if="token">
 			<Flex align="center" gap="12">
-				<TokenMark :symbol="token.symbol ?? ''" :icon="icon" :size="36" :badge="flagged || isTokenBlocked" />
+				<TokenMark :symbol="token.symbol ?? ''" :icon="icon" :bridgeIcon="bridgeIcon" :size="36" :badge="flagged || isTokenBlocked" />
 
 				<Flex direction="column" gap="2">
 					<span :class="$style.token_symbol" data-testid="send-token-symbol">{{ dashIfBlank(token.symbol) }}</span>

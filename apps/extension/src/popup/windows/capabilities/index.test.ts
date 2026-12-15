@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { Icon, RowAction, Toggle } from "@nulo/design"
 import { JobCancelledError } from "@nulo/extension-messaging/errors"
 import { type DOMWrapper, flushPromises, mount } from "@vue/test-utils"
+import { CHAIN_IDS } from "@/utils/chain-ids"
 import {
 	approval,
 	beforeunloadAdds,
@@ -307,6 +308,22 @@ describe("capabilities window — account widening consent (real rows)", () => {
 		expect(resolveInteractionMock).toHaveBeenCalledTimes(1)
 		expect(resolvedArg().selectedAccounts).toEqual([`aztec:1:${A.address}`, `aztec:1:${B.address}`])
 		expect(resolvedArg().granted).toEqual([accountsCap])
+	})
+
+	test("a picker row names its network as the person named it; a held row says SHARED", async () => {
+		const onTestnet = [A, B].map((account) => ({ ...account, chainId: CHAIN_IDS.TESTNET }))
+		approval.appStore.networks = [{ id: "n-testnet", chainId: CHAIN_IDS.TESTNET, name: "Staging" }]
+		approval.payloadToLoad = {
+			params: { delta: [accountsCap], existingGrants: [], availableAccounts: onTestnet, grantedAccounts: [A.address] },
+			session: { chainId: String(CHAIN_IDS.TESTNET) },
+		}
+		w = realRows()
+		await completeInit()
+		const [held, open] = rows()
+		expect(held.text()).toContain("SHARED")
+		expect(held.text()).not.toContain("STAGING")
+		expect(open.text()).toContain("STAGING")
+		expect(open.text()).not.toContain("TESTNET")
 	})
 
 	test("a flag-only request (field-diff) approves with no new row and keeps the held row locked", async () => {
@@ -769,6 +786,22 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 		})
 		expect(rowKeys()).toEqual(["transaction"])
 		expect(await approve()).toEqual({ granted: [txAny, heldData] })
+	})
+
+	test("a transaction pattern naming additionalScopes reads the keyed-funds line, and the answer keeps the field", async () => {
+		const txKeyed = {
+			type: "transaction",
+			scope: [{ contract: TOKEN, function: "claim_winning_bid", additionalScopes: [`0x${"2c".repeat(32)}`, `0x${"2d".repeat(32)}`] }],
+		}
+		await mountWindow(firstRequest([authwitAccounts, txKeyed], { availableAccounts: [ALICE] }))
+		expect(read("transaction")).toEqual({
+			title: "Every transaction, on 1 contract",
+			line: "Can also use funds held in contracts this app added with their own keys.",
+			on: undefined,
+			flagged: false,
+			chip: undefined,
+		})
+		expect((await approve()).granted).toEqual([authwitAccounts, txKeyed])
 	})
 
 	test("Details lists the held events a data request for the address book alone keeps", async () => {

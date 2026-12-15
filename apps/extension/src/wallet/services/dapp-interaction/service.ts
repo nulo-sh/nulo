@@ -4,26 +4,35 @@ import type { ServiceCollection, ServiceSpec } from "@/wallet/base"
 import { Service, defineRpcMethods } from "@nulo/extension-messaging/background"
 import type { ILogger } from "@/wallet/logger"
 import { type RequestLog, traceTag } from "@/wallet/logger/request-log"
-import { ProfileService } from "@/wallet/services/profile/service"
+import type { ProfileService } from "@/wallet/services/profile/service"
+import { PROFILE_SERVICE_NAME } from "@/wallet/services/profile/spec"
 import type { ExecutionFence } from "@/wallet/services/profile/profile-deletion-state"
 import { requireActiveProfile } from "@/wallet/services/profile/require-active-profile"
-import { NetworkService } from "@/wallet/services/network/service"
-import { AccountService } from "@/wallet/services/account/service"
-import { FpcService } from "@/wallet/services/fpc/service"
-import { TokenService } from "@/wallet/services/token/service"
-import { DappSessionService, AccessLevel, type DappSession } from "@/wallet/services/dapp-session/service"
-import {
+import type { NetworkService } from "@/wallet/services/network/service"
+import { NETWORK_SERVICE_NAME } from "@/wallet/services/network/spec"
+import type { AccountService } from "@/wallet/services/account/service"
+import { ACCOUNT_SERVICE_NAME } from "@/wallet/services/account/spec"
+import type { FpcService } from "@/wallet/services/fpc/service"
+import { FPC_SERVICE_NAME } from "@/wallet/services/fpc/spec"
+import type { TokenService } from "@/wallet/services/token/service"
+import { TOKEN_SERVICE_NAME } from "@/wallet/services/token/spec"
+import type { DappSessionService, DappSession } from "@/wallet/services/dapp-session/service"
+import { DAPP_SESSION_SERVICE_NAME, AccessLevel } from "@/wallet/services/dapp-session/spec"
+import type {
 	ExecutionService,
-	type FeeQuestion,
-	type FeeSettings,
-	type InteractionOperationSource,
-	type Operation,
-	type OperationApprovalEnvelope,
-	type OperationKind,
+	FeeQuestion,
+	FeeSettings,
+	InteractionOperationSource,
+	Operation,
+	OperationApprovalEnvelope,
+	OperationKind,
 } from "@/wallet/services/execution/service"
-import { OperationJournalService } from "@/wallet/services/operation-journal/service"
+import { EXECUTION_SERVICE_NAME } from "@/wallet/services/execution/spec"
+import type { OperationJournalService } from "@/wallet/services/operation-journal/service"
+import { OPERATION_JOURNAL_SERVICE_NAME } from "@/wallet/services/operation-journal/spec"
 import { JobCancelledError, TermsAcceptanceRequiredError, UserRejectedError } from "@nulo/extension-messaging/errors"
-import { OriginType, type LocalTxOrigin } from "@/wallet/services/transaction/service"
+import type { LocalTxOrigin } from "@/wallet/services/transaction/service"
+import { OriginType } from "@/wallet/services/transaction/spec"
 import { randomIdNotIn } from "@/wallet/services/id-allocators"
 import { Lock } from "@/wallet/utils"
 import { WINDOW_CLOSED_BY_USER, type WindowManager } from "@/wallet/services/window-manager/window-manager"
@@ -146,8 +155,12 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 
 	private readonly storage: Map<string, DappInteraction> = new Map()
 	/** Each approved request while it executes, by interaction id, with the fee choices it was approved
-	 *  with: what a held send's question shows. Never in `storage`, so it is never approvable again. */
-	private readonly approved = new Map<string, { payload: ExecutionPayload; deltas: OperationApprovalDelta[] }>()
+	 *  with and its session's end: what a held send's question shows and ends on. Never in `storage`,
+	 *  so it is never approvable again. */
+	private readonly approved = new Map<
+		string,
+		{ payload: ExecutionPayload; deltas: OperationApprovalDelta[]; sessionEnded?: AbortSignal }
+	>()
 	private readonly lock = new Lock()
 	/** The window each locked discovery's site waits in; worker-internal, not an RPC method. */
 	public readonly unlockWindows: UnlockWindows
@@ -178,14 +191,14 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 	}
 
 	protected async init(services: ServiceCollection) {
-		this.profileService = services.get(ProfileService.name)
-		this.networkService = services.get(NetworkService.name)
-		this.accountService = services.get(AccountService.name)
-		this.dappSessionService = services.get(DappSessionService.name)
-		this.executionService = services.get(ExecutionService.name)
-		this.operationJournal = services.get(OperationJournalService.name)
-		this.fpcService = services.get(FpcService.name)
-		this.tokenService = services.get(TokenService.name)
+		this.profileService = services.get(PROFILE_SERVICE_NAME)
+		this.networkService = services.get(NETWORK_SERVICE_NAME)
+		this.accountService = services.get(ACCOUNT_SERVICE_NAME)
+		this.dappSessionService = services.get(DAPP_SESSION_SERVICE_NAME)
+		this.executionService = services.get(EXECUTION_SERVICE_NAME)
+		this.operationJournal = services.get(OPERATION_JOURNAL_SERVICE_NAME)
+		this.fpcService = services.get(FPC_SERVICE_NAME)
+		this.tokenService = services.get(TOKEN_SERVICE_NAME)
 		// A feed cancel lands in the journal only (`cancelJob` → queued → cancelled);
 		// the open approval popup and the dApp's pending promise learn of it here.
 		this.operationJournal.onOperationUpdated.add((record) => {
@@ -381,7 +394,7 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 		// no longer supplies an origin of its own.
 		const origin: LocalTxOrigin = { type: OriginType.DAPP, name: payload.session.dappMetadata.name }
 		this.logInfo(`executeAndResolve: starting [${kinds}] for ${origin.name}`)
-		this.approved.set(interaction.id, { payload, deltas })
+		this.approved.set(interaction.id, { payload, deltas, sessionEnded: interaction.hooks?.sessionEnded })
 		try {
 			// Taken in the tick the record was deleted, before any await: a snapshot alive when the
 			// worker accepted the approval stays the approval's until its execution ends.
@@ -443,6 +456,8 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 				})
 			}
 			await this.profileService.refreshSession()
+			// A session that ended since Confirm runs nothing, as its window would have ended first.
+			if (interaction.hooks?.sessionEnded?.aborted) throw appDisconnected()
 			// Forward hooks captured at interaction-creation time. Survives the
 			// popup handoff because we stash them on the interaction record.
 			const result = await this.executionService.executeOperations(
@@ -484,7 +499,8 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 			session: approved.payload.session,
 		}
 		const timeoutMs = Math.max(0, question.deadline - Date.now())
-		const result = await this.interaction("fee", payload, undefined, { queuedJournalId: question.journalId }, timeoutMs)
+		const hooks = { queuedJournalId: question.journalId, sessionEnded: approved.sessionEnded }
+		const result = await this.interaction("fee", payload, undefined, hooks, timeoutMs)
 		return (result as Partial<FeeQuestionResult> | undefined)?.accepted === true
 	}
 
@@ -615,11 +631,15 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 		return (await this.interaction("execute", payload, cancellationToken, hooks)) as ExecutionResult
 	}
 
-	public async requestCapabilities(params: CapabilityParams, cancellationToken?: string): Promise<CapabilityResult> {
+	public async requestCapabilities(
+		params: CapabilityParams,
+		cancellationToken?: string,
+		hooks?: Pick<ExecutionHooks, "sessionEnded">,
+	): Promise<CapabilityResult> {
 		await this.ensureInitialized()
 		const session = await this.dappSessionService.getDappSession(params.sessionId)
 		const payload: CapabilityPayload = { params: { ...params, knownContracts: await this.knownContractsOf(session) }, session }
-		return (await this.interaction("capabilities", payload, cancellationToken)) as CapabilityResult
+		return (await this.interaction("capabilities", payload, cancellationToken, hooks)) as CapabilityResult
 	}
 
 	public async getKnownContracts(sessionId: string): Promise<KnownContract[]> {
@@ -669,7 +689,10 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 		// promise after release.
 		let pending!: Promise<ExecutionResult | CapabilityResult | DiscoveryResult | FeeQuestionResult>
 		let registeredId!: string
+		const sessionEnded = hooks?.sessionEnded
 		await this.lock.withLock(async () => {
+			// Checked in the same turn the listener below is added, so no end falls between the two.
+			if (sessionEnded?.aborted) throw appDisconnected()
 			// 128-bit: the id names the request in a popup URL.
 			const id = randomIdNotIn((candidate) => this.storage.has(candidate), 16)
 
@@ -697,6 +720,11 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 			this.storage.set(id, interaction)
 			registeredId = id
 			if (hooks?.walletTraceId) this.requests?.alias(hooks.walletTraceId, { interactionId: id })
+			// The session's end ends a waiting request as a deleted row does; an approved one has left `storage`.
+			const endWithSession = () => {
+				if (this.storage.get(id) === interaction) this.endInteraction(interaction, appDisconnected())
+			}
+			sessionEnded?.addEventListener("abort", endWithSession, { once: true })
 
 			pending = handle.promise
 				.catch((error: unknown) => {
@@ -707,6 +735,7 @@ export class DappInteractionService extends Service<Methods, Events> implements 
 				})
 				.finally(() => {
 					this.storage.delete(id)
+					sessionEnded?.removeEventListener("abort", endWithSession)
 				})
 		})
 		if (hooks?.queuedJournalId) void this.reconcileCancelledJournal(hooks.queuedJournalId)

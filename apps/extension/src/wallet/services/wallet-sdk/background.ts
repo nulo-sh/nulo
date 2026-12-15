@@ -31,6 +31,7 @@ import logoDataUri from "@/assets/logo.png?inline"
 import { BackgroundConnectionHandler, type PendingDiscovery } from "@aztec-labs/wallet-sdk/extension/handlers"
 import { NOOP_LOGGER } from "@aztec-labs/wallet-sdk/types"
 import { buildContentTransport } from "./content-admission"
+import { secureMessageCiphertextBound } from "./content-script-validator"
 import { sessionKnownTo } from "./stale-session"
 import { cancelPendingVerification, deletePendingVerificationForTab, type PendingVerificationEntry } from "./pending-verification"
 import {
@@ -41,20 +42,30 @@ import {
 } from "./profile-switch-teardown"
 
 import type { IService, ServiceCollection } from "@/wallet/base"
-import { NetworkService } from "@/wallet/services/network/service"
-import { AccountService } from "@/wallet/services/account/service"
-import { ExecutionService } from "@/wallet/services/execution/service"
-import { ProfileService } from "@/wallet/services/profile/service"
-import { DappInteractionService } from "@/wallet/services/dapp-interaction/service"
-import { TokenService } from "@/wallet/services/token/service"
-import { LegalAcceptanceService, type LegalAdmission } from "@/wallet/services/legal/service"
+import type { NetworkService } from "@/wallet/services/network/service"
+import { NETWORK_SERVICE_NAME } from "@/wallet/services/network/spec"
+import type { AccountService } from "@/wallet/services/account/service"
+import { ACCOUNT_SERVICE_NAME } from "@/wallet/services/account/spec"
+import type { ExecutionService } from "@/wallet/services/execution/service"
+import { EXECUTION_SERVICE_NAME } from "@/wallet/services/execution/spec"
+import type { ProfileService } from "@/wallet/services/profile/service"
+import { PROFILE_SERVICE_NAME } from "@/wallet/services/profile/spec"
+import type { DappInteractionService } from "@/wallet/services/dapp-interaction/service"
+import { DAPP_INTERACTION_SERVICE_NAME } from "@/wallet/services/dapp-interaction/spec"
+import type { TokenService } from "@/wallet/services/token/service"
+import { TOKEN_SERVICE_NAME } from "@/wallet/services/token/spec"
+import type { LegalAcceptanceService, LegalAdmission } from "@/wallet/services/legal/service"
+import { LEGAL_ACCEPTANCE_SERVICE_NAME } from "@/wallet/services/legal/spec"
 import { NETWORK_RESET_SERVICE_NAME, type ResetRunGate } from "@/wallet/services/network-reset/spec"
-import { DappSessionService } from "@/wallet/services/dapp-session/service"
-import { OperationJournalService } from "@/wallet/services/operation-journal/service"
+import type { DappSessionService } from "@/wallet/services/dapp-session/service"
+import { DAPP_SESSION_SERVICE_NAME } from "@/wallet/services/dapp-session/spec"
+import type { OperationJournalService } from "@/wallet/services/operation-journal/service"
+import { OPERATION_JOURNAL_SERVICE_NAME } from "@/wallet/services/operation-journal/spec"
 import { describeExternalId, DiscoveryQueue, type INetworkReader, WalletSdkDispatcher } from "@nulo/wallet-bridge"
 import type { ClockPort, WindowPort } from "@nulo/wallet-core/ports"
 import type { KeyedLock } from "@nulo/wallet-core/utils"
 import { VerifyAdmissionGate } from "./verify-admission"
+import { DiscoveryPacing } from "./discovery-pacing"
 import { type DiscoveryDeps, fitUnlockWindow, handleDiscovery, type PendingWindow } from "./discovery-flow"
 import { handleSessionEstablished } from "./session-established"
 import { wireSessionTeardown } from "./session-revocation"
@@ -80,7 +91,13 @@ declare const __VERSION__: string
 export function initWalletSdkHandler(
 	services: ServiceCollection,
 	logger: ILogger,
-	ports: { windows: TrackedWindowPort; clock: ClockPort; requests?: RequestLog },
+	ports: {
+		windows: TrackedWindowPort
+		clock: ClockPort
+		requests?: RequestLog
+		/** Whether Developer Mode is on now, which raises the secure-message bound for every site. */
+		developerMode: () => boolean
+	},
 ): BackgroundConnectionHandler {
 	const deps = { ...resolveSdkDeps(services, logger), requests: ports.requests }
 	const state = createSdkHandlerState(ports)
@@ -100,6 +117,14 @@ export function initWalletSdkHandler(
 		buildContentTransport(logger, {
 			sessionKnown: (sessionId, tabId) => sessionKnownTo(state.late.handler, sessionId, tabId),
 			discoveryCredit: (sessionId) => state.late.handler?.getPendingDiscovery(sessionId),
+			idHeld: (id) => {
+				const held = state.late.handler
+				return held !== undefined && (held.getSession(id) !== undefined || held.getPendingDiscovery(id) !== undefined)
+			},
+			discoveryPaced: (tabId) => state.discoveryPacing.admit(tabId),
+			maxCiphertextChars: () => secureMessageCiphertextBound(ports.developerMode()),
+			// Called only once the handler exists, so `endSession` below is bound by then.
+			endSession: (sessionId) => endSession(sessionId),
 		}),
 		buildHandlerCallbacks(deps, state, ports.windows),
 	)
@@ -194,15 +219,15 @@ export function dispatcherNetworks(networkService: Pick<NetworkService, "getNetw
 }
 
 function resolveSdkDeps(services: ServiceCollection, logger: ILogger): SdkDeps {
-	const networkService: NetworkService = services.get(NetworkService.name)
-	const accountService: AccountService = services.get(AccountService.name)
-	const executionService: ExecutionService = services.get(ExecutionService.name)
-	const profileService: ProfileService = services.get(ProfileService.name)
-	const dappInteractionService: DappInteractionService = services.get(DappInteractionService.name)
-	const dappSessionService: DappSessionService = services.get(DappSessionService.name)
-	const operationJournal: OperationJournalService = services.get(OperationJournalService.name)
-	const tokenService: TokenService = services.get(TokenService.name)
-	const legal: LegalAcceptanceService = services.get(LegalAcceptanceService.name)
+	const networkService: NetworkService = services.get(NETWORK_SERVICE_NAME)
+	const accountService: AccountService = services.get(ACCOUNT_SERVICE_NAME)
+	const executionService: ExecutionService = services.get(EXECUTION_SERVICE_NAME)
+	const profileService: ProfileService = services.get(PROFILE_SERVICE_NAME)
+	const dappInteractionService: DappInteractionService = services.get(DAPP_INTERACTION_SERVICE_NAME)
+	const dappSessionService: DappSessionService = services.get(DAPP_SESSION_SERVICE_NAME)
+	const operationJournal: OperationJournalService = services.get(OPERATION_JOURNAL_SERVICE_NAME)
+	const tokenService: TokenService = services.get(TOKEN_SERVICE_NAME)
+	const legal: LegalAcceptanceService = services.get(LEGAL_ACCEPTANCE_SERVICE_NAME)
 	const resetRun = services.get<IService & ResetRunGate>(NETWORK_RESET_SERVICE_NAME)
 
 	const dispatcher = new WalletSdkDispatcher(
@@ -261,6 +286,8 @@ type SdkHandlerState = {
 	pendingDiscoveryPromises: Map<string, PendingWindow>
 	/** Per-origin reconnect throttle and verify-window budget (see `verify-admission.ts`). */
 	admission: VerifyAdmissionGate
+	/** Per-tab rate of discoveries admitted from content scripts (see `discovery-pacing.ts`). */
+	discoveryPacing: DiscoveryPacing
 	/** Handshakes currently waiting on another popup for the same `(origin, chainId)`, bounded. */
 	dedupeWaiters: Map<string, number>
 	/**
@@ -280,6 +307,7 @@ export function createSdkHandlerState(ports: { windows: WindowPort; clock: Clock
 			// A marker still waiting when its slot is given back is tombstoned: that id can no longer establish.
 			released: (id) => cancelPendingVerification(pendingVerification, id),
 		}),
+		discoveryPacing: new DiscoveryPacing(ports.clock),
 		dedupeWaiters: new Map(),
 		late: {},
 	}

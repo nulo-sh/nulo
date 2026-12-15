@@ -11,7 +11,7 @@ import { capRecords, remapNetworkIdByChain, resolveRestoredActiveNetworkIdByChai
 import type { RestoreSecret, RunFence } from "@/wallet/services/profile/client"
 import { admitRestoreOutcome, finishRestoreOutcome } from "@/utils/restore-outcome"
 import { sentenceName } from "@/utils/string"
-import type { HeldAccount } from "@/components/composite/import/restore-warning"
+import { type HeldAccount, heldAccountRestoreError } from "@/components/composite/import/restore-warning"
 import {
 	ACCOUNT_SERVICE_NAME,
 	type AccountScope,
@@ -30,12 +30,13 @@ import {
 	type NormalizedAccountStateItem,
 	normalizeAccountStateSlice,
 	registrableNetworkIds,
+	restorePayload,
 } from "@/wallet/services/account-state/normalize"
 import { NetworkServiceClient } from "@/wallet/services/network/client"
 import { ProfileServiceClient } from "@/wallet/services/profile/client"
 import type { RestoreData } from "@/wallet/services/backup/trust-gate"
 import { IMPORT_CHAIN_SYNC_TOTAL_BUDGET_MS, runImportChainSync } from "./importChainSync"
-import { errorMessageFromUnknown, raceTimeout } from "@nulo/wallet-core/utils"
+import { errorMessageFromUnknown, isObjectLike, raceTimeout } from "@nulo/wallet-core/utils"
 
 export type RestoreStatus = "" | "progress" | "failed" | "finished" | null | undefined
 
@@ -389,7 +390,7 @@ export async function restoreAccountsAndFilterOwnedSlices(
 
 /** The scope a backup row names, or undefined when it names none. */
 function scopeOfRow(row: unknown): AccountScope | undefined {
-	const { chainId, address } = (typeof row === "object" && row !== null ? row : {}) as { chainId?: unknown; address?: unknown }
+	const { chainId, address } = (isObjectLike(row) ? row : {}) as { chainId?: unknown; address?: unknown }
 	return typeof chainId === "number" && typeof address === "string" ? { chainId, address } : undefined
 }
 
@@ -614,7 +615,7 @@ export async function settleHeldAccounts(
 	// names the chain only: the name is backup content, and an address links on-chain activity.
 	const records: unknown[] = []
 	for (const h of kept) {
-		records[h.row] = { profileId, chainId: h.chainId, restoreError: `Waiting for a network with chain ID ${h.chainId}` }
+		records[h.row] = { profileId, chainId: h.chainId, restoreError: heldAccountRestoreError(h.chainId) }
 	}
 	// The reconcile reads only this restore's accounts, so every dropped scope has its row.
 	for (const scope of dropped) {
@@ -665,14 +666,14 @@ export async function refreshRestoredTokensStage(fence: RunFence, deadlineAt: nu
 	}
 }
 
-/** One service's restore surface in the six-client loop. */
+/** One service's restore surface in the slice-client loop. */
 export interface SliceRestoreClient {
 	restore: (rows: unknown[], profileId: string) => Promise<unknown>
 	disconnect: () => void
 }
 
 /**
- * The six-service loop. Whole-loop try/finally: every client is constructed up-front, so a
+ * The slice-client loop. Whole-loop try/finally: every client is constructed up-front, so a
  * mid-loop throw (or a non-array slice that skips a client's body) must still disconnect
  * ALL of them — a per-iteration finally would only clean the client that threw, leaking
  * the ones after it (P7). The created-profile id rides along on every restore: authwits
@@ -887,7 +888,8 @@ export async function retryAccountStateStage(
 		if (!(await runFenceLive(profileService, ctx.restoreRun.fence))) return { restored: [] }
 		const admitted = await admitReminder(ctx.restoreRun)
 		const retryable = await runImportChainSync({
-			slice: ctx.retryable,
+			// Decoded items share one artifact object per class; sent raw, each contract would carry a copy.
+			slice: restorePayload(ctx.retryable),
 			deadlineAt: Date.now() + IMPORT_CHAIN_SYNC_TOTAL_BUDGET_MS,
 			...chainSyncClients(accountStateService, networkService, ctx.networks, ctx.restoreRun.fence),
 			// Items the normalizer already bounded yield no violations: only outcomes arrive.
@@ -919,8 +921,8 @@ function chainSyncClients(
 ) {
 	return {
 		createdNetworkIds: networks.map((n) => n.id),
-		restore: (items: unknown[], deadlineMs: number) =>
-			accountStateService.restore(items as never, networks as never, fence, deadlineMs) as Promise<unknown>,
+		restore: (slice: unknown, deadlineMs: number) =>
+			accountStateService.restore(slice as never, networks as never, fence, deadlineMs) as Promise<unknown>,
 		probe: (networkId: string, timeoutMs: number) => networkService.probeNodeStatus(networkId, timeoutMs) as never,
 	}
 }

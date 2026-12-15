@@ -22,8 +22,10 @@ import type { NewOperationInput, OperationRecord } from "@/wallet/services/opera
 import type { ProfileInfo } from "@/wallet/services/profile/service"
 import type { ExecutionFence } from "@/wallet/services/profile/profile-deletion-state"
 import { requireActiveProfile } from "@/wallet/services/profile/require-active-profile"
-import { type TaskService, type WrappedTask, TransferContent } from "@/wallet/services/task/service"
-import { OriginType, type LocalTxOrigin, type Tx } from "@/wallet/services/transaction/service"
+import type { TaskService, WrappedTask } from "@/wallet/services/task/service"
+import { TransferContent } from "@/wallet/services/task/spec"
+import type { LocalTxOrigin, Tx } from "@/wallet/services/transaction/service"
+import { OriginType } from "@/wallet/services/transaction/spec"
 import type { Fpc } from "@/wallet/services/fpc/fpc"
 import { FpcType, type FpcIdentitySnapshot } from "@/wallet/services/fpc/spec"
 import type { IPXE } from "@/wallet/services/pxe/client"
@@ -41,7 +43,7 @@ import type { ExecutionLane } from "./execution-lane"
 import type { SharedSendDeps } from "./shared-send-deps"
 import type { SendSequencer, SequenceScope, SequenceTicket } from "./send-sequencer"
 import type { Action, FeeOptions, FeeSettings, TransferFeeEstimate, TransferFeeQueued } from "./spec"
-import { ownFeeJuiceShortfall, probeSponsorFunding } from "./sponsor-funding"
+import { ownFeeJuiceShortfall, PayerBalanceRead, probeSponsorFunding } from "./sponsor-funding"
 import { fingerprintFeeSettings, type TransferEstimateReuse, type TransferEstimateReuseEntry } from "./transfer-estimate-reuse"
 import { minedSuccessfully, type SequenceKey, transferSequenceKeys, usedSequences } from "./transfer-sequence-keys"
 import { getEstimatedFee, getGasDetails } from "./tx-fee-details"
@@ -130,6 +132,7 @@ export interface TransferExecutorDeps extends SharedSendDeps {
 		parentTask?: WrappedTask,
 		signal?: AbortSignal,
 		fpc?: Fpc,
+		payerBalance?: PayerBalanceRead,
 	): Promise<FeeEstimate>
 	createJournalOperation(input: NewOperationInput): Promise<OperationRecord>
 	transitionJournal(journalId: string, progress: JobProgress, error?: JobError | null): Promise<unknown>
@@ -205,7 +208,7 @@ export class TransferExecutor {
 		const { networkId, accountAddress, tokenId, transferType, recipientAddress, amount } = req
 		const origin: LocalTxOrigin = { type: OriginType.UI }
 		const transferContent = new TransferContent(tokenId, transferType, accountAddress, recipientAddress, amount, networkId)
-		const transferTask = this.deps.tasks.startNewTask(transferContent, undefined, origin)
+		const transferTask = this.deps.tasks.startNewTask(fence.profileId, transferContent, origin)
 
 		// Hoisted so catch (mark failed) + finally (controller cleanup) see them even when the
 		// journal-create refusal below throws before they are assigned.
@@ -754,12 +757,13 @@ export class TransferExecutor {
 
 		// Read before the build: a send that reaches the node during it may hold this build's index.
 		const sequenceEpoch = sequence ? this.deps.sequencer.epoch(sequence.scope) : undefined
-		const built = await this.deps.buildAndEstimate(op, op.feeSettings, fence, undefined, signal)
+		const payerBalance = new PayerBalanceRead(this.deps.readPublicStorageOnce)
+		const built = await this.deps.buildAndEstimate(op, op.feeSettings, fence, undefined, signal, undefined, payerBalance)
 		const { txRequest, network, nonce, feePaymentMethod, initializesAccount: builtInitializes } = built
 		throwIfAborted(signal)
 		const log = (msg: string, data: object) => this.deps.logDebug(msg, data)
-		const sponsorFunding = await probeSponsorFunding(built, this.deps.readPublicStorageOnce, log)
-		const feeJuiceShortfall = await ownFeeJuiceShortfall(built, this.deps, log)
+		const sponsorFunding = await probeSponsorFunding(built, this.deps.readPublicStorageOnce, log, payerBalance)
+		const feeJuiceShortfall = await ownFeeJuiceShortfall(built, this.deps, log, payerBalance)
 		throwIfAborted(signal)
 
 		const maxFeeRaw = BigInt(getEstimatedFee(txRequest))

@@ -53,6 +53,7 @@ export type PgBundle =
 	| "transaction"
 	| "transaction-contracts"
 	| "transaction-listed"
+	| "transaction-keyed"
 	| "data"
 	| "data-scopedEvents"
 	| "contractClasses-listed"

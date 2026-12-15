@@ -1,5 +1,7 @@
-import { TxSimulationResultWithAppOffset } from "@aztec-labs/aztec.js/wallet"
+import { type PrivateEvent, TxSimulationResultWithAppOffset } from "@aztec-labs/aztec.js/wallet"
 import { Fr } from "@aztec-labs/foundation/curves/bn254"
+import type { PackedPrivateEvent } from "@aztec-labs/pxe/client/bundle"
+import { type AbiDecoded, type AbiType, decodeFromAbi } from "@aztec-labs/stdlib/abi"
 import {
 	PartialPrivateTailPublicInputsForPublic,
 	PartialPrivateTailPublicInputsForRollup,
@@ -44,6 +46,17 @@ export function toAppFacingSimulationResult(
  */
 export function toAppFacingUtilityResult(result: UtilityExecutionResult): UtilityExecutionResult {
 	return new UtilityExecutionResult(result.result, result.offchainEffects, result.anchorBlockTimestamp)
+}
+
+/**
+ * The events a dApp receives, as aztec.js's `PrivateEventSchema` reads them: each decoded with the
+ * call's own ABI, with the block and tx it landed in. Throws when the ABI does not fit an event.
+ */
+export function toAppFacingPrivateEvents(abiType: AbiType, events: readonly PackedPrivateEvent[]): PrivateEvent<AbiDecoded>[] {
+	return events.map(({ packedEvent, l2BlockNumber, l2BlockHash, txHash }) => ({
+		event: decodeFromAbi(abiType, packedEvent),
+		metadata: { l2BlockNumber, l2BlockHash, txHash },
+	}))
 }
 
 function appFacingCall(call: PrivateCallExecutionResult): PrivateCallExecutionResult {

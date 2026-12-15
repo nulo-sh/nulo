@@ -7,7 +7,7 @@ import {
 	type LiveFeeIdentity,
 	liveFeeScope,
 	type RegisteredFpc,
-} from "@/popup/components/modules/send/fee-helpers"
+} from "@/utils/fee/fee-helpers"
 import { type BalanceScope, EnsureSuperseded, type SubscribeCaps, type useBalancesStore } from "@/stores/balances.store"
 
 type BalancesStore = Pick<ReturnType<typeof useBalancesStore>, "subscribe" | "ensure" | "entry">
@@ -52,11 +52,7 @@ interface SnapshotCtx<L> {
 const CONTEXT = Symbol("fee-snapshot")
 
 /** This card's capabilities: both legs, backoff retry while mounted, no
- *  tx-settle refresh and no peek.
- *  `txRefresh` must stay off for every subscriber sharing this key while the card is mounted: a
- *  settle-triggered forced read can outrank the mount's forced read, which then returns without
- *  committing, and `commitFromEntry` copies `gas.verified` without reading `entry.stale` — so Send
- *  could resolve on the pre-refresh figure. Turning it on needs a wake on the newer run's commit. */
+ *  tx-settle refresh and no peek. */
 const CARD_CAPS: SubscribeCaps = { legs: ["gas", "fpc"], retry: true, txRefresh: false, peek: false }
 
 const scopeIsLiveIdentity = (props: LiveFeeIdentity, scope: FeeScope | null) => Boolean(scope) && isLiveFeeScope(props, scope as FeeScope)
@@ -88,9 +84,9 @@ function releaseSubscription<L>(ctx: SnapshotCtx<L>) {
  *  reconcile, which resolves against the new rows (on a first load, with the gate still closed,
  *  against no balances); the gate opens after it, degraded included, since held closed it would
  *  freeze Confirm. */
-function commitFromEntry<L>(ctx: SnapshotCtx<L>, scope: BalanceScope, reqKey: string, load: L) {
+function commitFromEntry<L>(ctx: SnapshotCtx<L>, scope: BalanceScope, reqKey: string, load: L): boolean {
 	const entry = ctx.store.entry(scope)
-	if (!entry) return
+	if (!entry) return false
 
 	// UNKNOWN (undefined) on any failed balance read, never a fabricated zero
 	// and never a stale last-good figure — self-paid derivation fails closed.
@@ -113,6 +109,7 @@ function commitFromEntry<L>(ctx: SnapshotCtx<L>, scope: BalanceScope, reqKey: st
 	} else {
 		ctx.failure.value = null
 	}
+	return true
 }
 
 /** The store fetches the legs with per-leg isolation, timeout, and raw-promise
@@ -211,18 +208,19 @@ const recommitStillValid = <L>(ctx: SnapshotCtx<L>, scope: BalanceScope) => {
 	return isLiveFeeScope(ctx.props, scope)
 }
 
-async function recommit<L>(ctx: SnapshotCtx<L>): Promise<void> {
+/** True when it committed the recovered entry. */
+async function recommit<L>(ctx: SnapshotCtx<L>): Promise<boolean> {
 	const scope = ctx.committedScope.value
-	if (!scope || !ctx.isMounted) return
+	if (!scope || !ctx.isMounted) return false
 	// The recovery targets the committed identity; if props moved on, the
 	// identity watcher owns it.
-	if (!recommitStillValid(ctx, scope)) return
+	if (!recommitStillValid(ctx, scope)) return false
 	const load = await ctx.selection().reload(scope)
 	// Re-validate AFTER the await: an identity switch during the storage read
 	// must not let this late commit re-open the gate with the OLD identity's
 	// data (the switch closed it; only the new identity's init may commit).
-	if (!ctx.isMounted || ctx.committedScope.value !== scope || !recommitStillValid(ctx, scope)) return
-	commitFromEntry(ctx, scope, feeScopeKey(scope), load)
+	if (!ctx.isMounted || ctx.committedScope.value !== scope || !recommitStillValid(ctx, scope)) return false
+	return commitFromEntry(ctx, scope, feeScopeKey(scope), load)
 }
 
 /**
@@ -308,7 +306,8 @@ export function useFeeSnapshot<L>(
 
 export type FeeSnapshot<L> = ReturnType<typeof useFeeSnapshot<L>>
 
-export function watchFeeSnapshot<L>(snapshot: FeeSnapshot<L>): void {
+/** `onRecovered` runs after each recovery's commit, while another slice may still be degraded. */
+export function watchFeeSnapshot<L>(snapshot: FeeSnapshot<L>, onRecovered: () => void = () => {}): void {
 	const ctx = snapshot[CONTEXT]
 	/** Recovery from degraded commits: re-commit when a store retry lands. The
 	 *  source observes retryVersion ONLY (never gas.version — tx-settle commits
@@ -324,7 +323,11 @@ export function watchFeeSnapshot<L>(snapshot: FeeSnapshot<L>): void {
 		},
 		(next, prev) => {
 			if (next === null || prev === null || next === prev) return
-			recommit(ctx).catch((e) => console.error("Fee recovery recommit failed", { error: e }))
+			recommit(ctx)
+				.then((committed) => {
+					if (committed) onRecovered()
+				})
+				.catch((e) => console.error("Fee recovery recommit failed", { error: e }))
 		},
 	)
 	/** A background retry that finds the imported key unusable fails, so it bumps no retryVersion and

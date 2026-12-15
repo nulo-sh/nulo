@@ -6,6 +6,7 @@
 
 import type { ActiveSession, BackgroundConnectionHandler } from "@aztec-labs/wallet-sdk/extension/handlers"
 import type { WalletMessage, WalletResponse } from "@aztec-labs/wallet-sdk/types"
+import { isObjectLike } from "@nulo/wallet-core/guards"
 import {
 	describeExternalId,
 	describeWireMethod,
@@ -72,7 +73,7 @@ export function onWalletMessage(session: ActiveSession, message: WalletMessage, 
 	const key = session.sessionId
 	// Upstream passes whatever the ciphertext's JSON decoded to. A non-object has no id to answer, and
 	// reading one past the admission below would throw before its slot could be released.
-	if (typeof message !== "object" || message === null) {
+	if (!isObjectLike(message)) {
 		deps.logger.log(
 			"wallet-sdk",
 			LogLevel.Debug,
@@ -302,6 +303,7 @@ async function runEstablishedMessage(
 			message,
 			live,
 			walletTraceId: live.walletTraceId,
+			sessionEnded: call.hold.ended,
 			hooks: {
 				// The FIFO releases once ExecutionService enqueues the approved request on the execution
 				// mutex, which keeps the session's sends in arrival order.
@@ -348,10 +350,18 @@ export type WalletMessageDeps = {
  * record is failed.
  */
 export async function handleWalletMessage(
-	request: { session: ActiveSession; message: WalletMessage; live: LiveSession; hooks?: DispatchHooks; walletTraceId?: string },
+	request: {
+		session: ActiveSession
+		message: WalletMessage
+		live: LiveSession
+		hooks?: DispatchHooks
+		walletTraceId?: string
+		/** The call's own session's end, captured on arrival with its hold. */
+		sessionEnded?: AbortSignal
+	},
 	deps: WalletMessageDeps,
 ): Promise<void> {
-	const { session, message, live, hooks, walletTraceId } = request
+	const { session, message, live, hooks, walletTraceId, sessionEnded } = request
 	const { dispatcher, profileService, operationJournal, sessionProfiles, switchEpoch, logger, legal, resetRun } = deps
 	const response: WalletResponse = {
 		messageId: message.messageId,
@@ -407,6 +417,7 @@ export async function handleWalletMessage(
 			sessionId: session.sessionId,
 			fence,
 			walletTraceId,
+			sessionEnded,
 		}
 
 		// Once per top-level request, before the dispatcher sees a method name: no dApp request is

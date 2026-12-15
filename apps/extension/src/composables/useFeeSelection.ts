@@ -6,16 +6,19 @@ import {
 	type RegisteredFpc,
 	resolveSavedSelection,
 	savedSelectionOf,
-} from "@/popup/components/modules/send/fee-helpers"
+} from "@/utils/fee/fee-helpers"
 import {
+	isEligible,
 	previewForPick,
+	privateReadAsEmpty,
 	recordOf,
 	resolveSendSelection,
 	type SendSelection,
 	type TransferSide,
-} from "@/popup/components/modules/send/fee-privacy"
+} from "@/utils/fee/fee-privacy"
 import type { AppPick, FeePickUpdate, SendSlots } from "@/utils/fee-picks"
 import type { BalanceScope } from "@/stores/balances.store"
+import { offersSponsoredFpc } from "@/wallet/services/fpc/sponsored-fpc-chains"
 import type { FeePicks } from "@/wallet/services/ui-preference/spec"
 import type { FeeSnapshot, SnapshotSelection } from "./useFeeSnapshot"
 import type { SponsorVerdicts } from "./useSponsorVerdicts"
@@ -182,14 +185,36 @@ async function persistSelection(c: AppCtx, method: FeeMethodOption) {
 	await c.saveFeePick(c.props.profile!.id, update)
 }
 
+/** An unknown chain counts as offering one, so it never reaches the public default. */
+function offersNoSponsor(c: AppCtx) {
+	const chainId = c.props.network?.chainId
+	return chainId !== undefined && !offersSponsoredFpc(chainId)
+}
+
+/** What a card picks unasked: the account's private Fee Juice on a balance read that can pay, then
+ *  Nulo's sponsor. Where the network offers no sponsor, the step a private send takes next: public
+ *  Fee Juice that can pay, only on a private balance read as empty, since a window cannot tell whether
+ *  the app's calls are public; an unread or failed private read picks nothing, as Send holds.
+ *  Eligibility reads the committed balances, not the rows: on a first load `methods` is built before
+ *  the gate opens, without them. */
+function appDefault(c: AppCtx) {
+	const privateFj = c.methods.value.find((m) => m.type === "private_fpc")
+	const know = { fpcs: c.knownFpcs.value, balances: c.snapshot.gasBalances.value }
+	if (privateFj && isEligible(privateFj, know)) return privateFj
+	const sponsor = defaultSponsor(c.methods.value)
+	if (sponsor || !offersNoSponsor(c)) return sponsor
+	const fj = c.methods.value.find((m) => m.type === "fj")
+	return fj && privateReadAsEmpty(privateFj, know) && isEligible(fj, know) ? fj : undefined
+}
+
 /** The saved pick, resolved against fresh `methods` by semantic key (never the stored `fpc.name`);
- *  one that no longer resolves falls back to Nulo's sponsor, else nothing. Never prune a dangling
- *  pick here: a whole-map write would race `persistSelection` or another mounted card and could
- *  clobber a newer pick. */
+ *  one that no longer resolves falls back to the default. Never prune a dangling pick here: a
+ *  whole-map write would race `persistSelection` or another mounted card and could clobber a newer
+ *  pick. */
 function settledSelection(c: AppCtx, savedRecord: AppPick | undefined) {
 	const resolved = resolveSavedSelection(savedRecord, c.methods.value)
 	if (resolved) return resolved
-	const preferred = defaultSponsor(c.methods.value)
+	const preferred = appDefault(c)
 	return preferred ? { ...preferred } : undefined
 }
 
@@ -335,8 +360,9 @@ export function useAppFeeSelection(
 		onShort: (fpcId) => dropShort(c, fpcId),
 		// A dApp locks the method precisely when the balance just moved (a claim made for this
 		// account): a snapshot inside the reader's TTL would show the old figure and hold Confirm
-		// off, so a locked mount reads fresh.
-		forceRefresh: () => Boolean(c.lockedMethod()),
+		// off. Where no sponsor is offered, a private zero from that TTL may predate a credit and
+		// default to public Fee Juice, as on Send. Either mount reads fresh.
+		forceRefresh: () => Boolean(c.lockedMethod()) || offersNoSponsor(c),
 		load: (scope, isCurrent) => loadApp(c, scope, isCurrent),
 		reload: (scope) => reloadApp(c, scope),
 		reconcile: ({ saved, baseline }, scope) => reconcileSelection(c, saved[scope.accountAddress], baseline!),

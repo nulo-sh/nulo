@@ -87,4 +87,18 @@ describe("VerificationHolds", () => {
 		expect(holds.get("s2")).toBeUndefined()
 		expect(holds.unsettled()).toEqual([])
 	})
+
+	test("a hold's ended signal aborts when its session ends or its id re-keys, released or not, and only its own", () => {
+		const holds = new VerificationHolds()
+		const ending = holds.open("s1", HASH_A)
+		const rekeyed = holds.open("s2", HASH_B)
+		const staying = holds.open("s3", "c3".repeat(32))
+		ending.release()
+		expect([ending, rekeyed, staying].map((hold) => hold.ended.aborted)).toEqual([false, false, false])
+
+		holds.end("s1", "wallet_refused")
+		const successor = holds.open("s2", "d4".repeat(32))
+
+		expect([ending, rekeyed, staying, successor].map((hold) => hold.ended.aborted)).toEqual([true, true, false, false])
+	})
 })

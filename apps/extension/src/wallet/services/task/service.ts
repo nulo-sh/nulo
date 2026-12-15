@@ -2,8 +2,10 @@
 import type { ServiceCollection, ServiceSpec } from "@/wallet/base"
 import { Service, defineRpcMethods } from "@nulo/extension-messaging/background"
 import type { ILogger } from "@/wallet/logger"
-import { ProfileService, type ProfileInfo } from "@/wallet/services/profile/service"
+import type { ProfileService, ProfileInfo } from "@/wallet/services/profile/service"
+import { PROFILE_SERVICE_NAME } from "@/wallet/services/profile/spec"
 import type { TxOrigin } from "@/wallet/services/transaction/service"
+import { OriginType } from "@/wallet/services/transaction/spec"
 import { randomIdNotIn } from "@/wallet/services/id-allocators"
 import { EventHandler } from "@nulo/wallet-core/utils"
 import {
@@ -16,8 +18,9 @@ import {
 	type Methods,
 	type Events,
 	TASK_RETENTION_PERIOD_MS,
+	FINISHED_DAPP_ROOTS_KEPT,
 } from "./spec"
-import { WrappedTask } from "./wrapped-task"
+import { RefusedTask, WrappedTask } from "./wrapped-task"
 
 export * from "./spec"
 export * from "./wrapped-task"
@@ -25,6 +28,8 @@ export * from "./wrapped-task"
 export class TaskService extends Service<Methods, Events> implements ServiceSpec<Methods, Events> {
 	protected readonly rpcMethods = defineRpcMethods<Methods>()("getTask", "getTasks")
 	public static name = TASK_SERVICE_NAME
+
+	public readonly dependencies = [PROFILE_SERVICE_NAME] as const
 
 	public readonly onTaskCreated = new EventHandler<Task>()
 	public readonly onTaskUpdated = new EventHandler<Task>()
@@ -40,23 +45,39 @@ export class TaskService extends Service<Methods, Events> implements ServiceSpec
 	}
 
 	protected async init(services: ServiceCollection) {
-		this.profileService = services.get(ProfileService.name)
+		this.profileService = services.get(PROFILE_SERVICE_NAME)
 		this.profileService.onActiveProfileChanged.add(this.onActiveProfileChanged)
+		// A silent restore emits nothing, so start pulls the profile; a profile emitted during the pull wins.
+		const active = await this.profileService.getActiveProfile()
+		this.profile ??= active?.id
+	}
+
+	/** The registry holds one profile's tasks: a root for another profile, or for none, never enters it. */
+	private createRoot(
+		owner: string | undefined,
+		content: ITaskContent,
+		origin: TxOrigin | undefined,
+		status: TaskStatus,
+		walletTraceId?: string,
+	): WrappedTask {
+		if (owner === undefined || owner !== this.profile) return new RefusedTask(this, origin)
+		return this.createTask(content, undefined, origin, status, walletTraceId)
 	}
 
 	private createTask(
 		content: ITaskContent,
-		parentId?: string,
-		origin?: TxOrigin,
-		status: TaskStatus = TaskStatus.Pending,
+		parent: Task | undefined,
+		origin: TxOrigin | undefined,
+		status: TaskStatus,
 		walletTraceId?: string,
 	): WrappedTask {
-		const taskId = randomIdNotIn((id) => this.tasks.has(id))
+		// A stale handle and the incoming-transfer outbox keep ids past a clear, so ids carry 64 random bits.
+		const taskId = randomIdNotIn((id) => this.tasks.has(id), 16)
 
-		const parent = parentId ? this.getTaskById(parentId) : undefined
 		if (parent?.finishedAt) {
-			throw new Error(`Cannot add task to finished parent ${parentId}`)
+			throw new Error(`Cannot add task to finished parent ${parent.id}`)
 		}
+		this.cleanupStaleTasks()
 
 		const newTask: Task = {
 			id: taskId,
@@ -88,26 +109,30 @@ export class TaskService extends Service<Methods, Events> implements ServiceSpec
 	}
 
 	/**
-	 * Creates a new pending task of any level.
-	 * @param content - Task content
-	 * @param parentId - Optional parent task ID
-	 * @param origin - Optional origin of the task
-	 * @returns Created task wrapper
+	 * Creates a pending root task.
+	 * @param owner - The profile its creator acts for, as the fence, row or network it holds names it. A
+	 *   root for any profile but the registry's comes back as a {@link RefusedTask} and emits nothing.
 	 */
-	public createNewTask(content: ITaskContent, parentId?: string, origin?: TxOrigin): WrappedTask {
-		return this.createTask(content, parentId, origin, TaskStatus.Pending)
+	public createNewTask(owner: string | undefined, content: ITaskContent, origin?: TxOrigin): WrappedTask {
+		return this.createRoot(owner, content, origin, TaskStatus.Pending)
 	}
 
 	/**
-	 * Creates a new processing task of any level.
-	 * @param content - Task content
-	 * @param parentId - Optional parent task ID
-	 * @param origin - Optional origin of the task
-	 * @param walletTraceId - The dApp request a root task runs for
-	 * @returns Created task wrapper
+	 * Creates a processing root task; `owner` as for {@link createNewTask}.
+	 * @param walletTraceId - The dApp request it runs for
 	 */
-	public startNewTask(content: ITaskContent, parentId?: string, origin?: TxOrigin, walletTraceId?: string): WrappedTask {
-		return this.createTask(content, parentId, origin, TaskStatus.Processing, walletTraceId)
+	public startNewTask(owner: string | undefined, content: ITaskContent, origin?: TxOrigin, walletTraceId?: string): WrappedTask {
+		return this.createRoot(owner, content, origin, TaskStatus.Processing, walletTraceId)
+	}
+
+	/** Creates a pending subtask; throws on a parent the registry does not hold. */
+	public createSubtask(parentId: string, content: ITaskContent, origin?: TxOrigin): WrappedTask {
+		return this.createTask(content, this.getTaskById(parentId), origin, TaskStatus.Pending)
+	}
+
+	/** Creates a processing subtask; throws on a parent the registry does not hold. */
+	public startSubtask(parentId: string, content: ITaskContent, origin?: TxOrigin): WrappedTask {
+		return this.createTask(content, this.getTaskById(parentId), origin, TaskStatus.Processing)
 	}
 
 	private validateTaskBeforeFinish(task: Task): void {
@@ -141,6 +166,7 @@ export class TaskService extends Service<Methods, Events> implements ServiceSpec
 		task.result = result
 		task.status = TaskStatus.Completed
 		this.emit("onTaskUpdated", task)
+		this.boundFinishedDappRoots(task)
 	}
 
 	/**
@@ -157,6 +183,7 @@ export class TaskService extends Service<Methods, Events> implements ServiceSpec
 		task.finishedAt = Date.now()
 		task.status = TaskStatus.Failed
 		this.emit("onTaskUpdated", task)
+		this.boundFinishedDappRoots(task)
 	}
 
 	/**
@@ -170,6 +197,7 @@ export class TaskService extends Service<Methods, Events> implements ServiceSpec
 		task.finishedAt = Date.now()
 		task.status = TaskStatus.Cancelled
 		this.emit("onTaskUpdated", task)
+		this.boundFinishedDappRoots(task)
 	}
 
 	public startTask(taskId: string): void {
@@ -232,6 +260,16 @@ export class TaskService extends Service<Methods, Events> implements ServiceSpec
 		for (const root of staleRoots) {
 			this.deleteTaskTree(root.id)
 		}
+	}
+
+	/** Runs after a finish is emitted, so its listeners read the task before any drop. */
+	private boundFinishedDappRoots(finished: Task): void {
+		if (finished.parentId !== undefined || finished.origin?.type !== OriginType.DAPP) return
+		const roots = this.getRootTasks().filter((t) => t.finishedAt !== undefined && t.origin?.type === OriginType.DAPP)
+		if (roots.length <= FINISHED_DAPP_ROOTS_KEPT) return
+		// A stable sort: roots finished in the same millisecond keep their insertion order.
+		roots.sort((a, b) => (a.finishedAt ?? 0) - (b.finishedAt ?? 0))
+		for (const root of roots.slice(0, roots.length - FINISHED_DAPP_ROOTS_KEPT)) this.deleteTaskTree(root.id)
 	}
 
 	private deleteTaskTree(taskId: string): void {

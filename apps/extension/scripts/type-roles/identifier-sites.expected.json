@@ -21,9 +21,9 @@
 				}
 			],
 			"digests": {
-				"apps/extension/src/wallet/services/auth-registry/service.ts": "a2c20a88b2b11559f1d6d61efbbc9dabc5b9252eccfb2b6a65eb4387d46bfccf",
+				"apps/extension/src/wallet/services/auth-registry/service.ts": "d873e3e8631a697c7756c4865c4076a79f92ff6fe4a802ecd3bfc4dd3703e508",
 				"apps/extension/src/wallet/services/execution/operation-planner.ts": "3bdb4c1538359fe7d11572c82d19fa07677be5b74a40429ea7cb64e02d47d1ec",
-				"packages/wallet-bridge/src/dispatcher.ts": "a7a81b849e72d78ec910e2d883faac29b117233f98554a7d98f748e5e1443b41"
+				"packages/wallet-bridge/src/dispatcher.ts": "567175dfb20ec43d8c381637b8e0a3f9c19ca65b86c193ed23206de0cb27545c"
 			},
 			"evidence": [
 				{
@@ -53,7 +53,7 @@
 				}
 			],
 			"digests": {
-				"packages/wallet-bridge/src/dispatcher.ts": "a7a81b849e72d78ec910e2d883faac29b117233f98554a7d98f748e5e1443b41"
+				"packages/wallet-bridge/src/dispatcher.ts": "567175dfb20ec43d8c381637b8e0a3f9c19ca65b86c193ed23206de0cb27545c"
 			},
 			"evidence": [
 				{
@@ -92,7 +92,7 @@
 			],
 			"digests": {
 				"apps/extension/src/e2e/execute-fixture.ts": "c381bcf65e4a04ff482f8daf07377bec953273b9b9af47d8a25fede23bfc5b93",
-				"packages/wallet-bridge/src/dispatcher.ts": "a7a81b849e72d78ec910e2d883faac29b117233f98554a7d98f748e5e1443b41"
+				"packages/wallet-bridge/src/dispatcher.ts": "567175dfb20ec43d8c381637b8e0a3f9c19ca65b86c193ed23206de0cb27545c"
 			},
 			"evidence": [
 				{
@@ -361,7 +361,7 @@
 		{
 			"file": "apps/extension/src/popup/components/modules/send/SendPersonStep.vue",
 			"expression": "trimAddress(r.address, 6, 4, \"…\")",
-			"branch": "recents.length && !(r.name)",
+			"branch": "recents.length",
 			"ordinal": 0,
 			"role": "meta",
 			"selector": "[data-testid=\"send-recent-address\"]",
@@ -804,7 +804,7 @@
 		},
 		{
 			"file": "apps/extension/src/popup/pages/settings/connected-apps/[id].vue",
-			"expression": "`${getChainName(acc.chainId).toUpperCase()} · ${trimAddress(acc.address, 6, 4, '...')}`",
+			"expression": "`\u2068${getNetworkName(acc.chainId, appStore.networks).toUpperCase()}\u2069 · ${trimAddress(acc.address, 6, 4, '...')}`",
 			"branch": "session && accounts.length",
 			"ordinal": 0,
 			"role": "meta",
@@ -844,7 +844,7 @@
 		},
 		{
 			"file": "apps/extension/src/popup/pages/settings/security/reset.vue",
-			"expression": "trimAddress(account.address, 6, 4, '…')",
+			"expression": "importedRowDescription(account)",
 			"branch": "importedAccounts.length",
 			"ordinal": 0,
 			"role": "meta",

@@ -10,6 +10,7 @@ import {
 	assembleFullBackup,
 	type BackupSource,
 	MAX_BACKUP_FILE_BYTES,
+	MAX_SEALABLE_TEXT_BYTES,
 	collectRestoreErrors,
 	detectBackupType,
 	FULL_BACKUP_V2_TAG,
@@ -19,9 +20,10 @@ import {
 	openSelection,
 	parseEncryptedBackup,
 	readBackupFile,
-	remapByMap,
+	readBackupFileRest,
 	sealFullBackupText,
 	resolveRestoredActiveNetworkIdByChain,
+	utf8Length,
 	remapNetworkIdByChain,
 	capRecords,
 } from "./full-backup-helpers"
@@ -94,6 +96,39 @@ describe("assembleFullBackup", () => {
 		for (const spy of spies.slice(2)) expect(spy).not.toHaveBeenCalled()
 	})
 
+	it("fetches the account-state part last, told exactly what the rest of the file takes, in its own key place", async () => {
+		const part = { format: 2, classes: [{ classId: "0x01", artifact: { name: "語", pad: [[0], [1]] } }], items: [] }
+		let rest: unknown
+		const order: string[] = []
+		const sources: BackupSource[] = ["profile", "account-state", "contact"].map((name) => ({
+			name,
+			backup: async (r) => {
+				order.push(name)
+				if (name !== "account-state") return [{ from: name, note: "é" }]
+				rest = r
+				return part
+			},
+		}))
+		const result = await assembleFullBackup({ "wallet-version": "1.0.0" }, sources)
+		expect(order).toEqual(["profile", "contact", "account-state"])
+		expect(Object.keys((JSON.parse(result.compact) as { data: object }).data)).toEqual(["profile", "account-state", "contact"])
+		const prettyPart = JSON.stringify(part, null, 2)
+		const indented = utf8Length(prettyPart) + 4 * (prettyPart.split("\n").length - 1)
+		expect(rest).toEqual({
+			compactBytes: utf8Length(result.compact) - utf8Length(JSON.stringify(part)),
+			prettyBytes: utf8Length(result.pretty) - indented,
+		})
+	})
+
+	it("drops the account-state key when its part is absent", async () => {
+		const sources: BackupSource[] = [
+			{ name: "account-state", backup: async () => undefined },
+			{ name: "contact", backup: async () => [] },
+		]
+		const result = await assembleFullBackup({}, sources)
+		expect(Object.keys((JSON.parse(result.compact) as { data: object }).data)).toEqual(["contact"])
+	})
+
 	it("skips null/undefined slices and drops undefined envelope fields", async () => {
 		const sources: BackupSource[] = [
 			{ name: "a", backup: async () => null },
@@ -105,6 +140,40 @@ describe("assembleFullBackup", () => {
 		expect(Object.keys(parsed.data)).toEqual(["c"])
 		expect("absent" in parsed).toBe(false)
 		expect(parsed.present).toBe("x")
+	})
+})
+
+describe("readBackupFileRest", () => {
+	it("reads an absent rest as empty and refuses anything but two non-negative safe integers", () => {
+		expect(readBackupFileRest(undefined)).toEqual({ compactBytes: 0, prettyBytes: 0 })
+		expect(readBackupFileRest({ compactBytes: 3, prettyBytes: 4 })).toEqual({ compactBytes: 3, prettyBytes: 4 })
+		for (const raw of [
+			null,
+			{},
+			{ compactBytes: -1, prettyBytes: 0 },
+			{ compactBytes: 1.5, prettyBytes: 0 },
+			{ compactBytes: 0, prettyBytes: "1" },
+		]) {
+			expect(() => readBackupFileRest(raw)).toThrow("Malformed backup file size")
+		}
+	})
+})
+
+describe("MAX_SEALABLE_TEXT_BYTES", () => {
+	it("is the longest compact text whose sealed file passes the file cap", async () => {
+		const sealedLength = (bytes: number) => FULL_BACKUP_V2_TAG.length + 1 + 4 * Math.ceil((bytes + 29) / 3)
+		for (const text of ["", "a", "ab", "abc", "語"]) {
+			expect((await sealFullBackupText(text, "pw")).length).toBe(sealedLength(utf8Length(text)))
+		}
+		expect(sealedLength(MAX_SEALABLE_TEXT_BYTES)).toBeLessThanOrEqual(MAX_BACKUP_FILE_BYTES)
+		expect(sealedLength(MAX_SEALABLE_TEXT_BYTES + 1)).toBeGreaterThan(MAX_BACKUP_FILE_BYTES)
+	})
+})
+
+describe("utf8Length", () => {
+	it("counts what TextEncoder writes, a lone surrogate included", () => {
+		for (const text of ["", "ascii", "é語", "😀", "a\ud800b", "\udc00"])
+			expect(utf8Length(text)).toBe(new TextEncoder().encode(text).length)
 	})
 })
 
@@ -281,13 +350,13 @@ describe("openSelection", () => {
 
 describe("collectRestoreErrors", () => {
 	it("returns null for empty/non-array input", () => {
-		expect(collectRestoreErrors("network", null as unknown as unknown[])).toBeNull()
-		expect(collectRestoreErrors("network", [])).toBeNull()
+		expect(collectRestoreErrors("token", null as unknown as unknown[])).toBeNull()
+		expect(collectRestoreErrors("token", [])).toBeNull()
 		expect(collectRestoreErrors("", [{ restoreError: "x" }])).toBeNull()
 	})
 
 	it("filters generic services to only failed entries", () => {
-		const result = collectRestoreErrors("network", [{ id: "a", restoreError: "boom" }, { id: "b" }, { id: "c", restoreError: "kaput" }])
+		const result = collectRestoreErrors("token", [{ id: "a", restoreError: "boom" }, { id: "b" }, { id: "c", restoreError: "kaput" }])
 		// `row` is the SOURCE position: "c" is index 2 of the input, not index 1 of the errors.
 		expect(result).toEqual([
 			{ row: 0, id: "a", restoreError: "boom" },
@@ -296,7 +365,7 @@ describe("collectRestoreErrors", () => {
 	})
 
 	it("returns null when no generic entries failed", () => {
-		const result = collectRestoreErrors("network", [{ id: "a" }, { id: "b" }])
+		const result = collectRestoreErrors("token", [{ id: "a" }, { id: "b" }])
 		expect(result).toBeNull()
 	})
 
@@ -338,15 +407,6 @@ describe("collectRestoreErrors", () => {
 
 			expect(JSON.stringify(result)).not.toContain("SEALED-BLOB")
 			expect(result).toEqual([{ row: 0, profileId: "p1", chainId: 1, restoreError: "boom" }])
-		})
-
-		it("drops an endpoint URL, which routinely carries a provider API key", () => {
-			const result = collectRestoreErrors("network", [
-				{ id: "n1", endpoints: [{ id: "e1", rpcUrl: "https://mainnet.example.com/v2/SECRET-KEY" }], restoreError: "boom" },
-			])
-
-			expect(JSON.stringify(result)).not.toContain("SECRET-KEY")
-			expect(result).toEqual([{ row: 0, id: "n1", restoreError: "boom" }])
 		})
 
 		it("drops contact PII", () => {
@@ -397,7 +457,7 @@ describe("collectRestoreErrors", () => {
 		it("numbers rows by SOURCE position, not by position in the error array", () => {
 			// Numbering after the filter would just re-derive the error array's own index —
 			// information the array already carries, and useless for locating the failed row.
-			const result = collectRestoreErrors("network", [
+			const result = collectRestoreErrors("token", [
 				{ id: "a" },
 				{ id: "b" },
 				{ id: "c", restoreError: "boom" },
@@ -515,7 +575,7 @@ describe("collectRestoreErrors", () => {
 		})
 
 		it("scrubs and bounds restoreError — a fetch failure interpolates the whole endpoint", () => {
-			const result = collectRestoreErrors("network", [
+			const result = collectRestoreErrors("token", [
 				{ id: "n1", restoreError: "fetch failed: https://rpc.example.com/v2/SECRET-KEY?apiKey=abc" },
 			]) as Array<Record<string, unknown>>
 
@@ -524,7 +584,7 @@ describe("collectRestoreErrors", () => {
 		})
 
 		it("caps a very long restoreError", () => {
-			const result = collectRestoreErrors("network", [{ id: "n1", restoreError: "x".repeat(9000) }]) as Array<Record<string, unknown>>
+			const result = collectRestoreErrors("token", [{ id: "n1", restoreError: "x".repeat(9000) }]) as Array<Record<string, unknown>>
 
 			expect((result[0].restoreError as string).length).toBeLessThanOrEqual(200)
 		})
@@ -539,7 +599,7 @@ describe("collectRestoreErrors", () => {
 	})
 })
 
-describe("normalizeAllIds + remapByMap", () => {
+describe("normalizeAllIds", () => {
 	it("rewrites the given key in every array entry that has it", () => {
 		const data: Record<string, unknown> = {
 			account: [
@@ -566,52 +626,6 @@ describe("normalizeAllIds + remapByMap", () => {
 		}
 		normalizeAllIds(data, "profileId", "new")
 		expect(data.account).toEqual([{ id: "a1" }, { profileId: "new", id: "a2" }])
-	})
-
-	it("SCOPED form (oldId given): rewrites only rows matching oldId — no cross-graft across networks (P2)", () => {
-		// Two networks N1→M1, N2→M2. Each remap must touch ONLY its own rows.
-		const data: Record<string, unknown> = {
-			"account-state": [
-				{ networkId: "N1", x: 1 },
-				{ networkId: "N2", x: 2 },
-			],
-			fpc: [{ networkId: "N2", y: 1 }],
-		}
-		remapByMap(
-			data,
-			"networkId",
-			new Map([
-				["N1", "M1"],
-				["N2", "M2"],
-			]),
-		)
-		expect(data["account-state"]).toEqual([
-			{ networkId: "M1", x: 1 },
-			{ networkId: "M2", x: 2 },
-		])
-		expect(data.fpc).toEqual([{ networkId: "M2", y: 1 }])
-	})
-
-	it("SCOPED form: an unrelated networkId is left alone (no over-write)", () => {
-		const data: Record<string, unknown> = { fpc: [{ networkId: "N1" }, { networkId: "N9" }] }
-		remapByMap(data, "networkId", new Map([["N1", "M1"]]))
-		expect(data.fpc).toEqual([{ networkId: "M1" }, { networkId: "N9" }])
-	})
-
-	it("(E) single-pass: a new id equal to a LATER source id does NOT cascade-rewrite", () => {
-		// N1→R, and a second network's OLD id is also "R" (R→S). A sequential per-id
-		// remap would rewrite N1's already-remapped "R" rows again on the R→S pass →
-		// both alias to S. The single-pass map looks up each row's ORIGINAL value once.
-		const data: Record<string, unknown> = { fpc: [{ networkId: "N1" }, { networkId: "R" }] }
-		remapByMap(
-			data,
-			"networkId",
-			new Map([
-				["N1", "R"],
-				["R", "S"],
-			]),
-		)
-		expect(data.fpc).toEqual([{ networkId: "R" }, { networkId: "S" }])
 	})
 
 	it("ALL-ROWS form (oldId omitted): still normalizes a hostile row whose profileId differs (P2 guard)", () => {
@@ -693,6 +707,31 @@ describe("remapNetworkIdByChain — rows bind to the seeded network of their cha
 		expect(records).toHaveLength(201)
 		expect(records[200]).toEqual({ restoreError: "79800 further error(s) not recorded" })
 	})
+	it("remaps a format-2 part's items into a new part, keeping its class table; ordinals index the items", () => {
+		const classes = [{ classId: `0x${"0a".repeat(32)}`, artifact: { name: "A" } }]
+		const part = {
+			format: 2,
+			classes,
+			items: [
+				{ networkId: "evil", chainId: 99, senders: [] },
+				{ networkId: "evil", chainId: 0, senders: [] },
+			],
+		}
+		const data: Record<string, unknown> = { "account-state": part }
+		const dropped = remapNetworkIdByChain(data, seeded, ["account-state"])
+		expect(dropped).toEqual({ "account-state": [0] })
+		expect(data["account-state"]).toEqual({ format: 2, classes, items: [{ networkId: "local", chainId: 0, senders: [] }] })
+		expect((data["account-state"] as { classes: unknown }).classes).toBe(classes)
+		expect(part.items).toHaveLength(2)
+	})
+	it("leaves an account-state object of any other format, and a format-2 object under another slice, as they are", () => {
+		const part = { format: 3, items: [{ networkId: "x", chainId: 0 }] }
+		const rows = { format: 2, items: [{ networkId: "x", chainId: 99 }] }
+		const data: Record<string, unknown> = { "account-state": part, transaction: rows }
+		expect(remapNetworkIdByChain(data, seeded, ["account-state", "transaction"])).toEqual({})
+		expect(data["account-state"]).toBe(part)
+		expect(data.transaction).toBe(rows)
+	})
 	it("leaves slices it was not asked about, and non-array slices, untouched", () => {
 		const data: Record<string, unknown> = { token: [{ chainId: 0, networkId: "keep" }], transaction: "nope" }
 		expect(remapNetworkIdByChain(data, seeded, ["transaction"])).toEqual({})
@@ -729,6 +768,10 @@ describe("collectRestoreErrors — account-state top-level records (skip/violati
 		expect(result).toEqual([
 			{ networkId: "(result)", contracts: [], senders: [], restoreError: "malformed account-state restore result" },
 		])
+	})
+
+	it("reads an array entry as an object that carries no error: nothing is collected, and no malformed record", () => {
+		expect(collectRestoreErrors("account-state", [[]])).toBeNull()
 	})
 
 	it("guards malformed child arrays instead of throwing (post-finalize path)", () => {

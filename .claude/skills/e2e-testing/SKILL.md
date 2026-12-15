@@ -261,14 +261,15 @@ runtime env var can never arm a build-time flag.
 
 ### CI topology
 
-- **Smoke** — `pr-extension-smoke-e2e.yml` → `_extension-smoke-e2e.yml`. Runs when the diff trips the `smoke-surface`
-  paths filter, when the PR targets `main`, on the `e2e:extension-smoke` label, or on dispatch; 3 vitest shards
-  (`--shard=N/3`), each a 30-minute job with its own in-job armed build; nightly/release run an artifact
+- **Smoke** — `pr-extension-smoke-e2e.yml` → `_extension-smoke-e2e.yml`. Runs when the diff trips its paths filters
+  (the extension's build inputs or its own `smoke-surface`, a PR into `main` included), on the `e2e:extension-smoke`
+  label, or on dispatch; 4 vitest shards
+  (`--shard=N/4`), each a 30-minute job with its own in-job armed build; nightly/release run an artifact
   (`artifact_name` / `extension_path`) whole, in one 45-minute job.
   Required check `extension-smoke-e2e-status` on both branches.
 - **Network** — `pr-extension-network-e2e.yml` → `_extension-network-e2e-lane.yml` → `_extension-network-e2e.yml`.
-  Filter `extension-network`, label `e2e:extension-network`. The lane file is the partition every caller runs (both
-  PR lanes, the nightly, release's opt-in run); a file moves between the pool and a dedicated job there alone. Lanes: 5 vitest shards (`--shard=N/5`, split by the timings record, proverless, retry 0,
+  Filters: the extension's build inputs and its own `extension-network`; label `e2e:extension-network`. The lane file is the partition every caller runs (both
+  PR lanes, the nightly, release's opt-in run); a file moves between the pool and a dedicated job there alone. Lanes: 7 vitest shards (`--shard=N/7`, split by the timings record, proverless, retry 0,
   the 12 dedicated files excluded); three heavy lanes (`fee-methods` + `selfpay-phase`,
   `concurrent-sendtx-confirm` + `same-token-concurrent-sends`, and `snack-placement` + `failed-send-check`,
   proverless); the **canary** lane prover-ON with the SHA-256-pinned
@@ -286,10 +287,12 @@ runtime env var can never arm a build-time flag.
 - **Shard timings** — both suites' `--shard` splits by `apps/extension/tests/e2e/shard-timings.json`
   (README § CI sharding). Refresh it with `bun scripts/ci-cd/e2e-timings.ts` from the repo root: it needs a `gh` login,
   reads each PR lane's latest green runs (one per branch) in about a minute, and prints each run's shard
-  spread. Do it when a lane's shards end more than 2 minutes apart, after adding or removing a file over a
-  minute long, or after an Aztec, browser or harness change; commit the record alone after reading its
-  diff. A run it drops says why (a file line beyond vitest's count, a file in two shards). Never edit the
-  record by hand; a new file needs no entry.
+  spread. Do it when a lane's longest shard leads the median of that lane's shards by more than 2 minutes
+  in two consecutive PR runs, after adding or removing a file over a minute long, or after an Aztec,
+  browser or harness change. The gap from the median is the trigger, not the longest-minus-shortest spread
+  the script prints: at seven shards, two shards running short already spread a run past 2 minutes.
+  Commit the record alone after reading its diff. A run it drops says why (a file line beyond vitest's
+  count, a file in two shards). Never edit the record by hand; a new file needs no entry.
 - **Nightly** (`nightly.yml`, scheduled daily) mirrors the lanes on both browsers with config-default
   retries, plus the seeded `send-chaos` run on each, and publishes a prerelease only when every one is
   green; it builds `dev` only, so it is never a branch soak. **Soak** (`extension-network-e2e-soak.yml`)
@@ -488,7 +491,11 @@ After 5 s a still control is pressed anyway — best effort, as a frame that nev
 comes and one that comes late look alike. A card moves 15px when a sheet opens over it or closes
 above it, and a centre read mid-move was pressed after a 16px control had settled past it (ledger row 34). Holding still is not
 being ready — content that arrives later can still move a control — so wait for the popup's own
-done-loading signal first when it has one. Use it for the control whose reachability IS the
+done-loading signal first when it has one. A still control can also move in the round trip between
+the aim and the press (Send's fee line grows a note row, ledger row 71), so the helper records what
+the press met on a window capture listener and returns only once a click reached the aimed element.
+It aims once more only when the element left the point and nothing but the element or what holds it
+took the press; any other miss throws naming what took it. Use it for the control whose reachability IS the
 assertion; drive the rest of the flow with the ordinary helpers.
 
 **A double-click is `doubleClick(page, x, y, gapMs)`** (`fixtures/browser`), never two
@@ -777,6 +784,12 @@ the pattern.
 
 ### Harness behaviours that look like product bugs
 
+- **Popup blocking is off in both harnesses** (Puppeteer's Chrome `--disable-popup-blocking`,
+  Firefox's Remote Agent pref `dom.disable_open_during_load: false`), and `clickByTestId` is a
+  scripted click, so a green spec cannot show that a `window.open` keeps the click's user
+  activation. A probe with the blocker back on can: on 2026-11-20 Firefox 158 refused an extension
+  page's open about 5 s after the click, and Chrome 155 allowed an extension page's at any delay
+  (`implementations-plan/archive/whats-new-close-1/plan.md`, Facts 3 and 4).
 - **The extension pages' CSP refuses `page.addStyleTag`** (`style-src-elem`; the CSP record then
   fails the launch), and so a `<style>` element a spec appends itself: its rule never applies, so a
   scratch control built on it stays green. Test CSS goes through CSSOM: `new CSSStyleSheet()`,
@@ -910,7 +923,7 @@ running the operations it holds through a background kill, and their node reads 
 where `stopBackground` lets the launch's interceptions go, reaching the egress guard
 (`network-arrival.test.ts`). Then
 gate on the strictly-newer heartbeat from an extension page (§2), and expect the popup's boot path
-(`popup/boot-session.ts`, `auth-guard.ts`): under strict security a restart drops the session, so
+(`popup/boot-session.ts`, `utils/auth-guard.ts`): under strict security a restart drops the session, so
 `ensureUnlocked` with a budget sized to the bootstrap (120s on the prover-ON canary) is the
 recovery, not a route wait.
 
@@ -1025,7 +1038,9 @@ worker that refused to die.
 - `gh run view --log` echoes the step's SOURCE script with near-identical timestamps before runtime
   output; grepping for `exit 86` or `retrying` matches the source and fabricates an event (such a
   misread has confirmed a boot retry that never happened). Use
-  `gh api repos/{owner}/{repo}/actions/jobs/<id>/logs`, match on timestamps advancing, count real
+  `gh api --allow-escape-sequences repos/{owner}/{repo}/actions/jobs/<id>/logs | cat -v` (gh 2.103 refuses
+  a log holding escape codes without the flag; a test can print any, so `cat -v` keeps them inert),
+  match on timestamps advancing, count real
   invocation markers, and mine at attempt level for reruns that cleared a first-attempt red.
 - `[aztec-node] Address already in use (os error 98)` at boot is cosmetic (the wrapper's inner anvil
   loses a bind the setup already holds). The fatal boot signature is
@@ -1130,6 +1145,7 @@ the sanctioned response.
 | 68 | `PollTimeoutError: the picker's input clicked and cancelled: not within 10000 ms; last: {"type":"file","connected":true,"active":true}` at `toolbar-panel.test.ts`'s contacts card step (Firefox smoke, retry 0, #1222) | headless Firefox answers its native file picker by window focus: an unfocused window's pick is cancelled at once, a focused one's never answered. The step waited on the cancel, `pickFile` on the hold, and the suite controls neither; with the card window focused before its click the base missed 3 of 3 on Firefox 158 | each Firefox launch registers a stand-in for `@mozilla.org/filepicker;1` (`fixtures/browser/firefox-file-picker.ts`): a pick nobody armed is cancelled at once, the one `pickFile` arms for its page is held and answered with the file; Firefox's `prepareClick` renews the page's activation, since a picker consumes the one activation Puppeteer's evaluates share. Forced focus 3 of 3 and normal 10 of 10 green after, then the whole smoke, chaos and network suites on Firefox at retry 0. Rule: no Firefox pick reaches the native picker (`FIREFOX.md`) | fixed, `flake-1` |
 | 69 | `PollTimeoutError: one setup tab: not within 10000 ms; last: 0` at `onboarding-tab.test.ts`'s setup-tab count (Firefox smoke, all three fresh-browser attempts in 3 CI jobs, #1667), while the tab the wallet stored existed and was active | the count read Puppeteer's `page` targets, and Firefox's BiDi can leave a tab or its add-on URL unannounced for good (row 36): a context it never sees ready is dropped, and the shim gives an add-on page its URL only from a commit on a context it saw. Which gap CI hit is unverified: never reproduced locally in 16 runs. With the shim withholding the setup tab's BiDi events, the old count failed with CI's exact message | the spec counts the setup tab through `chrome.tabs.query({})` from its own extension page, which lists an extension's own tab URLs without the `tabs` permission on both browsers; the same withheld events then pass. Rule: count a tab the wallet opens with `tabs.create` through the browser's tab list, not `targets()` | fixed, `e2e-flakes-3` |
 | 70 | `TimeoutError: Waiting failed: 60000ms exceeded` in `submitNewTokenPopup`'s wait for the `Token added` toast (network shard 2/5, Chrome and Firefox, #1590), with two node lines `Failed to process tx …: maxFeesPerGas.feePerL2Gas must be greater…` about 1 s apart after the Import click | not the test: the token's metadata read simulates on the node under `completeFeeOptions`'s default cap, which was the current minimum fee × 1.5, while the node prices the next block, whose fee can sit higher (mid-checkpoint, the fee its first block froze; that this was CI's gap is inferred, since the node's lines are cut before their values). The node refuses the fast arm and the PXE rerun, `addToken` fails, and no toast fires. A green job that logs one such line recovered on the rerun. A loopback proxy serving the wallet a quarter of the current fee reproduced it on both browsers | the default cap is the node's predicted worst minimum × 1.5 (`predictedWorstMinFees`, the committed caps' basis), like upstream `BaseWallet`. Rule: a node refusal line in a failing e2e log is evidence, read it before the fixture's | fixed, `e2e-flakes-3` |
+| 71 | `TimeoutError: Waiting failed: 10000ms exceeded` at `openSendFeeSheet` (`fixtures/send-page.ts`), from `startSend` right after the amount, on either browser (`send-chaos`'s warm-up, `same-token-concurrent-sends`; #1899) | Change is 14 px tall and its footer is pinned to the bottom, so a note row (the sponsor's cost when the estimate lands 0.8 s after the amount, or a card notice) moves it 15 px. That move can fall after `pointerClick`'s still check, in the round trip before the press: the press lands on the fee line or the footer's padding, no click reaches Change and the sheet never opens. A sampler on 44 local Firefox presses saw both positions and one move 39 ms after a press; no CI artifact recorded the miss itself | `pointerClick` records the press on a window capture listener, returns only once a click reached the aimed element, and aims once more only when the element left the point and only it or its ancestors took the press; `openSendFeeSheet` names which half of its 10 s budget ran out. `pointer-click.test.ts` forces the move in the aim's own task on both browsers | fixed, `fee-sheet-flake-1` |
 
 ## 6. Editing the harness
 

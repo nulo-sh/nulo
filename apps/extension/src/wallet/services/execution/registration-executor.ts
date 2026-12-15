@@ -16,7 +16,8 @@ import {
 import { ContractNotRegisteredError, InvalidWalletArgumentsError, SessionEndedError } from "@nulo/extension-messaging/errors"
 import { assertArtifactClassId, assertInstanceArtifactClassId } from "@nulo/aztec-runtime/pxe"
 import type { DappSessionService } from "@/wallet/services/dapp-session/service"
-import { type NetworkService, networkInfoFrom } from "@/wallet/services/network/service"
+import type { NetworkService } from "@/wallet/services/network/service"
+import { networkInfoFrom } from "@/wallet/services/network/spec"
 import type { Network } from "@/wallet/services/network/spec"
 import type { OperationContext } from "@/wallet/services/operation-journal/spec"
 import type { ExecutionFence } from "@/wallet/services/profile/profile-deletion-state"
@@ -24,7 +25,8 @@ import type { ProfileService } from "@/wallet/services/profile/service"
 import type { PxeServiceClient } from "@/wallet/services/pxe/client"
 import type { WrappedTask } from "@/wallet/services/task/service"
 import type { TokenService } from "@/wallet/services/token/service"
-import { OriginType, type LocalTxOrigin } from "@/wallet/services/transaction/service"
+import type { LocalTxOrigin } from "@/wallet/services/transaction/service"
+import { OriginType } from "@/wallet/services/transaction/spec"
 import type {
 	AztecRegisterContractOperation,
 	AztecRegisterSenderOperation,
@@ -155,10 +157,10 @@ export class RegistrationExecutor {
 	}
 
 	/** Before anything is written (`dapp-session/registration-allowance.ts`). */
-	private async admitDappRegistration(registrant: Registrant | undefined, network: Network): Promise<void> {
+	private async admitDappRegistration(registrant: Registrant | undefined, network: Network, keyed?: AztecAddress): Promise<void> {
 		if (!registrant) return
 		if (registrant.fence.profileId !== network.profileId) throw new SessionEndedError()
-		await this.deps.dappSessionService.admitDappRegistration(registrant.origin, registrant.fence, network.chainId)
+		await this.deps.dappSessionService.admitDappRegistration(registrant.origin, registrant.fence, network.chainId, keyed?.toString())
 	}
 
 	public async executeAztecRegisterSender(op: AztecRegisterSenderOperation, registrant?: Registrant): Promise<AztecAddress> {
@@ -211,9 +213,11 @@ export class RegistrationExecutor {
 			throw InvalidWalletArgumentsError.forMethod("registerContract")
 		}
 
-		// Admitted before the account, so a refused keyed call registers neither the account nor the contract.
+		// Admitted before the account, so a refused keyed call registers neither the account nor the
+		// contract. The app's list records a verified key, not a completed registration: a key the PXE
+		// lacks fails the PXE's scope guard.
 		if (op.secretKey && account) {
-			await this.admitDappRegistration(registrant, network)
+			await this.admitDappRegistration(registrant, network, account.address)
 			await this.deps.pxeService.registerAccount(networkInfoFrom(network), op.secretKey, account.partialAddress)
 		}
 

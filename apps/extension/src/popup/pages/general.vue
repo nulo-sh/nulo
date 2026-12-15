@@ -30,7 +30,7 @@ import { useGetStarted } from "@/composables/useGetStarted"
 import { useSeedStatus } from "@/composables/useSeedStatus"
 
 /** Utils */
-import { feeJuiceBridgeUrl } from "../components/modules/send/fee-helpers"
+import { feeJuiceBridgeUrl } from "@/utils/fee/fee-helpers"
 import { combineHoldings, gasHoldings, getStartedView, HOW_AZTEC_WORKS_URL } from "@/utils/get-started"
 
 /** Store */
@@ -208,7 +208,8 @@ onBeforeUnmount(() => {
 }
 
 .content {
-	padding: 16px 24px var(--nav-clearance) 24px;
+	--page-gutter: 24px;
+	padding: 16px var(--page-gutter) var(--nav-clearance);
 }
 
 /* A narrow window cannot spare the hero's height: the whole page scrolls, the hero with it. The

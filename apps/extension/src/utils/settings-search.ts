@@ -312,7 +312,7 @@ export const SETTINGS_ROWS = {
 		page: "/popup/settings/developer",
 		section: "Developer",
 		title: "Developer Mode",
-		description: "Access to entity metadata, etc",
+		description: "Access to entity metadata, etc. Also admits larger dApp messages.",
 		synonyms: ["developer", "advanced"],
 		testid: "developer-row-mode",
 	},

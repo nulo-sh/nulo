@@ -20,6 +20,7 @@ import { PriceServiceClient } from "@/wallet/services/price/client"
 import { TaskServiceClient } from "@/wallet/services/task/client"
 import { TokenBalanceServiceClient } from "@/wallet/services/token-balance/client"
 import type { TokenBalanceInfo } from "@/wallet/services/token-balance/spec"
+import { TokenServiceClient } from "@/wallet/services/token/client"
 
 /** Utils */
 import { managers } from "@/utils/core"
@@ -34,6 +35,7 @@ import { useConfigRead } from "@/composables/useConfigRead"
 import { pinScopeOf, usePinnedTokens } from "@/composables/usePinnedTokens"
 import { usePrices } from "@/composables/usePrices"
 import { type TokenBalanceSnapshotState, useTokenBalanceSnapshot } from "@/composables/useTokenBalanceSnapshot"
+import { useTokenImport } from "@/composables/useTokenImport"
 
 /** Store */
 import { useAppStore } from "@/stores/app.store"
@@ -110,18 +112,41 @@ const pins = usePinnedTokens({
 })
 void pins.refresh()
 
-const aggregate = computed(() => aggregateFiat(rows.value, fiatOf))
+const aggregateMicro = computed(() => aggregateFiat(rows.value, fiatOf))
 /** Home's unavailable state, from the first price answer on: before it no quote has had a chance. */
 const unavailable = computed(() => showFiatValues.value && prices.settled.value && pricesUnavailable(rows.value, fiatOf, prices))
 /** A list that failed to read has no total, whatever rows live events stored since. */
 const totalUnknown = computed(() => error.value || unavailable.value)
-const totalDisplay = computed(() => (totalUnknown.value ? "—" : prices.formatUsdMicro(aggregate.value.micro)))
+const totalDisplay = computed(() => (totalUnknown.value ? "—" : prices.formatUsdMicro(aggregateMicro.value)))
 /** An unread list has no total yet, so the skeleton stands from the start, not from the first rows. */
 const awaitingPrices = computed(
 	() => showFiatValues.value && !error.value && (isLoading.value || awaitingFirstPriceAnswer(rows.value, prices)),
 )
 
-const openAddToken = (address: string) => popupStore.open("new_token", { address })
+const tokenService = new TokenServiceClient()
+const importer = useTokenImport({ tokenService, tokenBalanceService, taskService })
+const adding = ref("")
+const addRefusal = ref<{ address: string; message: string }>()
+/** Bumped by each add and each scope change: an add whose screen is gone touches nothing. */
+let addRun = 0
+const tokenList = useTemplateRef<{ focusToken: (tokenId: number) => void }>("tokenList")
+
+/** A flagged address keeps the popup, and so does an unread signed list: it cannot show an address
+ *  is unflagged. */
+async function addPasted(address: string) {
+	if (adding.value) return
+	if (!prices.mapped.value || isFlaggedAddress(address)) return popupStore.open("new_token", { address })
+	const mine = ++addRun
+	addRefusal.value = undefined
+	adding.value = address
+	const outcome = await importer.importPasted(address)
+	if (mine !== addRun) return
+	adding.value = ""
+	if (outcome.kind === "refused" && outcome.inScope) addRefusal.value = { address, message: outcome.message }
+	if (outcome.kind !== "added" || !outcome.inScope) return
+	await nextTick()
+	if (mine === addRun) tokenList.value?.focusToken(outcome.token.id)
+}
 
 const summary = useTemplateRef<ComponentPublicInstance>("summary")
 const totalRuler = useTemplateRef<HTMLElement>("totalRuler")
@@ -175,6 +200,11 @@ watch(
 	() => {
 		rows.value = []
 		balancesState.value = "loading"
+		// The add's wait ends with its screen; a profile switch would otherwise never send its row.
+		addRun++
+		importer.abort()
+		adding.value = ""
+		addRefusal.value = undefined
 		void balances.fetchTokenBalances()
 		readTasks()
 		void pins.refresh()
@@ -199,6 +229,8 @@ onBeforeUnmount(() => {
 	fiatRead.dispose()
 	dustRead.dispose()
 	pins.dispose()
+	importer.dispose()
+	tokenService.disconnect()
 })
 </script>
 
@@ -228,6 +260,7 @@ onBeforeUnmount(() => {
 			<span v-else-if="error" :class="$style.error" data-testid="holdings-error">Couldn't load holdings</span>
 			<TokenList
 				v-else
+				ref="tokenList"
 				:rows="rows"
 				:pinnedContracts="pins.pinnedContracts.value"
 				:fiatOf="fiatOf"
@@ -235,7 +268,10 @@ onBeforeUnmount(() => {
 				:dustThresholdUsd="dustThresholdUsd"
 				:isFlagged="isFlaggedAddress"
 				:refreshing="refreshing"
-				@addToken="openAddToken"
+				:adding="adding"
+				:addRefusal="addRefusal"
+				keepSearchedRow
+				@addToken="addPasted"
 			/>
 		</Flex>
 	</Flex>
@@ -250,7 +286,8 @@ onBeforeUnmount(() => {
 }
 
 .content {
-	padding: 16px 24px var(--nav-clearance) 24px;
+	--page-gutter: 24px;
+	padding: 16px var(--page-gutter) var(--nav-clearance);
 }
 
 .summary {

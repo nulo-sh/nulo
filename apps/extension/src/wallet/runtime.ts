@@ -304,7 +304,12 @@ async function bootRuntime(deps: WalletRuntimeDeps, services: ServiceCollection,
 	// Wallet-sdk protocol handler (discovery, key exchange, encrypted channel).
 	// Still reaches for chrome.runtime.onMessage internally; will be
 	// port-migrated alongside its own refactor.
-	initWalletSdkHandler(services, logger, { windows, clock, requests: logger.requests })
+	initWalletSdkHandler(services, logger, {
+		windows,
+		clock,
+		requests: logger.requests,
+		developerMode: () => config.get("developerMode") === true,
+	})
 	wireRequestCaptures(services, logger.requests)
 
 	writeInitialLiveness(browserApi, clock, logger)

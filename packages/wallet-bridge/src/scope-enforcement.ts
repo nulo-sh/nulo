@@ -12,26 +12,65 @@
  * file owns the method→checker map and the session-account-scope wrapper.
  */
 
-import type { GrantedCapabilityRecord } from "./capabilities"
+import type { GrantedCapabilityRecord, Scope } from "./capabilities"
+import { sameFieldAddress } from "./field-address"
 // The method→checker map is DERIVED from the method-descriptors registry (the
 // single source of truth) — no longer a hand-maintained literal here.
 import { METHOD_SCOPE_CHECKER, type MethodName } from "./method-descriptors"
+import { everyCallListsScope, grantsOfType, type WireCall } from "./method-scope-checkers"
 import { type AccountScopeField, scopeViolation } from "./scope-violation"
 
 // ── Session-account-scope helper ──────────────────────────────────────
 
+/** The one scope field per method that may also name a contract the app registered with its own
+ *  key, the calls it serves, and the granted scopes whose patterns must list it. */
+type KeyedScopeRule = {
+	option: "additionalScopes" | "scopes"
+	calls: (args: unknown[]) => WireCall[]
+	scopes: (grants: GrantedCapabilityRecord[]) => Scope[]
+}
+
+const execCalls = (args: unknown[]): WireCall[] => ((args[0] as { calls?: WireCall[] } | undefined)?.calls ?? []) as WireCall[]
+const simulationScopes = (grants: GrantedCapabilityRecord[], sub: "transactions" | "utilities"): Scope[] =>
+	grantsOfType(grants, "simulation").flatMap((c) => (c[sub]?.scope !== undefined ? [c[sub].scope] : []))
+
+const KEYED_SCOPE_RULES: Partial<Record<MethodName, KeyedScopeRule>> = {
+	sendTx: {
+		option: "additionalScopes",
+		calls: execCalls,
+		scopes: (grants) => grantsOfType(grants, "transaction").map((c) => c.scope),
+	},
+	simulateTx: { option: "additionalScopes", calls: execCalls, scopes: (grants) => simulationScopes(grants, "transactions") },
+	executeUtility: { option: "scopes", calls: (args) => [args[0] as WireCall], scopes: (grants) => simulationScopes(grants, "utilities") },
+}
+
 /**
- * Every entry of a dApp-supplied account list must be one of the session's approved accounts:
- * PXE exposes private state for each, so an unchecked list widens one granted account into many.
- * A field that is absent or not an array passes.
+ * Every entry of a dApp-supplied account list must be one of the session's approved accounts, or
+ * one `admitsKeyed` admits: PXE exposes private state for each, so an unchecked list widens one
+ * granted account into many. A field that is absent or not an array passes.
  */
-function validateAccountScopes(scopeField: unknown, sessionAccounts: Set<string>, method: MethodName, field: AccountScopeField): void {
+function validateAccountScopes(
+	scopeField: unknown,
+	sessionAccounts: Set<string>,
+	method: MethodName,
+	field: AccountScopeField,
+	admitsKeyed: (entry: string) => boolean = () => false,
+): void {
 	if (!Array.isArray(scopeField)) return
 	for (const entry of scopeField) {
-		if (!sessionAccounts.has(String(entry))) {
+		if (!sessionAccounts.has(String(entry)) && !admitsKeyed(String(entry))) {
 			throw scopeViolation(`Scope violation: ${method}.${field} entry not in session's approved accounts`)
 		}
 	}
+}
+
+/** Whether the method's keyed scope field names an entry outside the session: only then does the
+ *  dispatcher read the app's keyed contracts. */
+export function namesNonSessionScope(methodName: MethodName, args: unknown[], sessionAccounts: Set<string>): boolean {
+	const rule = Object.hasOwn(KEYED_SCOPE_RULES, methodName) ? KEYED_SCOPE_RULES[methodName] : undefined
+	if (!rule) return false
+	const value = (args[1] as Record<string, unknown> | undefined)?.[rule.option]
+	return Array.isArray(value) && value.some((entry) => !sessionAccounts.has(String(entry)))
 }
 
 // ── Main entry point ──────────────────────────────────────────────────
@@ -63,21 +102,40 @@ export function enforceScope(methodName: string, args: unknown[], grants: Grante
  * for this session. Pass an empty set if no session — the caller (the
  * dispatcher) decides how to handle missing sessions; this function just
  * fails closed.
+ *
+ * `keyed` holds the contracts the app registered with their own secret key on this chain. Such a
+ * contract passes in the method's one keyed scope field only when a single granted scope gives
+ * every call a pattern listing it: the person approved that pattern, and the app supplied the key,
+ * so neither another app's keys nor the person's other accounts pass.
  */
 export function enforceScopeWithSession(
 	methodName: MethodName,
 	args: unknown[],
 	grants: GrantedCapabilityRecord[],
 	sessionAccounts: Set<string>,
+	keyed: readonly string[] = [],
 ): void {
 	enforceScope(methodName, args, grants)
 
 	const exec = args[0] as Record<string, unknown> | undefined
 	const opts = args[1] as Record<string, unknown> | undefined
+	const rule = Object.hasOwn(KEYED_SCOPE_RULES, methodName) ? KEYED_SCOPE_RULES[methodName] : undefined
+	const admitsKeyed = (field: AccountScopeField) =>
+		rule !== undefined && `opts.${rule.option}` === field
+			? (entry: string) =>
+					keyed.some((address) => sameFieldAddress(address, entry)) &&
+					everyCallListsScope(rule.calls(args), rule.scopes(grants), entry)
+			: undefined
 
 	validateAccountScopes(exec?.scopes, sessionAccounts, methodName, "exec.scopes")
-	validateAccountScopes(opts?.scopes, sessionAccounts, methodName, "opts.scopes")
-	validateAccountScopes(opts?.additionalScopes, sessionAccounts, methodName, "opts.additionalScopes")
+	validateAccountScopes(opts?.scopes, sessionAccounts, methodName, "opts.scopes", admitsKeyed("opts.scopes"))
+	validateAccountScopes(
+		opts?.additionalScopes,
+		sessionAccounts,
+		methodName,
+		"opts.additionalScopes",
+		admitsKeyed("opts.additionalScopes"),
+	)
 
 	// getPrivateEvents takes `(eventMetadata, eventFilter)` where eventFilter
 	// can also include a `scopes` array.

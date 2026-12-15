@@ -397,6 +397,8 @@ describe("FeeSettingsCard — a method the dApp locked", () => {
 		const truthy = (w.emitted<unknown[]>("update:modelValue") ?? []).filter((ev) => ev[0] !== undefined && ev[0] !== null)
 		expect(truthy).toEqual([])
 		expect(w.find('[data-testid="send-fee-nudge"]').exists()).toBe(true)
+		// The warning speaks for settings that pay from public Fee Juice, and none do.
+		expect(w.find('[data-testid="app-fee-warning"]').exists()).toBe(false)
 	})
 })
 
@@ -1249,8 +1251,8 @@ describe("FeeSettingsCard — the default and the identity guard", () => {
 		storageBacking[FEE_METHOD_LS_KEY] = { [account.address]: { type: "private_fpc" } }
 		const gasA = deferred<{ publicFeeJuice: string; privateFeeJuice: string | null }>()
 		mocks.getGasBalances.mockReturnValueOnce(gasA.promise)
-		// The switched-to identity (B) resolves normally.
-		mocks.getGasBalances.mockResolvedValue({ publicFeeJuice: "1000000000000000000", privateFeeJuice: "1000000000000000000" })
+		// The switched-to identity (B) resolves normally, with no private Fee Juice, so its default differs from A's pick.
+		mocks.getGasBalances.mockResolvedValue({ publicFeeJuice: "1000000000000000000", privateFeeJuice: "0" })
 		mocks.getFpcs.mockResolvedValue([
 			{ id: "p1", type: 2, name: "Private FPC", isProtocol: true },
 			{ id: "s1", type: 1, name: "Sponsor", isProtocol: true },
@@ -1259,14 +1261,18 @@ describe("FeeSettingsCard — the default and the identity guard", () => {
 		const w = mount(FeeSettingsCard, { props: baseProps(), global: { stubs: STUBS } })
 		await flushPromises() // A's init started, awaiting gasA
 
-		// Switch account (and network) BEFORE A resolves.
+		// Switch account (and network) BEFORE A resolves; B commits its sponsor default.
 		await w.setProps({ account: { id: "a2", address: "0xB" }, network: { id: "n1", chainId: 424242 } })
+		await flushPromises()
+		expect(lastEmittedSettings(w)).toEqual({ paymentMethod: { kind: "fpc", fpcId: "s1" } })
+		const seen = w.emitted("update:modelValue")?.length ?? 0
 
-		// A's stale result lands now — the identity guard must discard it.
+		// A's stale result lands now — the identity guard must discard it: no emission names A's pick.
 		gasA.resolve({ publicFeeJuice: "1000000000000000000", privateFeeJuice: "1000000000000000000" })
 		await flushPromises()
 
-		// Final state reflects B (Sponsored FPC s1), NOT A's saved pick (Private FPC p1).
+		const later = (w.emitted<unknown[]>("update:modelValue") ?? []).slice(seen).map((e) => e[0])
+		expect(later).not.toContainEqual({ paymentMethod: { kind: "fpc", fpcId: "p1" } })
 		expect(lastEmittedSettings(w)).toEqual({ paymentMethod: { kind: "fpc", fpcId: "s1" } })
 	})
 })
@@ -2089,7 +2095,7 @@ describe("FeeSettingsCard — Send: the fee source follows the transfer's origin
 	})
 
 	describe("the fresh read", () => {
-		test("every Send mount forces the balance read, whatever its origin; a null origin does not", async () => {
+		test("every Send mount forces the balance read, whatever its origin; an app card where a sponsor is offered does not", async () => {
 			mocks.getFpcs.mockResolvedValue([PRIVATE_FPC])
 			mountSend()
 			await flushPromises()
@@ -2104,7 +2110,10 @@ describe("FeeSettingsCard — Send: the fee source follows the transfer's origin
 			await flushPromises()
 			expect(mocks.getGasBalances.mock.calls.length).toBe(reads)
 
-			mount(FeeSettingsCard, { props: baseProps({ account: { id: "a3", address: "0xacctC" } }), global: { stubs: STUBS } })
+			mount(FeeSettingsCard, {
+				props: baseProps({ account: { id: "a3", address: "0xacctC" }, network: { id: "n1", chainId: CHAIN_IDS.TESTNET } }),
+				global: { stubs: STUBS },
+			})
 			await flushPromises()
 			expect(mocks.getGasBalances.mock.calls.at(-1)?.[2]).toBeFalsy()
 		})
@@ -3014,6 +3023,8 @@ describe("FeeSettingsCard — a card that falls back on a short sponsor", () => 
 		await flushPromises()
 		expect((lastEmittedSettings(w) as { paymentMethod?: { kind: string } } | undefined)?.paymentMethod?.kind).toBe(kind)
 		expect(w.get('[data-testid="fee-sponsor-short"]').text()).toBe(text)
+		// The fallback is a way Public Fee Juice comes to pay, so Send's warning comes with it.
+		expect(w.find('[data-testid="app-fee-warning"]').exists()).toBe(kind === "fj")
 		expect(mocks.saveFeePick).not.toHaveBeenCalled()
 		w.unmount()
 	})
@@ -3058,6 +3069,181 @@ describe("FeeSettingsCard — the fee-juice nudge outside Send", () => {
 		expect(lastEmittedSettings(w)).toEqual({ paymentMethod: { kind: "fpc", fpcId: "s2" } })
 		expect(nudge(w).exists()).toBe(false)
 		w.unmount()
+	})
+})
+
+describe("FeeSettingsCard — Public Fee Juice in an app window: Send's warning", () => {
+	const HELD = "5000000000000000000"
+	const PRIVATE_FPC = { id: "p1", type: 2, name: "Private FPC", isProtocol: true }
+	const SPONSOR = { id: "s1", type: 1, name: "Sponsor", isProtocol: true }
+	const HAND_ADDED = { id: "s2", type: 1, name: "Mine", isProtocol: false }
+	const SHORT = "Paying the fee from public Fee Juice shows your address."
+	type Card = ReturnType<typeof mount>
+	const box = (w: Card) => w.find('[data-testid="app-fee-warning"]')
+	const fix = (w: Card) => w.find('[data-testid="app-fee-warning-fix"]')
+	const bridge = (w: Card) => w.find('[data-testid="app-fee-warning-bridge"]')
+	const order = (w: Card) => [...w.get('[data-testid="fee-settings-card"]').element.children].map((el) => el.getAttribute("data-testid"))
+
+	async function mountWindow(gas: { publicFeeJuice: string; privateFeeJuice: string | null }, fpcs: unknown[], over = {}, stubs = STUBS) {
+		mocks.getFpcs.mockResolvedValue(fpcs)
+		mocks.getGasBalances.mockResolvedValue(gas)
+		const props = baseProps({
+			network: { id: "n1", chainId: CHAIN_IDS.MAINNET },
+			feeEstimate: { maxFee: "3577823500000000001", gasDetails: {} },
+			...over,
+		})
+		const w = mount(FeeSettingsCard, { props, global: { stubs } })
+		await flushPromises()
+		return w
+	}
+
+	test.each([
+		{ surface: "the execute window", over: { embedded: true } },
+		{ surface: "the Change and Revoke popups", over: { fallsBack: true } },
+	])("no sponsor offered, private read as empty: $surface opens on Public Fee Juice under Send's box", async ({ over }) => {
+		const w = await mountWindow({ publicFeeJuice: HELD, privateFeeJuice: "0" }, [PRIVATE_FPC], over)
+		expect(lastEmittedSettings(w)).toEqual({ paymentMethod: { kind: "fj" } })
+		expect(order(w).slice(0, 2)).toEqual(["fee-method-selector", "app-fee-warning-live"])
+		expect(w.get('[data-testid="app-fee-warning-live"]').attributes()).toMatchObject({
+			role: "status",
+			"aria-live": "polite",
+			"aria-atomic": "true",
+		})
+		expect(box(w).get("span > span").text()).toBe(SHORT)
+		expect(box(w).find('i[class*="warning_mark"]').exists(), "the page's glyph rule").toBe(true)
+		expect(fix(w).exists()).toBe(false)
+		expect(bridge(w).text()).toBe("Get private Fee Juice")
+		expect(bridge(w).attributes()).toMatchObject({ href: SHIELD_URL, target: "_blank", rel: "noopener noreferrer" })
+		expect(mocks.saveFeePick).not.toHaveBeenCalled()
+		w.unmount()
+	})
+
+	test.each([
+		{ sponsor: "listed: it pays", fpcs: [PRIVATE_FPC, SPONSOR], settings: { paymentMethod: { kind: "fpc", fpcId: "s1" } } },
+		{ sponsor: "unlisted: nothing is chosen", fpcs: [PRIVATE_FPC], settings: undefined },
+	])("a network that offers a sponsor keeps today's default, its sponsor $sponsor, and no box", async ({ fpcs, settings }) => {
+		const w = await mountWindow({ publicFeeJuice: HELD, privateFeeJuice: "0" }, fpcs, {
+			network: { id: "n1", chainId: CHAIN_IDS.TESTNET },
+		})
+		expect(lastEmittedSettings(w)).toEqual(settings)
+		expect(box(w).exists()).toBe(false)
+		w.unmount()
+	})
+
+	test("private Fee Juice that can pay keeps private, and no box", async () => {
+		const w = await mountWindow({ publicFeeJuice: HELD, privateFeeJuice: HELD }, [PRIVATE_FPC])
+		expect(lastEmittedSettings(w)).toEqual({ paymentMethod: { kind: "fpc", fpcId: "p1" } })
+		expect(box(w).exists()).toBe(false)
+		w.unmount()
+	})
+
+	test("the box leaves on another pick and comes back with Public Fee Juice, in the region mounted with the card", async () => {
+		const w = await mountWindow({ publicFeeJuice: HELD, privateFeeJuice: "0" }, [PRIVATE_FPC, HAND_ADDED])
+		const live = w.get('[data-testid="app-fee-warning-live"]').element
+		expect(box(w).exists()).toBe(true)
+
+		await w.get('[data-testid="pick-fpc"][data-fpc-id="s2"]').trigger("click")
+		await flushPromises()
+		expect(lastEmittedSettings(w)).toEqual({ paymentMethod: { kind: "fpc", fpcId: "s2" } })
+		expect(live.children).toHaveLength(0)
+
+		await w.get('[data-testid="pick-fj"]').trigger("click")
+		await flushPromises()
+		expect(lastEmittedSettings(w)).toEqual({ paymentMethod: { kind: "fj" } })
+		expect(w.get('[data-testid="app-fee-warning-live"]').element).toBe(live)
+		expect(box(w).exists()).toBe(true)
+		w.unmount()
+	})
+
+	test("a remembered Public Fee Juice pick: the box offers private Fee Juice, which the switch picks and saves, then focuses the trigger", async () => {
+		storageBacking[FEE_METHOD_LS_KEY] = { [account.address]: { type: "fj", title: "Public Fee Juice", subtitle: "public" } }
+		const focus = vi.fn()
+		const stubs = { ...STUBS, FeeMethodSelector: { ...STUBS.FeeMethodSelector, methods: { focus } } }
+		const w = await mountWindow({ publicFeeJuice: HELD, privateFeeJuice: "12000000000000000000" }, [PRIVATE_FPC], {}, stubs)
+		expect(lastEmittedSettings(w)).toEqual({ paymentMethod: { kind: "fj" } })
+		expect(box(w).get("span > span").text()).toBe(SHORT)
+		expect(bridge(w).exists()).toBe(false)
+
+		await fix(w).trigger("click")
+		await flushPromises()
+		expect(lastEmittedSettings(w)).toEqual({ paymentMethod: { kind: "fpc", fpcId: "p1" } })
+		expect((storageBacking[FEE_METHOD_LS_KEY] as Record<string, { type: string }>)[account.address].type).toBe("private_fpc")
+		expect(box(w).exists()).toBe(false)
+		expect(focus).toHaveBeenCalledOnce()
+		w.unmount()
+	})
+
+	test.each([
+		{ case: "private cannot cover the fee: the bridge alone", privateFeeJuice: "0", link: true },
+		{ case: "private can cover it: neither switch nor bridge", privateFeeJuice: "12000000000000000000", link: false },
+	])("a payer the app set: the box under its locked row, $case", async ({ privateFeeJuice, link }) => {
+		const w = await mountWindow({ publicFeeJuice: HELD, privateFeeJuice }, [PRIVATE_FPC], { lockedMethod: "fj", embedded: true })
+		expect(lastEmittedSettings(w)).toEqual({ paymentMethod: { kind: "fj" } })
+		expect(order(w).slice(0, 2)).toEqual(["send-fee-locked", "app-fee-warning-live"])
+		expect(box(w).get("span > span").text()).toBe(SHORT)
+		expect(fix(w).exists()).toBe(false)
+		expect(bridge(w).exists()).toBe(link)
+		w.unmount()
+	})
+})
+
+describe("FeeSettingsCard — an app window's balance read, by network", () => {
+	const HELD = "5000000000000000000"
+	const PRIVATE_FPC = { id: "p1", type: 2, name: "Private FPC", isProtocol: true }
+	const SPONSOR = { id: "s1", type: 1, name: "Sponsor", isProtocol: true }
+	const PRIVATE_PAYS = { paymentMethod: { kind: "fpc", fpcId: "p1" } }
+	const CREDITED = { publicFeeJuice: HELD, privateFeeJuice: HELD }
+	/** The reader as the card meets it after private Fee Juice was credited outside the wallet: its
+	 *  cached zero, unless the read is forced past it. */
+	const readerAfterCredit = (_networkId: string, _account: string, force?: boolean) =>
+		Promise.resolve(force ? CREDITED : { publicFeeJuice: HELD, privateFeeJuice: "0" })
+	const mountApp = (chainId: number) =>
+		mount(FeeSettingsCard, {
+			props: baseProps({ network: { id: "n1", chainId }, fallsBack: true }),
+			global: { stubs: STUBS },
+		})
+
+	test("no sponsor offered: the window reads fresh and opens on the private Fee Juice credited after a cached zero", async () => {
+		mocks.getFpcs.mockResolvedValue([PRIVATE_FPC])
+		mocks.getGasBalances.mockImplementation(readerAfterCredit)
+		const w = mountApp(CHAIN_IDS.MAINNET)
+		await flushPromises()
+		expect(mocks.getGasBalances.mock.calls).toEqual([["n1", account.address, true]])
+		expect(lastEmittedSettings(w)).toEqual(PRIVATE_PAYS)
+		w.unmount()
+	})
+
+	test("a network that offers a sponsor keeps the reader's cached figure, and its sponsor pays", async () => {
+		mocks.getFpcs.mockResolvedValue([PRIVATE_FPC, SPONSOR])
+		mocks.getGasBalances.mockImplementation(readerAfterCredit)
+		const w = mountApp(CHAIN_IDS.TESTNET)
+		await flushPromises()
+		expect(mocks.getGasBalances).toHaveBeenCalledTimes(1)
+		expect(mocks.getGasBalances.mock.calls[0][2]).toBeFalsy()
+		expect(lastEmittedSettings(w)).toEqual({ paymentMethod: { kind: "fpc", fpcId: "s1" } })
+		w.unmount()
+	})
+
+	test("Revoke's chunks, no sponsor offered: each card reads fresh on its own, and none settles before its read lands", async () => {
+		mocks.getFpcs.mockResolvedValue([PRIVATE_FPC])
+		const reads: { force?: boolean; gas: Deferred<typeof CREDITED> }[] = []
+		mocks.getGasBalances.mockImplementation((_networkId: string, _account: string, force?: boolean) => {
+			const gas = deferred<typeof CREDITED>()
+			reads.push({ force, gas })
+			return gas.promise
+		})
+		const chunks = [mountApp(CHAIN_IDS.MAINNET), mountApp(CHAIN_IDS.MAINNET)]
+		await flushPromises()
+		// The second card's forced read waits out the first's before it asks.
+		expect(reads.map((r) => r.force)).toEqual([true])
+		reads[0].gas.resolve(CREDITED)
+		await flushPromises()
+		expect(reads.map((r) => r.force)).toEqual([true, true])
+		expect(chunks.map(lastEmittedSettings)).toEqual([undefined, undefined])
+		reads[1].gas.resolve(CREDITED)
+		await flushPromises()
+		expect(chunks.map(lastEmittedSettings)).toEqual([PRIVATE_PAYS, PRIVATE_PAYS])
+		for (const w of chunks) w.unmount()
 	})
 })
 
@@ -3142,17 +3328,21 @@ describe("FeeSettingsCard — the account's own Fee Juice short of the fee", () 
 			props: ["feeJuiceBalanceFormatted"],
 			template: '<div data-testid="fee-method-row" :data-balance="feeJuiceBalanceFormatted" />',
 		}
-		const w = mount(FeeSettingsCard, { props: baseProps(), global: { stubs: { ...STUBS, FeeMethodRow: row } } })
+		const order: string[] = []
+		const props = { ...baseProps(), onReread: () => order.push("reread"), "onUpdate:modelValue": () => order.push("settings") }
+		const w = mount(FeeSettingsCard, { props, global: { stubs: { ...STUBS, FeeMethodRow: row } } })
 		await flushPromises()
 		await w.get('[data-testid="pick-fj"]').trigger("click")
 		expect(w.get('[data-testid="fee-method-row"]').attributes("data-balance")).toBe("38.1638")
 		mocks.getGasBalances.mockResolvedValue({ publicFeeJuice: "0", privateFeeJuice: null })
 		const confirmed = { maxFee: "4160515300000000000", feeJuiceShortfall: { maxFee: "4160515300000000000", balance: "0" } }
 		const before = mocks.getGasBalances.mock.calls.length
+		const mark = order.length
 		await w.setProps({ feeEstimate: confirmed })
 		await flushPromises()
 		await w.setProps({ feeEstimate: { ...confirmed } })
 		await flushPromises()
+		expect(order.slice(mark), "the page hears of the re-read before the settings it publishes").toEqual(["reread", "settings"])
 		const rereads = mocks.getGasBalances.mock.calls.slice(before)
 		expect(rereads).toHaveLength(1)
 		expect(rereads[0]?.[2], "the re-read takes the reader's figure the worker's recheck just wrote").toBeFalsy()

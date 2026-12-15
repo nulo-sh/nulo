@@ -9,10 +9,10 @@ These `status` aggregators are what branch protection on `main` / `dev` requires
 | Workflow | Required check-run | Required on | Runs when | What it checks |
 |---|---|---|---|---|
 | `pr-quick.yml` | `quality-status` | dev + main | every PR to `main` / `dev` | commitlint, lint, typecheck, units, chrome+firefox build, landing build, Storybook build, launch legal check (PRs into `main`) |
-| `pr-extension-smoke-e2e.yml` | `extension-smoke-e2e-status` | dev + main | `e2e:extension-smoke` label, OR `smoke-surface` paths-filter (on `dev` and `main` alike) | chrome build + puppeteer smoke, 3 shards |
-| `pr-extension-network-e2e.yml` | `extension-network-e2e-status` | dev + main | `e2e:extension-network` label, OR `extension-network` paths-filter (on `dev` and `main` alike); `workflow_dispatch` runs the whole lane at retry 0 on any ref | full network e2e (anvil + Aztec sandbox + playground), plus two fixed send-chaos seeds |
-| `pr-extension-smoke-e2e-firefox.yml` | `extension-smoke-e2e-firefox-status` | dev + main | same gate as the Chrome twin (its own file + `setup-geckodriver` in the filter), drafts included | firefox build + the smoke suite over geckodriver + Puppeteer BiDi, the same 3 shards |
-| `pr-extension-network-e2e-firefox.yml` | `extension-network-e2e-firefox-status` | dev + main | same gate as the Chrome twin, drafts included; `workflow_dispatch` likewise | the network suite on Firefox: the same lane as on Chrome (5 proverless shards + 3 heavy jobs + the real-proving canary + the two chaos seeds) |
+| `pr-extension-smoke-e2e.yml` | `extension-smoke-e2e-status` | dev + main | `e2e:extension-smoke` label, OR the extension's build inputs ([`path-filters/extension-build.yml`](path-filters/extension-build.yml)) or the lane's own `smoke-surface` paths filter (on `dev` and `main` alike) | chrome build + puppeteer smoke, 4 shards |
+| `pr-extension-network-e2e.yml` | `extension-network-e2e-status` | dev + main | `e2e:extension-network` label, OR the extension's build inputs or the lane's own `extension-network` paths filter (on `dev` and `main` alike); `workflow_dispatch` runs the whole lane at retry 0 on any ref | full network e2e (anvil + Aztec sandbox + playground), plus two fixed send-chaos seeds |
+| `pr-extension-smoke-e2e-firefox.yml` | `extension-smoke-e2e-firefox-status` | dev + main | same gate as the Chrome twin (its own file + `setup-geckodriver` in the filter), drafts included | firefox build + the smoke suite over geckodriver + Puppeteer BiDi, the same 4 shards |
+| `pr-extension-network-e2e-firefox.yml` | `extension-network-e2e-firefox-status` | dev + main | same gate as the Chrome twin, drafts included; `workflow_dispatch` likewise | the network suite on Firefox: the same lane as on Chrome (7 proverless shards + 3 heavy jobs + the real-proving canary + the two chaos seeds) |
 | `pr-supersede.yml` | — | — | a push to an open same-repository PR (`synchronize`) | cancels the PR workflows' runs on heads the PR has moved past; one job with `actions: write`, no action, no checkout |
 | `pr-retarget.yml` | — | — | a base change of an open same-repository PR (`edited`; a title or body edit skips the job) | re-runs all jobs of each e2e lane's latest run of the head, cancelling and waiting for a run in flight; one job with `actions: write`, no action, no checkout |
 | `actionlint.yml` | `Status` (not required) | — | when `.github/workflows/**` or shell scripts change | actionlint + shellcheck |
@@ -21,7 +21,7 @@ These `status` aggregators are what branch protection on `main` / `dev` requires
 | `verify-store-copies.yml` | — | — | weekly (Mondays) + manual `workflow_dispatch` (`store`: both / chrome / firefox) | compares each store's public copy with the release zip it names (digest, `SHASUMS256.txt` and attestation checked) and fails on any difference beyond the store's own additions |
 | `source-rebuild.yml` | — | — | weekly (Mondays) + manual `workflow_dispatch` (`tag`) | rebuilds `git archive` of a release (or of the commit) on x86_64 + Ubuntu ARM64 with the reviewer script and fails on any byte differing from the shipped Firefox zip |
 | `publish-packages.yml` | — | — | manual `workflow_dispatch` (`version`, `dry_run`) | tests, stages, packs and digest-checks the three `@nulo-sh/*` npm packages; with `dry_run` false and the `npm-publish` environment approved, publishes them with provenance (no npm token) and verifies the provenance the registry serves |
-| `publish-token-list.yml` | — | — | push to `dev` changing `infra/token-list/list.source.json` + manual `workflow_dispatch` from `dev` | checks the token-list tree and writes the review summary, with an advisory live check of each entry on a public node; with the `token-list` environment approved, signs the list and opens the `chore(token-list): publish sequence <n>` PR through the release App |
+| `publish-token-list.yml` | — | — | push to `dev` changing `infra/token-list/list.source.json` + manual `workflow_dispatch` from `dev` | checks the token-list tree and writes the review summary, with an advisory live check of each entry on a public node of its chain; with the `token-list` environment approved, signs the list and opens the `chore(token-list): publish sequence <n>` PR through the release App |
 | `extension-network-e2e-soak.yml` | `Status` (not required) | — | manual `workflow_dispatch` (`test_files`, `repeats`, `retry`, `proverless`, `disable_presto`) | the branch-level flake check: the named network files `repeats` times in sequence at retry 0 on Chrome; GitHub refuses a blank list at dispatch; `prep` refuses a token that is not a network test file at that commit, and `repeats` or `retry` out of range; every named test must pass in every iteration. The whole suite on a branch is a dispatch of the two PR network workflows; `nightly.yml` builds `dev` only ([`CI.md`](../CI.md#extension-network-e2e-soakyml)) |
 | `nightly.yml` | `status` (not required) | — | schedule (daily) + manual dispatch | full quality bar incl. the network suite and send-chaos on Chrome and Firefox, plus two advisory runs, the canary files on the in-browser prover and the rpc failover chaos file at its fixed seed (Chrome) → prerelease GitHub Release from dev (`v<ver>-nightly.<YYDDD>`), keeping the newest fourteen |
 
@@ -34,7 +34,7 @@ Reusables live as `.github/workflows/_*.yml` and are called from top-level workf
 | Reusable | Callers |
 |---|---|
 | `_lint-and-typecheck.yml` | `pr-quick`, `release`, `nightly` |
-| `_unit-tests.yml` | `pr-quick`, `release`, `nightly` |
+| `_unit-tests.yml` | `pr-quick`, `release`, `nightly`: three legs, each a third of the extension's suite (`--shard`); leg 2 adds `test:release`, leg 3 the other workspaces and `test:ci-gating` |
 | `_build-extension.yml` | `pr-quick`, `release`, `nightly`, `source-rebuild` |
 | `_release-pr-lockfile.yml` | `release`, `release-prerelease` |
 | `_extension-smoke-e2e.yml` | `pr-extension-smoke-e2e`, `pr-extension-smoke-e2e-firefox`, `release`, `nightly` |
@@ -58,7 +58,7 @@ Composite actions live in `.github/actions/` and are shared step fragments used 
 ## Triggers cheat-sheet
 
 - Push a commit on a feature branch → no CI runs; local pre-commit hook handles biome + commitlint.
-- Open a PR to `dev` → `pr-quick` runs. `pr-extension-smoke-e2e` and `pr-extension-network-e2e` run only if their paths-filter trips OR their respective label is on the PR.
+- Open a PR to `dev` → `pr-quick` runs. `pr-extension-smoke-e2e` and `pr-extension-network-e2e` run only if their paths filters trip OR their respective label is on the PR.
 - Open a PR to `main` → `pr-quick` runs; each e2e lane runs when its filter trips on the promote's whole diff or its label is set, as on `dev`.
 - Push to an open PR → each workflow starts a run for the new head in its own queue, and `pr-supersede.yml` cancels the runs still going on older heads of that PR. Another event of the same head (a label, `ready_for_review`, `reopened`) or a re-run queues behind that head's run in flight, and replaces any run already waiting (see [`CI.md`](../CI.md#concurrency)).
 - Change an open PR's base → `pr-retarget.yml` re-runs the four e2e lanes' latest runs of its head, which read the new base (a run in flight is cancelled first); `pr-quick` is not re-run, and a title or body edit runs nothing (see [`CI.md`](../CI.md#concurrency)).
@@ -70,8 +70,8 @@ Composite actions live in `.github/actions/` and are shared step fragments used 
 
 | Label | Effect |
 |---|---|
-| `e2e:extension-smoke` | Force the smoke e2e suite to run on this PR (auto-runs when `smoke-surface` filter trips). |
-| `e2e:extension-network` | Force the network e2e suite to run on this PR (auto-runs when `extension-network` filter trips). |
+| `e2e:extension-smoke` | Force the smoke e2e suite to run on this PR (auto-runs when its paths filters trip). |
+| `e2e:extension-network` | Force the network e2e suite to run on this PR (auto-runs when its paths filters trip). |
 
 ## Branches
 

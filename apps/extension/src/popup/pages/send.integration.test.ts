@@ -136,8 +136,8 @@ vi.mock("@/wallet/services/price/client", () => ({
 			disconnect: vi.fn(),
 			onQuotesUpdated: new EventHandler(),
 			onConnected: new EventHandler(),
-			getQuotes: vi.fn(async () => ({ quotes: {}, pricedTokens: {}, tokenIcons: {} })),
-			refreshIfStale: vi.fn(async () => ({ quotes: {}, pricedTokens: {}, tokenIcons: {} })),
+			getQuotes: vi.fn(async () => ({ quotes: {}, pricedTokens: {}, tokenIcons: {}, bridgeIcons: {} })),
+			refreshIfStale: vi.fn(async () => ({ quotes: {}, pricedTokens: {}, tokenIcons: {}, bridgeIcons: {} })),
 		}
 	}),
 }))
@@ -172,7 +172,7 @@ vi.mock("vue-router", () => ({
 	RouterLink: { template: "<a><slot /></a>" },
 }))
 
-import type { PayerKind, TransferSide, Visibility } from "@/components/composite/send/publish-facts"
+import type { PayerKind, TransferSide, Visibility } from "@/utils/fee/publish-facts"
 import { REVIEW_ARM_MS } from "@/composables/useSendReview"
 import { CHAIN_IDS } from "@/utils/chain-ids"
 import { sendFeePicksKey } from "@/utils/profile-ui-keys"
@@ -181,6 +181,7 @@ import { INIT_RETRY_BACKOFF_MS } from "@/stores/balances.store"
 import { useCacheStore } from "@/stores/cache.store"
 import { usePopupStore } from "@/stores/popup.store"
 import { PriceServiceClient } from "@/wallet/services/price/client"
+import { TokenServiceClient } from "@/wallet/services/token/client"
 import { TokenBalanceServiceClient } from "@/wallet/services/token-balance/client"
 import { TEST_PRICED_TOKENS, TEST_TOKENS } from "@/wallet/services/token-list/list.fixture"
 import { TransferType } from "@/wallet/services/transaction/client"
@@ -230,7 +231,12 @@ const STUBS = {
 			"side",
 		],
 		emits: ["update:modelValue", "update:rested", "update:fiatMode", "update:fiatGuard"],
-		methods: { refreezeQuote() {}, focusAmount() {}, exitFiat() {} },
+		methods: {
+			refreezeQuote() {},
+			focusAmount() {},
+			exitFiat() {},
+			convertNow() {},
+		},
 	},
 	// The card's read-only rows, and the menu chrome around the real selector's items.
 	FeeMethodRow: { template: '<div data-testid="stub-fee-method-row" />' },
@@ -283,7 +289,7 @@ const FUNDING = {
 /** What a landed estimate answers when a test names none. */
 const LANDED = { maxFee: "1000", gasDetails: {} }
 
-/** The page debounces its estimate by 800 ms; this lets the current input's estimate land. */
+/** Lets the current input's estimate land, a typed one's 800 ms pause included. */
 async function estimateLands() {
 	await vi.advanceTimersByTimeAsync(800)
 	await flushPromises()
@@ -299,6 +305,8 @@ async function mountSend(
 		realAmountCard?: boolean
 		realPopup?: boolean
 		chainId?: number
+		/** The popup document's stores, kept across a remount: Send opened again in the same popup. */
+		pinia?: ReturnType<typeof createTestingPinia>
 	} = {},
 ) {
 	vi.useFakeTimers()
@@ -307,7 +315,7 @@ async function mountSend(
 	const gas = deferred<Gas>()
 	if (opts.holdGas) mocks.getGasBalances.mockReturnValue(gas.promise)
 	else mocks.getGasBalances.mockResolvedValue(funding.gas)
-	const pinia = createTestingPinia({ stubActions: false })
+	const pinia = opts.pinia ?? createTestingPinia({ stubActions: false })
 	const appStore = useAppStore(pinia)
 	appStore.isLogined = true
 	appStore.profile = { id: "p1" } as never
@@ -331,7 +339,7 @@ async function mountSend(
 		},
 	})
 	await flushPromises()
-	return { w, appStore, cacheStore, popupStore, gas }
+	return { w, appStore, cacheStore, popupStore, gas, pinia }
 }
 
 /** The person step's way to the form for a pasted address: the field takes it, then Pay this address. */
@@ -956,6 +964,7 @@ describe("send page with the real fee card — the review sheet's fee", () => {
 				quotes: { aztec: { coingeckoId: "aztec", usd: 0.01 * (i + 1), fetchedAt: Date.now(), providerUpdatedAt: null } },
 				pricedTokens: {},
 				tokenIcons: {},
+				bridgeIcons: {},
 			})
 		})
 		await flushPromises()
@@ -1044,6 +1053,7 @@ describe("send page — an estimate queued behind an earlier send", () => {
 				quotes: { aztec: { coingeckoId: "aztec", usd: 0.01 * (i + 1), fetchedAt: Date.now(), providerUpdatedAt: null } },
 				pricedTokens: {},
 				tokenIcons: {},
+				bridgeIcons: {},
 			})
 		})
 		await flushPromises()
@@ -1451,7 +1461,7 @@ describe("send page — Same as last time, over the real amount card", () => {
 		expect(w.get('[data-testid="send-payee-address"]').text()).toBe(ANA)
 		expect(w.find('[data-testid="send-payee-check"]').exists()).toBe(false)
 		expect(again(w).text()).toBe("Same as last time: 1,234,567.5 OTH, publicly")
-		expect(document.activeElement).toBe(again(w).element)
+		expect(document.activeElement?.getAttribute("data-testid")).toBe("send-amount-input")
 
 		await again(w).trigger("click")
 		await flushPromises()
@@ -1463,44 +1473,72 @@ describe("send page — Same as last time, over the real amount card", () => {
 		w.unmount()
 	})
 
+	test.each([78, 1_000_000_000])(
+		"a last send of a token with %i decimals, which the wallet cannot use, is told and offered with no amount",
+		async (decimals) => {
+			const BIG = { ...OTHER, decimals }
+			mocks.getTokens.mockResolvedValue([TOKEN, BIG])
+			mocks.getTokenBalances.mockResolvedValue([BALANCE, { ...BALANCE, id: "b8", token: BIG, privateBalance: "500000000" }])
+			mocks.getOperations.mockResolvedValue([sent({ tokenId: BIG.id, amountRaw: "123456750" })])
+			const { w } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true })
+			expect(w.get('[data-testid="send-recent"]').text()).not.toContain("OTH")
+			await payRecent(w)
+			expect(w.get('[data-testid="send-payee-address"]').text()).toBe(ANA)
+			expect(again(w).exists()).toBe(false)
+			w.unmount()
+		},
+	)
+
 	describe("in USD mode", () => {
 		const PRICED = { ...TOKEN, chainId: CHAIN_IDS.TESTNET, contract: TEST_TOKENS.USDC, symbol: "USDC" }
 		const PLAIN = { ...OTHER, chainId: CHAIN_IDS.TESTNET }
 
-		test.each([
-			["the same token, its conversion landed", PRICED, "2500000", true],
-			["another token, its conversion landed", PLAIN, "250", true],
-			["the same token, its conversion still pending", PRICED, "2500000", false],
-		])("%s: a press ends the USD session and the amount it sets survives", async (_name, last, amountRaw, landed) => {
+		/** Ana picked with a live USDC quote, the last send in `last`. */
+		async function pricedForm(last: typeof PRICED | typeof PLAIN, amountRaw: string) {
 			mocks.getTokens.mockResolvedValue([PRICED, PLAIN])
 			mocks.getTokenBalances.mockResolvedValue([
 				{ ...BALANCE, token: PRICED },
 				{ ...BALANCE, id: "b8", token: PLAIN, privateBalance: "500" },
 			])
 			mocks.getOperations.mockResolvedValue([sent({ tokenId: last.id, amountRaw })])
-			const { w, cacheStore } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true, chainId: CHAIN_IDS.TESTNET })
+			const mounted = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true, chainId: CHAIN_IDS.TESTNET })
 			for (const { value } of vi.mocked(PriceServiceClient).mock.results) {
 				value.onQuotesUpdated.invoke({
 					quotes: { "usd-coin": { coingeckoId: "usd-coin", usd: 1, fetchedAt: Date.now(), providerUpdatedAt: null } },
 					pricedTokens: TEST_PRICED_TOKENS,
 					tokenIcons: {},
+					bridgeIcons: {},
 				})
 			}
-			await payRecent(w)
-			expect(cacheStore.activeTokenIdx).toBe(PRICED.id)
-			await w.get('[data-testid="send-amount-fiat-toggle"]').trigger("click")
-			await w.get('[data-testid="send-amount-fiat-input"]').setValue("2")
-			if (landed) await vi.waitFor(() => expect(w.get('[data-testid="send-amount-derived"]').text()).toBe("≈ 2 USDC"))
-			else expect(w.find('[data-testid="send-amount-converting"]').exists()).toBe(true)
+			await payRecent(mounted.w)
+			expect(mounted.cacheStore.activeTokenIdx).toBe(PRICED.id)
+			await mounted.w.get('[data-testid="send-amount-fiat-toggle"]').trigger("click")
+			return mounted
+		}
+
+		test.each([
+			["the same token", PRICED, "2500000"],
+			["another token", PLAIN, "250"],
+		])("%s: a press with nothing typed ends the USD session and the amount it sets survives", async (_name, last, amountRaw) => {
+			const { w, cacheStore } = await pricedForm(last, amountRaw)
+			expect(w.find('[data-testid="send-amount-fiat-input"]').exists()).toBe(true)
 
 			await again(w).trigger("click")
 			await flushPromises()
-			// Past the conversion's 250 ms debounce, so a pending one would have landed by now.
 			await vi.advanceTimersByTimeAsync(300)
 			expect(w.find('[data-testid="send-amount-fiat-input"]').exists()).toBe(false)
 			expect(cacheStore.activeTokenIdx).toBe(last.id)
 			expect(amountText()).toBe("2.5")
 			expect(checkedSide(w, "to")).toEqual(["public"])
+			expect(again(w).exists()).toBe(false)
+			w.unmount()
+		})
+
+		test("a dollar figure typed passes it over at once, before its conversion lands", async () => {
+			const { w } = await pricedForm(PRICED, "2500000")
+			expect(again(w).exists()).toBe(true)
+			await w.get('[data-testid="send-amount-fiat-input"]').setValue("2")
+			expect(w.find('[data-testid="send-amount-converting"]').exists()).toBe(true)
 			expect(again(w).exists()).toBe(false)
 			w.unmount()
 		})
@@ -1528,6 +1566,765 @@ describe("send page — Same as last time, over the real amount card", () => {
 		expect(w.get('[data-testid="send-payee-address"]').text()).toBe(ANA)
 		expect(w.find('[data-testid="send-payee-check"]').exists()).toBe(false)
 		expect(again(w).exists()).toBe(false)
+		w.unmount()
+	})
+
+	describe("once used or passed over, gone for the rest of the visit", () => {
+		/** A second payee the journal has paid, in the other token, so its words differ from Ana's. */
+		const BEN = DESTINATION
+		const typeAmount = (w: W, text: string) => w.get('[data-testid="send-amount-input"]').setValue(text)
+		const back = (w: W) => w.get('[data-testid="subpage-back"]').trigger("click")
+		const payRecentTo = (w: W, address: string) => w.get(`[data-testid="send-recent"][data-address="${address}"]`).trigger("click")
+
+		test("an amount typed passes it over, and clearing the amount does not bring it back", async () => {
+			mocks.getOperations.mockResolvedValue([sent()])
+			const { w } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true })
+			await payRecent(w)
+			expect(again(w).text()).toBe("Same as last time: 2.5 TST, publicly")
+			await typeAmount(w, "40")
+			expect(again(w).exists()).toBe(false)
+			await typeAmount(w, "")
+			expect(amountText()).toBe("")
+			expect(again(w).exists()).toBe(false)
+			w.unmount()
+		})
+
+		test("a token pick or an arrival change passes it over; the page's own switch to another token does not", async () => {
+			mocks.getTokens.mockResolvedValue([TOKEN, OTHER])
+			mocks.getTokenBalances.mockResolvedValue([BALANCE, { ...BALANCE, id: "b8", token: OTHER, privateBalance: "500000000" }])
+			mocks.getOperations.mockResolvedValue([sent({ tokenId: OTHER.id, amountRaw: "250" })])
+			const picked = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true, realTokenCard: true })
+			await payRecent(picked.w)
+			expect(picked.cacheStore.activeTokenIdx).toBe(TOKEN.id)
+			expect(again(picked.w).exists()).toBe(true)
+			// The picker writes the shared selection and reports the pick to the card's opener, as
+			// `SelectTokenPopup` does.
+			await picked.w.get('[data-testid="send-token-trigger"]').trigger("click")
+			picked.cacheStore.activeTokenIdx = OTHER.id
+			;(picked.popupStore.getPayload("select_token") as { onPicked: (id: number) => void }).onPicked(OTHER.id)
+			await flushPromises()
+			expect(again(picked.w).exists()).toBe(false)
+			picked.w.unmount()
+
+			const sided = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true })
+			await payRecent(sided.w)
+			vi.mocked(TokenServiceClient).mock.results.at(-1)?.value.onTokenDeleted.invoke(TOKEN)
+			await flushPromises()
+			expect(sided.cacheStore.activeTokenIdx).toBe(OTHER.id)
+			expect(again(sided.w).text()).toBe("Same as last time: 2.5 OTH, publicly")
+			await setSide(sided.w, "to", "public")
+			await flushPromises()
+			expect(again(sided.w).exists()).toBe(false)
+			sided.w.unmount()
+		})
+
+		/** Ana's last send in TOKEN, Ben's in OTHER, with both tokens held. */
+		function twoPayees() {
+			mocks.getTokens.mockResolvedValue([TOKEN, OTHER])
+			mocks.getTokenBalances.mockResolvedValue([BALANCE, { ...BALANCE, id: "b8", token: OTHER, privateBalance: "500000000" }])
+			mocks.getOperations.mockResolvedValue([
+				sent(),
+				sent({
+					id: "op-2",
+					recipientAddress: BEN,
+					tokenId: OTHER.id,
+					amountRaw: "1200",
+					transferType: TransferType.Private,
+					terminalAt: 900,
+				}),
+			])
+		}
+		const BEN_AGAIN = "Same as last time: 12 OTH, privately"
+
+		test("back to the person step, a payee used or passed over offers nothing and another past payee is offered theirs", async () => {
+			twoPayees()
+			const { w } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true })
+			await payRecentTo(w, ANA)
+			await again(w).trigger("click")
+			await flushPromises()
+			await back(w)
+			await flushPromises()
+			await payRecentTo(w, BEN)
+			expect(again(w).text()).toBe(BEN_AGAIN)
+			await typeAmount(w, "1.5")
+			// Ana's values are no longer the form's, so only her press keeps her row away.
+			await back(w)
+			await flushPromises()
+			await payRecentTo(w, ANA)
+			expect(again(w).exists()).toBe(false)
+			await back(w)
+			await flushPromises()
+			await payRecentTo(w, BEN)
+			expect(again(w).exists()).toBe(false)
+			w.unmount()
+		})
+
+		test("a token imported on one payee's form passes over that payee's, though its list read lands on another's", async () => {
+			const NEW = { ...TOKEN, id: 10, contract: `0x${"f".repeat(64)}`, symbol: "NEW" }
+			twoPayees()
+			const { w, cacheStore } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true, realTokenCard: true })
+			await payRecentTo(w, ANA)
+			const reload = deferred<unknown[]>()
+			mocks.getTokens.mockReturnValueOnce(reload.promise)
+			const pick = w.findComponent({ name: "SelectTokenCard" }).props("onTokenAdded") as (token: unknown) => Promise<void>
+			const imported = pick(NEW)
+			await back(w)
+			await flushPromises()
+			await payRecentTo(w, BEN)
+			reload.resolve([TOKEN, OTHER, NEW])
+			await imported
+			await flushPromises()
+			expect(cacheStore.activeTokenIdx).toBe(NEW.id)
+			expect(again(w).text()).toBe(BEN_AGAIN)
+			await back(w)
+			await flushPromises()
+			await payRecentTo(w, ANA)
+			expect(again(w).exists()).toBe(false)
+			w.unmount()
+		})
+
+		test("with nothing to spend the form opens on the token row, though the header held the focus", async () => {
+			mocks.getTokenBalances.mockResolvedValue([{ ...BALANCE, privateBalance: "0", publicBalance: "0" }])
+			mocks.getOperations.mockResolvedValue([sent()])
+			const { w } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true, realTokenCard: true })
+			;(w.get('[data-testid="subpage-back"]').element as HTMLElement).focus()
+			await payRecent(w)
+			await flushPromises()
+			expect(again(w).exists()).toBe(true)
+			expect(document.activeElement?.getAttribute("data-testid")).toBe("send-token-trigger")
+			w.unmount()
+		})
+
+		test("Send opened again in the same popup offers the pressed payee's last send again", async () => {
+			mocks.getOperations.mockResolvedValue([sent()])
+			const first = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true })
+			await payRecent(first.w)
+			await again(first.w).trigger("click")
+			await flushPromises()
+			expect(again(first.w).exists()).toBe(false)
+			first.w.unmount()
+
+			const next = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true, pinia: first.pinia })
+			await payRecent(next.w)
+			expect(again(next.w).text()).toBe("Same as last time: 2.5 TST, publicly")
+			next.w.unmount()
+		})
+	})
+})
+
+describe("send page — a token's decimals against the wallet's bound, over the real amount card", () => {
+	const amountField = (w: W) => w.get('[data-testid="send-amount-input"]')
+	const unsendable = (w: W) => w.find('[data-testid="send-amount-unsendable"]')
+
+	/** The form for `DESTINATION`, with `token` the only one held, as the token service hands it over. */
+	async function formWith(token: typeof TOKEN, privateBalance: string, opts: { priced?: boolean } = {}) {
+		mocks.getTokens.mockResolvedValue([token])
+		mocks.getTokenBalances.mockResolvedValue([{ ...BALANCE, token, privateBalance, publicBalance: "0" }])
+		const mounted = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true, chainId: token.chainId })
+		if (opts.priced) {
+			for (const { value } of vi.mocked(PriceServiceClient).mock.results) {
+				value.onQuotesUpdated.invoke({
+					quotes: { "usd-coin": { coingeckoId: "usd-coin", usd: 1, fetchedAt: Date.now(), providerUpdatedAt: null } },
+					pricedTokens: TEST_PRICED_TOKENS,
+					tokenIcons: {},
+					bridgeIcons: {},
+				})
+			}
+		}
+		await toForm(mounted.w)
+		return mounted
+	}
+
+	test("24 decimals: an amount, its dollar figure, the unit switch both ways, Max, Review and the exact base units sent", async () => {
+		const BIG = { ...TOKEN, chainId: CHAIN_IDS.TESTNET, contract: TEST_TOKENS.USDC, symbol: "USDC", decimals: 24 }
+		const { w } = await formWith(BIG, "12345678901234567890123456", { priced: true })
+		expect(unsendable(w).exists()).toBe(false)
+
+		await amountField(w).setValue("1.5")
+		expect(w.get('[data-testid="send-amount-fiat-label"]').text()).toBe("≈ $1.50")
+
+		await w.get('[data-testid="send-amount-fiat-toggle"]').trigger("click")
+		await w.get('[data-testid="send-amount-fiat-input"]').setValue("2")
+		await vi.advanceTimersByTimeAsync(250)
+		expect(w.get('[data-testid="send-amount-derived"]').text()).toBe("≈ 2 USDC")
+		await w.get('[data-testid="send-amount-fiat-toggle"]').trigger("click")
+		expect((amountField(w).element as HTMLInputElement).value).toBe("2")
+
+		await w.get('[data-testid="send-amount-max"]').trigger("click")
+		expect((amountField(w).element as HTMLInputElement).value).toBe("12.345678901234567890123456")
+		await estimateLands()
+		await submit(w).trigger("click")
+		expect(w.get('[data-testid="send-review-amount"]').text()).toBe("12.345678901234567890123456USDC")
+		await armed()
+		await sendNow(w).trigger("click")
+		expect(mocks.executeTransfer.mock.calls[0]?.[6]).toBe(12_345_678_901_234_567_890_123_456n)
+		w.unmount()
+	})
+
+	test("78 decimals: the line says Nulo can't send it, Max fills nothing, typed text derives no amount, Review stays disabled", async () => {
+		const BIG = { ...TOKEN, decimals: 78 }
+		const { w } = await formWith(BIG, "5000000")
+		expect(unsendable(w).text()).toBe("Nulo can't send this token.")
+		await w.get('[data-testid="send-amount-max"]').trigger("click")
+		expect((amountField(w).element as HTMLInputElement).value).toBe("")
+		await amountField(w).setValue("1.5")
+		expect(unsendable(w).text()).toBe("Nulo can't send this token.")
+		await estimateLands()
+		expect(submit(w).attributes("disabled")).toBeDefined()
+		expect(mocks.estimateTransferFee).not.toHaveBeenCalled()
+		w.unmount()
+	})
+})
+
+describe("Send — when the fee estimate starts", () => {
+	const asked = () => mocks.estimateTransferFee.mock.calls.length
+	const amounts = () => mocks.estimateTransferFee.mock.calls.map((call) => call[6])
+	/** Fake timers fire no timer between simulated actions: this runs the one that ends a task's mark. */
+	const nextTask = () => vi.advanceTimersByTimeAsync(0)
+
+	test("a typed amount waits the 800 ms pause; a side picked during it starts at once, with that amount", async () => {
+		const { w } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true })
+		await toForm(w)
+		await nextTask()
+		await w.get('[data-testid="send-amount-input"]').setValue("1.5")
+		await vi.advanceTimersByTimeAsync(799)
+		expect(asked()).toBe(0)
+		await vi.advanceTimersByTimeAsync(1)
+		expect(amounts()).toEqual([1_500_000n])
+
+		await w.get('[data-testid="send-amount-input"]').setValue("1.25")
+		await vi.advanceTimersByTimeAsync(300)
+		expect(asked()).toBe(1)
+		await setSide(w, "to", "public")
+		await vi.advanceTimersByTimeAsync(0)
+		expect(amounts()).toEqual([1_500_000n, 1_250_000n])
+		await vi.advanceTimersByTimeAsync(1000)
+		expect(asked()).toBe(2)
+		w.unmount()
+	})
+
+	test("Max on the amount already typed starts the waiting estimate at once; an address typed on the person step waits", async () => {
+		const { w } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true })
+		await toForm(w)
+		await nextTask()
+		await w.get('[data-testid="send-amount-input"]').setValue("5")
+		await vi.advanceTimersByTimeAsync(300)
+		expect(asked()).toBe(0)
+		await w.get('[data-testid="send-amount-max"]').trigger("click")
+		await nextTask()
+		expect(amounts()).toEqual([5_000_000n])
+
+		// Back on the person step the amount stays, so a valid address typed there asks again.
+		await w.get('[data-testid="subpage-back"]').trigger("click")
+		await nextTask()
+		await w.get('[data-testid="stub-recipient"]').setValue(DESTINATION)
+		await vi.advanceTimersByTimeAsync(799)
+		expect(asked()).toBe(1)
+		await vi.advanceTimersByTimeAsync(1)
+		expect(asked()).toBe(2)
+		w.unmount()
+	})
+
+	test("Pay this address on the address just pasted starts its waiting estimate at once", async () => {
+		const { w } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true })
+		await toForm(w)
+		await nextTask()
+		await w.get('[data-testid="send-amount-input"]').setValue("5")
+		await estimateLands()
+		await w.get('[data-testid="subpage-back"]').trigger("click")
+		await nextTask()
+		const pasted = `0x2${"c".repeat(63)}`
+		await w.get('[data-testid="stub-recipient"]').setValue(pasted)
+		await vi.advanceTimersByTimeAsync(300)
+		expect(asked()).toBe(1)
+		await w.get('[data-testid="send-pay-address"]').trigger("click")
+		await flushPromises()
+		expect(mocks.estimateTransferFee.mock.calls.map((call) => call[5])).toEqual([DESTINATION, pasted])
+		w.unmount()
+	})
+
+	/** The form on a USDC balance of 1.234567 at $0.50, so the unit switch shows. */
+	async function pricedForm() {
+		const PRICED = { ...TOKEN, chainId: CHAIN_IDS.TESTNET, contract: TEST_TOKENS.USDC, symbol: "USDC" }
+		mocks.getTokens.mockResolvedValue([PRICED])
+		mocks.getTokenBalances.mockResolvedValue([{ ...BALANCE, token: PRICED, privateBalance: "1234567", publicBalance: "1234567" }])
+		const { w } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true, chainId: CHAIN_IDS.TESTNET })
+		for (const { value } of vi.mocked(PriceServiceClient).mock.results) {
+			value.onQuotesUpdated.invoke({
+				quotes: { "usd-coin": { coingeckoId: "usd-coin", usd: 0.5, fetchedAt: Date.now(), providerUpdatedAt: null } },
+				pricedTokens: TEST_PRICED_TOKENS,
+				tokenIcons: {},
+				bridgeIcons: {},
+			})
+		}
+		await toForm(w)
+		await nextTask()
+		return w
+	}
+
+	describe("leaving the amount field, or Enter in it", () => {
+		const field = (w: W, testid = "send-amount-input") => w.get(`[data-testid="${testid}"]`)
+		const el = (w: W, testid?: string) => field(w, testid).element as HTMLInputElement
+		/** The form with `text` typed 300 ms ago in the amount field, which has the focus; nothing asked yet. */
+		async function typed(text: string) {
+			const { w } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true })
+			await toForm(w)
+			await nextTask()
+			el(w).focus()
+			await field(w).setValue(text)
+			await vi.advanceTimersByTimeAsync(300)
+			expect(asked()).toBe(0)
+			return w
+		}
+
+		test("Shift+Tab to Max, pressing nothing, starts one estimate at once, for the amount the field rests on", async () => {
+			const w = await typed("1.50")
+			;(w.get('[data-testid="send-amount-max"]').element as HTMLElement).focus()
+			await nextTask()
+			expect(amounts()).toEqual([1_500_000n])
+			expect(el(w).value).toBe("1.5")
+			await vi.advanceTimersByTimeAsync(1000)
+			expect(asked()).toBe(1)
+			w.unmount()
+		})
+
+		test("Tab to a side choice does the same", async () => {
+			const w = await typed("1.50")
+			;(w.get('[data-testid="send-from-private"]').element as HTMLElement).focus()
+			await nextTask()
+			expect(amounts()).toEqual([1_500_000n])
+			await vi.advanceTimersByTimeAsync(1000)
+			expect(asked()).toBe(1)
+			w.unmount()
+		})
+
+		test("a press elsewhere, which leaves no control with the focus, does the same", async () => {
+			const w = await typed("1.50")
+			el(w).blur()
+			await nextTask()
+			expect(amounts()).toEqual([1_500_000n])
+			await vi.advanceTimersByTimeAsync(1000)
+			expect(asked()).toBe(1)
+			w.unmount()
+		})
+
+		test("Enter on a text the field rests on starts it at once, a repeat Enter adds nothing, and leaving then adds nothing", async () => {
+			const w = await typed("1.5")
+			await field(w).trigger("keydown", { key: "Enter", repeat: true })
+			await nextTask()
+			expect(asked()).toBe(0)
+			await field(w).trigger("keydown", { key: "Enter" })
+			await nextTask()
+			expect(amounts()).toEqual([1_500_000n])
+			await field(w).trigger("keydown", { key: "Enter" })
+			el(w).blur()
+			await vi.advanceTimersByTimeAsync(1000)
+			expect(asked()).toBe(1)
+			w.unmount()
+		})
+
+		test.each([
+			["1000", "1,000", 1_000_000_000n],
+			["1.50", "1.5", 1_500_000n],
+		])(
+			"Enter on %s shows %s, keeps the focus with the caret at its end, and starts one estimate at once; the Tab after it starts nothing more",
+			async (text, rest, amount) => {
+				mocks.getTokenBalances.mockResolvedValue([{ ...BALANCE, privateBalance: "5000000000" }])
+				const w = await typed(text)
+				await field(w).trigger("keydown", { key: "Enter", repeat: true })
+				await field(w).trigger("keydown", { key: "Enter", isComposing: true })
+				await nextTask()
+				expect([el(w).value, asked()]).toEqual([text, 0])
+
+				const enter = sendEvent(el(w), "keydown", { key: "Enter" })
+				await nextTask()
+				expect(enter?.defaultPrevented).toBe(false)
+				expect(amounts()).toEqual([amount])
+				expect(el(w).value).toBe(rest)
+				expect(document.activeElement).toBe(el(w))
+				expect([el(w).selectionStart, el(w).selectionEnd]).toEqual([rest.length, rest.length])
+				await vi.advanceTimersByTimeAsync(1000)
+				expect(asked()).toBe(1)
+
+				;(w.get('[data-testid="send-from-private"]').element as HTMLElement).focus()
+				await vi.advanceTimersByTimeAsync(1000)
+				expect([el(w).value, asked()]).toEqual([rest, 1])
+				w.unmount()
+			},
+		)
+
+		test("Enter on an empty field or a text that does not read rewrites nothing and starts nothing, the waiting estimate of the text before it included", async () => {
+			const w = await typed("1")
+			await field(w).setValue("")
+			await field(w).trigger("keydown", { key: "Enter" })
+			await vi.advanceTimersByTimeAsync(1000)
+			expect([el(w).value, asked()]).toEqual(["", 0])
+
+			await field(w).setValue("2")
+			el(w).value = "2 TST"
+			await field(w).trigger("input", { inputType: "insertFromPaste" })
+			await field(w).trigger("keydown", { key: "Enter" })
+			await vi.advanceTimersByTimeAsync(1000)
+			expect([el(w).value, asked()]).toEqual(["2 TST", 0])
+			w.unmount()
+		})
+
+		test("a keystroke, a paste and a deletion in the focused field each wait the 800 ms pause, and a window losing focus keeps it", async () => {
+			const w = await typed("1")
+			el(w).value = "1.25"
+			await field(w).trigger("input", { inputType: "insertFromPaste" })
+			await vi.advanceTimersByTimeAsync(500)
+			el(w).value = "1.2"
+			await field(w).trigger("input", { inputType: "deleteContentBackward" })
+			await vi.advanceTimersByTimeAsync(500)
+			// The field stays the document's active element, as when the window loses focus.
+			await field(w).trigger("blur")
+			expect(document.activeElement).toBe(el(w))
+			await vi.advanceTimersByTimeAsync(299)
+			expect(asked()).toBe(0)
+			await vi.advanceTimersByTimeAsync(1)
+			expect(amounts()).toEqual([1_200_000n])
+			w.unmount()
+		})
+
+		test("leaving with nothing waiting starts nothing: an estimate already asked, or an empty field", async () => {
+			const w = await typed("1.5")
+			await estimateLands()
+			expect(asked()).toBe(1)
+			el(w).blur()
+			await vi.advanceTimersByTimeAsync(1000)
+			expect(asked()).toBe(1)
+
+			el(w).focus()
+			await field(w).setValue("")
+			el(w).blur()
+			await vi.advanceTimersByTimeAsync(1000)
+			expect(asked()).toBe(1)
+			w.unmount()
+		})
+
+		test("Max pressed while the field has the focus: the leave on its press starts the typed amount, which Max's own amount replaces; a script's blur and press in one task start one", async () => {
+			const w = await typed("1.5")
+			const max = w.get('[data-testid="send-amount-max"]').element
+			// A press blurs the field first, and its click comes in a later task.
+			el(w).blur()
+			await nextTask()
+			sendEvent(max, "click")
+			await nextTask()
+			expect(amounts()).toEqual([1_500_000n, 5_000_000n])
+
+			// A person's press always parts the two; only a script runs both before Vue's flush.
+			el(w).focus()
+			await field(w).setValue("2")
+			el(w).blur()
+			sendEvent(max, "click")
+			await nextTask()
+			expect(amounts()).toEqual([1_500_000n, 5_000_000n, 5_000_000n])
+			await vi.advanceTimersByTimeAsync(1000)
+			expect(asked()).toBe(3)
+			w.unmount()
+		})
+
+		test("the unit switch pressed on a typed amount starts its waiting estimate at once, as before", async () => {
+			const w = await pricedForm()
+			await field(w).setValue("0.3")
+			await vi.advanceTimersByTimeAsync(300)
+			expect(asked()).toBe(0)
+			await w.get('[data-testid="send-amount-fiat-toggle"]').trigger("click")
+			await nextTask()
+			expect(amounts()).toEqual([300_000n])
+			await vi.advanceTimersByTimeAsync(1000)
+			expect(asked()).toBe(1)
+			w.unmount()
+		})
+	})
+
+	describe("while a typed USD figure converts", () => {
+		/** The form in USD mode on a USDC balance of 1.234567 at $0.50, with "0.3" typed 100 ms ago. */
+		async function converting() {
+			const w = await pricedForm()
+			await w.get('[data-testid="send-amount-fiat-toggle"]').trigger("click")
+			await nextTask()
+			await w.get('[data-testid="send-amount-fiat-input"]').setValue("0.3")
+			await vi.advanceTimersByTimeAsync(100)
+			expect(asked()).toBe(0)
+			return w
+		}
+
+		test("a side picked starts one estimate at once, for the converted amount", async () => {
+			const w = await converting()
+			await setSide(w, "to", "public")
+			await vi.advanceTimersByTimeAsync(0)
+			expect(amounts()).toEqual([600_000n])
+			await vi.advanceTimersByTimeAsync(1000)
+			expect(asked()).toBe(1)
+			w.unmount()
+		})
+
+		test("Max sends the exact balance, not its rounded dollars converted back, estimated once, at once", async () => {
+			const w = await converting()
+			await w.get('[data-testid="send-amount-max"]').trigger("click")
+			await vi.advanceTimersByTimeAsync(0)
+			expect(amounts()).toEqual([1_234_567n])
+			await vi.advanceTimersByTimeAsync(1000)
+			expect(asked()).toBe(1)
+			w.unmount()
+		})
+
+		test("leaving the field, or Enter in it, lands the figure typed last and starts its estimate at once, once; a window losing focus keeps both waiting", async () => {
+			const w = await converting()
+			const usd = w.get('[data-testid="send-amount-fiat-input"]')
+			const input = usd.element as HTMLInputElement
+			// "0.3" has converted, and its estimate waits; "0.4" is typed and converting.
+			await vi.advanceTimersByTimeAsync(200)
+			input.focus()
+			await usd.setValue("0.4")
+			await vi.advanceTimersByTimeAsync(100)
+			await usd.trigger("blur")
+			await nextTask()
+			expect(asked()).toBe(0)
+			input.blur()
+			await nextTask()
+			expect(amounts()).toEqual([800_000n])
+			await vi.advanceTimersByTimeAsync(1500)
+			expect(asked()).toBe(1)
+
+			input.focus()
+			await usd.setValue("0.5")
+			await vi.advanceTimersByTimeAsync(100)
+			await usd.trigger("keydown", { key: "Enter" })
+			await nextTask()
+			expect(amounts()).toEqual([800_000n, 1_000_000n])
+			await vi.advanceTimersByTimeAsync(1500)
+			expect(asked()).toBe(2)
+			w.unmount()
+		})
+	})
+})
+
+describe("Send — the estimate asks again only when its question changes", () => {
+	const asked = () => mocks.estimateTransferFee.mock.calls.length
+	const amounts = () => mocks.estimateTransferFee.mock.calls.map((call) => call[6])
+	const nextTask = () => vi.advanceTimersByTimeAsync(0)
+	const field = (w: W) => w.get('[data-testid="send-amount-input"]')
+	const el = (w: W) => field(w).element as HTMLInputElement
+	const feeFigure = (w: W) => w.get('[data-testid="send-fee-line-value"]').text()
+	const sendDisabled = (w: W) => submit(w).attributes("disabled") !== undefined
+	const leaveField = (w: W) => (w.get('[data-testid="send-from-private"]').element as HTMLElement).focus()
+	function tokenUpdated() {
+		const client = vi.mocked(TokenServiceClient).mock.results.at(-1)?.value as unknown as { onTokenUpdated: EventHandler<unknown> }
+		return client.onTokenUpdated
+	}
+
+	/** The form with `text` typed in the focused amount field, on a balance of 5,000 TST. */
+	async function typed(text: string) {
+		mocks.getTokenBalances.mockResolvedValue([{ ...BALANCE, privateBalance: "5000000000" }])
+		const { w } = await mountSend(FUNDING["both Fee Juices"], { realAmountCard: true })
+		await toForm(w)
+		await nextTask()
+		el(w).focus()
+		await field(w).setValue(text)
+		return w
+	}
+	/** As `typed`, with its estimate landed: the figure the fee line shows for it. */
+	async function landed(text: string) {
+		const w = await typed(text)
+		await estimateLands()
+		const figure = feeFigure(w)
+		expect([asked(), sendDisabled(w), figure]).toEqual([1, false, expect.stringMatching(/\S/)])
+		return { w, figure }
+	}
+	/** After `act`, at once and past the pause: the landed figure stays, Send stays on, nothing is asked. */
+	async function holds(w: W, figure: string, act: () => unknown) {
+		await act()
+		await nextTask()
+		expect([feeFigure(w), sendDisabled(w), asked()]).toEqual([figure, false, 1])
+		await vi.advanceTimersByTimeAsync(1000)
+		expect([feeFigure(w), sendDisabled(w), asked()]).toEqual([figure, false, 1])
+	}
+
+	test("a token event that re-reads the same token keeps the fee; one that changes its decimals asks for the new base units", async () => {
+		const { w, figure } = await landed("1.5")
+		mocks.getTokens.mockResolvedValue([{ ...TOKEN }])
+		await holds(w, figure, () => tokenUpdated().invoke({ ...TOKEN, profileId: "p1" }))
+
+		mocks.getTokens.mockResolvedValue([{ ...TOKEN, decimals: 4 }])
+		tokenUpdated().invoke({ ...TOKEN, decimals: 4, profileId: "p1" })
+		await estimateLands()
+		expect(amounts()).toEqual([1_500_000n, 15_000n])
+		w.unmount()
+	})
+
+	test.each([
+		["Enter", (w: W) => field(w).trigger("keydown", { key: "Enter" })],
+		["leaving the field", leaveField],
+	])("after the estimate landed, the regroup %s writes keeps the fee, and leaving after it asks nothing", async (_, act) => {
+		const { w, figure } = await landed("1234.5")
+		await holds(w, figure, () => act(w))
+		expect(el(w).value).toBe("1,234.5")
+		await holds(w, figure, () => leaveField(w))
+		w.unmount()
+	})
+
+	test("once the fee landed, a keystroke that leaves the base units as they were keeps it; one that moves the last digit asks after the pause", async () => {
+		const { w, figure } = await landed("1.5")
+		await holds(w, figure, () => field(w).setValue("1.50"))
+		await field(w).setValue("1.500001")
+		expect(sendDisabled(w)).toBe(true)
+		await vi.advanceTimersByTimeAsync(799)
+		expect(asked()).toBe(1)
+		await vi.advanceTimersByTimeAsync(1)
+		expect(amounts()).toEqual([1_500_000n, 1_500_001n])
+		w.unmount()
+	})
+
+	test("while an ask waits its pause, a keystroke that leaves the base units as they were restarts the pause", async () => {
+		const w = await typed("1.5")
+		await vi.advanceTimersByTimeAsync(500)
+		await field(w).setValue("1.50")
+		await vi.advanceTimersByTimeAsync(799)
+		expect(asked()).toBe(0)
+		await vi.advanceTimersByTimeAsync(1)
+		expect(amounts()).toEqual([1_500_000n])
+		w.unmount()
+	})
+
+	test("leaving's regroup during a requeue's pause keeps the queued row, its cap and Send on, and starts the requeue once", async () => {
+		const cap = { basis: "3577824000000000000", cap: "4472280000000000000" }
+		mocks.estimateTransferFee
+			.mockResolvedValueOnce({ queued: true, tokenSpent: false, cap })
+			.mockResolvedValueOnce({ queued: true, tokenSpent: true })
+			.mockReturnValueOnce(new Promise(() => {}))
+		const w = await typed("1234.5")
+		const stub = () => w.get('[data-testid="stub-fee-cost"]').attributes()
+		const queuedFee = () => [stub()["data-queued"], stub()["data-cap"], sendDisabled(w)]
+		await estimateLands()
+		await vi.advanceTimersByTimeAsync(2_000)
+		expect([asked(), ...queuedFee()]).toEqual([2, "true", "4.47228", false])
+		await vi.advanceTimersByTimeAsync(300)
+		leaveField(w)
+		await nextTask()
+		// Leaving starts whatever ask waits its pause: here the requeue, with the question it held.
+		expect([el(w).value, asked(), ...queuedFee()]).toEqual(["1,234.5", 3, "true", "4.47228", false])
+		const calls = mocks.estimateTransferFee.mock.calls
+		expect(calls[2]?.slice(0, 8)).toEqual(calls[0]?.slice(0, 8))
+		await vi.advanceTimersByTimeAsync(1_000)
+		expect([asked(), ...queuedFee()]).toEqual([3, "true", "4.47228", false])
+		w.unmount()
+	})
+
+	test("a regroup while the estimate runs leaves it running, and its answer lands", async () => {
+		const answer = deferred<typeof LANDED>()
+		mocks.estimateTransferFee.mockReturnValueOnce(answer.promise)
+		const w = await typed("1234.5")
+		await vi.advanceTimersByTimeAsync(800)
+		expect(asked()).toBe(1)
+		leaveField(w)
+		await vi.advanceTimersByTimeAsync(1000)
+		expect([el(w).value, asked(), mocks.cancelEstimate.mock.calls.length]).toEqual(["1,234.5", 1, 0])
+		answer.resolve(LANDED)
+		await flushPromises()
+		expect(sendDisabled(w)).toBe(false)
+		w.unmount()
+	})
+})
+
+describe("Send — the estimate asks again only when the fee settings change", () => {
+	const asked = () => mocks.estimateTransferFee.mock.calls.length
+	const payers = () => mocks.estimateTransferFee.mock.calls.map((call) => (call[7] as { paymentMethod: unknown }).paymentMethod)
+	const feeFigure = (w: W) => w.get('[data-testid="send-fee-line-value"]').text()
+	const sendDisabled = (w: W) => submit(w).attributes("disabled") !== undefined
+	const NULO = { ...SPONSOR, address: `0x${"0a".repeat(32)}` }
+	const MINE = { ...HAND_ADDED, address: `0x${"0b".repeat(32)}` }
+	const SPONSORED: Funding = { gas: { publicFeeJuice: "0", privateFeeJuice: "0" }, fpcs: [PRIVATE_FPC, NULO, MINE] }
+
+	/** The form with its estimate landed: the figure the fee line shows for it. */
+	async function landed(funding: Funding) {
+		const { w } = await mountSend(funding)
+		await fillForm(w)
+		await estimateLands()
+		const figure = feeFigure(w)
+		expect([asked(), sendDisabled(w), figure]).toEqual([1, false, expect.stringMatching(/\S/)])
+		return { w, figure }
+	}
+	/** After `act`, at once and past the pause: the landed figure stays, Send stays on, nothing is asked. */
+	async function holds(w: W, figure: string, act: () => unknown) {
+		await act()
+		await nextTick()
+		expect([feeFigure(w), sendDisabled(w), asked()]).toEqual([figure, false, 1])
+		await vi.advanceTimersByTimeAsync(1000)
+		expect([feeFigure(w), sendDisabled(w), asked()]).toEqual([figure, false, 1])
+	}
+
+	test("a sponsor event about another sponsor, or a rename of the one paying, keeps the fee", async () => {
+		const { w, figure } = await landed(SPONSORED)
+		await holds(w, figure, () => fpcEvents.onFpcUpdated.invoke({ ...MINE, name: "Mine, renamed" }))
+		await holds(w, figure, () => fpcEvents.onFpcUpdated.invoke({ ...NULO, name: "Nulo, renamed" }))
+		expect(payers()).toEqual([{ kind: "fpc", fpcId: "s1" }])
+		w.unmount()
+	})
+
+	test("a degraded balance read that recovers while a sponsor pays keeps the fee", async () => {
+		mocks.getGasBalances.mockRejectedValueOnce(new Error("boom"))
+		const { w, figure } = await landed(SPONSORED)
+		expect(w.find('[data-testid="fee-init-degraded"]').exists()).toBe(true)
+		await holds(w, figure, () => vi.advanceTimersByTimeAsync(INIT_RETRY_BACKOFF_MS[0]))
+		expect(mocks.getGasBalances).toHaveBeenCalledTimes(2)
+		expect(w.find('[data-testid="fee-init-degraded"]').exists()).toBe(false)
+		w.unmount()
+	})
+
+	test("a recovered read that also moves the payer, after a failed estimate, asks once, for the new payer", async () => {
+		mocks.getGasBalances.mockRejectedValueOnce(new Error("boom"))
+		mocks.estimateTransferFee.mockRejectedValueOnce(new Error("node down"))
+		const { w } = await mountSend(FUNDING["public Fee Juice only"])
+		await fillForm(w)
+		await estimateLands()
+		expect([asked(), w.find('[data-testid="fee-init-degraded"]').exists()]).toEqual([1, true])
+
+		await vi.advanceTimersByTimeAsync(INIT_RETRY_BACKOFF_MS[0])
+		await estimateLands()
+		expect(payers()).toEqual([{ kind: "fpc", fpcId: "s1" }, { kind: "fj" }])
+		expect(sendDisabled(w)).toBe(false)
+		w.unmount()
+	})
+
+	test("the paying sponsor's address edited under its id, or another payer picked, drops the fee and asks again", async () => {
+		const { w } = await landed({ ...SPONSORED, storage: { [SEND_PICKS]: HAND_ADDED_PICKED } })
+		fpcEvents.onFpcUpdated.invoke({ ...MINE, address: ANA })
+		await nextTick()
+		expect(sendDisabled(w)).toBe(true)
+		await estimateLands()
+		expect(payers()).toEqual([
+			{ kind: "fpc", fpcId: "s2" },
+			{ kind: "fpc", fpcId: "s2" },
+		])
+		expect(sendDisabled(w)).toBe(false)
+		w.unmount()
+
+		mocks.estimateTransferFee.mockClear()
+		const picked = await landed(FUNDING["both Fee Juices"])
+		await pickFee(picked.w, "public")
+		expect(sendDisabled(picked.w)).toBe(true)
+		await estimateLands()
+		expect(payers()).toEqual([{ kind: "fpc", fpcId: "p1" }, { kind: "fj" }])
+		expect(sendDisabled(picked.w)).toBe(false)
+		picked.w.unmount()
+	})
+
+	test("the card's re-read of its Fee Juice after a shortfall asks again, once the pause is out", async () => {
+		const short = { maxFee: "2100000000000000", feeJuiceShortfall: { maxFee: "2100000000000000", balance: "1500000000000000" } }
+		mocks.estimateTransferFee.mockResolvedValueOnce({ ...LANDED, ...short })
+		const { w } = await mountSend(FUNDING["public Fee Juice only"])
+		await fillForm(w)
+		mocks.getGasBalances.mockResolvedValue({ publicFeeJuice: "1500000000000000", privateFeeJuice: "0" })
+		await estimateLands()
+		expect(mocks.getGasBalances).toHaveBeenCalledTimes(2)
+		expect(asked()).toBe(1)
+		await vi.advanceTimersByTimeAsync(799)
+		expect(asked()).toBe(1)
+		await vi.advanceTimersByTimeAsync(1)
+		expect(payers()).toEqual([{ kind: "fj" }, { kind: "fj" }])
 		w.unmount()
 	})
 })

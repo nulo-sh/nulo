@@ -11,11 +11,11 @@
  * there is no seam to swap.
  */
 
-import { type Aliased, ContractInitializationStatus } from "@aztec-labs/aztec.js/wallet"
+import { type Aliased, ContractInitializationStatus, type PrivateEvent } from "@aztec-labs/aztec.js/wallet"
 import { AccountFeePaymentMethodOptions } from "@aztec-labs/entrypoints/account"
 import type { ChainInfo } from "@aztec-labs/entrypoints/interfaces"
+import { PRIVATE_LOG_SIZE_IN_FIELDS } from "@aztec-labs/constants"
 import { Fr } from "@aztec-labs/foundation/curves/bn254"
-import type { PackedPrivateEvent } from "@aztec-labs/pxe/client/bundle"
 import {
 	type AbiDecoded,
 	decodeFromAbi,
@@ -33,15 +33,19 @@ import { liveChainInfo } from "@nulo/aztec-runtime/utils"
 import { InvalidWalletArgumentsError, UnsupportedMethodError } from "@nulo/extension-messaging/errors"
 import z from "zod"
 import type { AccountService } from "@/wallet/services/account/service"
+import { isAddressShapedName } from "@/utils/contact-name"
 import type { ContactService } from "@/wallet/services/contact/service"
-import { type NetworkService, networkInfoFrom } from "@/wallet/services/network/service"
+import type { NetworkService } from "@/wallet/services/network/service"
+import { networkInfoFrom } from "@/wallet/services/network/spec"
 import type { Network, NetworkInfo } from "@/wallet/services/network/spec"
 import type { ProfileService } from "@/wallet/services/profile/service"
 import { requireActiveProfile } from "@/wallet/services/profile/require-active-profile"
 import type { PxeServiceClient } from "@/wallet/services/pxe/client"
-import { toAppFacingSimulationResult, toAppFacingUtilityResult } from "./app-facing-results"
+import { abiSize } from "./abi-size"
+import { toAppFacingPrivateEvents, toAppFacingSimulationResult, toAppFacingUtilityResult } from "./app-facing-results"
 import { assertSelectorBinding, CALL_BINDING, type ContractResolver, findFunctionByName, findFunctionBySelector } from "./contract-resolver"
 import { rehydrateOptimizablePrefix, runFastPath } from "./fast-path"
+import { RunReads } from "./run-reads"
 import { applyEmbeddedFpcGasCap } from "./fee/embedded-fpc-cap"
 import { suggestGasLimits } from "./fee/fee-strategy"
 import type { OperationPlanner } from "./operation-planner"
@@ -71,6 +75,11 @@ export interface ViewExecutorDeps {
 	logDebug(msg: string, ...rest: unknown[]): void
 	logError(msg: string, ...rest: unknown[]): void
 }
+
+/** Policy bounds, far past what one private log's fields carry in practice, that hold each decoded
+ *  event to a small multiple of the packed one the PXE returns, whatever the event count. */
+const MAX_EVENT_NODES = 16 * PRIVATE_LOG_SIZE_IN_FIELDS
+const MAX_EVENT_KEY_CHARS = 1024
 
 function isWithheldAccount(address: string, accounts: readonly { address: string }[], sessionAccounts: readonly string[]): boolean {
 	const key = address.toLowerCase()
@@ -226,9 +235,22 @@ export class ViewExecutor {
 		}
 	}
 
-	public async executeAztecGetPrivateEvents(op: AztecGetPrivateEventsOperation): Promise<PackedPrivateEvent[]> {
+	/** The ABI is the dApp's: its decoded size is bounded before the PXE is read, since the decoder
+	 *  allocates per array slot whatever the fields, and one the stored fields do not fit is the dApp's
+	 *  to fix. A decode error can quote a field, so the refusal carries no cause. */
+	public async executeAztecGetPrivateEvents(op: AztecGetPrivateEventsOperation): Promise<PrivateEvent<AbiDecoded>[]> {
+		const { abiType, eventSelector } = op.eventMetadata
+		const size = abiSize(abiType)
+		if (size.nodes > MAX_EVENT_NODES || size.keyChars > MAX_EVENT_KEY_CHARS) {
+			throw InvalidWalletArgumentsError.forMethod("getPrivateEvents")
+		}
 		const network = await this.deps.networkService.getNetwork(op.networkId)
-		return this.deps.pxeService.getPrivateEvents(networkInfoFrom(network), op.eventMetadata.eventSelector, op.eventFilter)
+		const events = await this.deps.pxeService.getPrivateEvents(networkInfoFrom(network), eventSelector, op.eventFilter)
+		try {
+			return toAppFacingPrivateEvents(abiType, events)
+		} catch {
+			throw InvalidWalletArgumentsError.forMethod("getPrivateEvents")
+		}
 	}
 
 	public async executeAztecGetChainInfo(op: AztecGetChainInfoOperation): Promise<ChainInfo> {
@@ -241,10 +263,12 @@ export class ViewExecutor {
 
 	public async executeAztecGetAddressBook(_op: AztecGetAddressBookOperation): Promise<Aliased<AztecAddress>[]> {
 		// TODO: filter by chainId
-		return (await this.deps.contactService.getContacts()).map((x) => ({
-			alias: x.name,
-			item: AztecAddress.fromStringUnsafe(x.address),
-		}))
+		return (await this.deps.contactService.getContacts()).map((x) => {
+			const item = AztecAddress.fromStringUnsafe(x.address)
+			// An app may print the alias where it would print the address: a name written like an
+			// address is answered as the address it names.
+			return { alias: isAddressShapedName(x.name) ? item.toString() : x.name, item }
+		})
 	}
 
 	/** The dApp gets the app-facing shape; the fast path's merge still reads the full standard arm. */
@@ -258,10 +282,10 @@ export class ViewExecutor {
 		}
 
 		// Mixed-payload fast path. The public-static *prefix* of
-		// `op.exec.calls` runs directly against the node via
+		// `op.exec.calls`, up to the first sender-hiding call, runs directly against the node via
 		// `simulateViaNode`; the remainder goes through PXE in parallel;
 		// upstream's `buildMergedSimulationResult` stitches them back in
-		// payload order. Mirrors `BaseWallet.simulateTx`.
+		// payload order.
 		//
 		// First-tx multicall init exception: when the user's account
 		// hasn't sent its first tx yet, `nulo-account.buildTxExecutionRequest`
@@ -336,32 +360,39 @@ export class ViewExecutor {
 		// `maxPriorityFeesPerGas`) so `nulo-account.ts`'s
 		// `completeFeeOptions` call uses the dApp-supplied values rather
 		// than silently defaulting to `predictedWorstMinFees(node) * 1.5`.
-		const { txRequest, node, pxe, account, scopes } = await this.deps.txBuilder.buildStandard(
-			{ ...op, actions },
-			fence,
-			feePaymentMethod,
-			undefined,
-			op.opts.fee?.gasSettings,
-		)
-		suggestGasLimits(txRequest, fee)
-		await applyEmbeddedFpcGasCap(txRequest, fee, node)
-		// Thread `stubAccountAddresses` so the simulated account contract
-		// is the stubbed pass-through one (override path at
-		// `pxe/service.ts:233-246`). Real signing keys never enter PXE
-		// during a dApp `simulateTx` — defense-in-depth for read-heavy
-		// dApp flows. The third-arg pattern matches `executeNoFromSendTx`'s
-		// kernelless discovery sim, so the override mechanism is exercised
-		// identically across all dApp-facing sim paths.
-		return pxe.simulateTx(
-			txRequest,
-			{
-				simulatePublic: true,
-				skipTxValidation: op.opts.skipTxValidation,
-				skipFeeEnforcement: op.opts.skipFeeEnforcement ?? true,
-				scopes,
-			},
-			[account.address.toString()],
-		)
+		// The build's node reads leave together.
+		const reads = new RunReads()
+		try {
+			const { txRequest, node, pxe, account, scopes } = await this.deps.txBuilder.buildStandard(
+				{ ...op, actions },
+				fence,
+				feePaymentMethod,
+				undefined,
+				op.opts.fee?.gasSettings,
+				reads,
+			)
+			suggestGasLimits(txRequest, fee)
+			await applyEmbeddedFpcGasCap(txRequest, fee, node)
+			// Thread `stubAccountAddresses` so the simulated account contract
+			// is the stubbed pass-through one (override path at
+			// `pxe/service.ts:233-246`). Real signing keys never enter PXE
+			// during a dApp `simulateTx` — defense-in-depth for read-heavy
+			// dApp flows. The third-arg pattern matches `executeNoFromSendTx`'s
+			// kernelless discovery sim, so the override mechanism is exercised
+			// identically across all dApp-facing sim paths.
+			return await pxe.simulateTx(
+				txRequest,
+				{
+					simulatePublic: true,
+					skipTxValidation: op.opts.skipTxValidation,
+					skipFeeEnforcement: op.opts.skipFeeEnforcement ?? true,
+					scopes,
+				},
+				[account.address.toString()],
+			)
+		} finally {
+			reads.close()
+		}
 	}
 
 	public async executeAztecExecuteUtility(op: AztecExecuteUtilityOperation): Promise<UtilityExecutionResult> {

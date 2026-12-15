@@ -5,15 +5,14 @@
  */
 
 import { ACCOUNT_EXPORT_AAD_LABEL, EncryptionKey, zeroize } from "@nulo/wallet-crypto"
-import { toBase64 } from "@nulo/wallet-core/utils"
+import { isObjectLike, toBase64 } from "@nulo/wallet-core/utils"
 import { fromBase64 } from "@/wallet/utils"
 import { scrubUrls } from "@/utils/scrub-urls"
 import { CONFIG_SERVICE_NAME, type ConfigKey, RESTORABLE_CONFIG_KEYS } from "@/wallet/services/config/spec"
 import { ACCOUNT_SERVICE_NAME, IMPORTED_KEYS_SERVICE_NAME } from "@/wallet/services/account/spec"
+import { ACCOUNT_STATE_SERVICE_NAME, isAccountStateV2 } from "@/wallet/services/account-state/spec"
 import { AUTH_REGISTRY_SERVICE_NAME } from "@/wallet/services/auth-registry/spec"
 import { CONTACT_SERVICE_NAME } from "@/wallet/services/contact/spec"
-import { FPC_SERVICE_NAME } from "@/wallet/services/fpc/spec"
-import { NETWORK_SERVICE_NAME } from "@/wallet/services/network/spec"
 import { TOKEN_BALANCE_SERVICE_NAME } from "@/wallet/services/token-balance/spec"
 import { TOKEN_SERVICE_NAME } from "@/wallet/services/token/spec"
 import { TRANSACTION_SERVICE_NAME } from "@/wallet/services/transaction/spec"
@@ -115,6 +114,27 @@ export async function sealFullBackupText(plaintext: string, password: string): P
 	}
 }
 
+/** The most UTF-8 bytes a full backup's compact text may hold for its sealed text to pass
+ *  `MAX_BACKUP_FILE_BYTES`: the tag and its colon, then the padded base64 of the frame, which is the
+ *  text plus `MIN_ENCRYPTED_FRAME_BYTES`. */
+export const MAX_SEALABLE_TEXT_BYTES =
+	Math.floor((MAX_BACKUP_FILE_BYTES - FULL_BACKUP_V2_TAG.length - 1) / 4) * 3 - MIN_ENCRYPTED_FRAME_BYTES
+
+/** UTF-8 bytes of `text` as `TextEncoder` writes it (a lone surrogate as U+FFFD), without encoding it. */
+export function utf8Length(text: string): number {
+	let bytes = 0
+	for (let i = 0; i < text.length; i++) {
+		const unit = text.charCodeAt(i)
+		if (unit < 0x80) bytes += 1
+		else if (unit < 0x800) bytes += 2
+		else if (unit >= 0xd800 && unit <= 0xdbff && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+			bytes += 4
+			i++
+		} else bytes += 3
+	}
+	return bytes
+}
+
 /** An encrypted account file picked as a backup: it opened under the account file's AAD. */
 export class AccountFileNotBackupError extends Error {
 	constructor() {
@@ -213,8 +233,56 @@ export async function readBackupFile(file: File): Promise<ProcessBackupResult> {
 	return { selection: { kind: "plain", name: file.name, backup, profileType: profileTypeOf(backup) } }
 }
 
-/** A backup-slice producer: the service's own name constant plus its backup call. */
-export type BackupSource = { name: string; backup: () => Promise<unknown> }
+/** A backup-slice producer: the service's own name constant plus its backup call. Only the
+ *  account-state call is passed the rest of the file. */
+export type BackupSource = { name: string; backup: (rest?: BackupFileRest) => Promise<unknown> }
+
+/** What a full-backup file takes besides its account-state part's value: UTF-8 bytes of its compact
+ *  text and of its pretty text, the checksum included. */
+export interface BackupFileRest {
+	compactBytes: number
+	prettyBytes: number
+}
+
+/** A slice's value sits at `data.<name>`, so each of its pretty lines is indented this much more
+ *  than when it is printed alone. */
+export const SLICE_PRETTY_INDENT = 4
+
+const isByteCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
+
+/** A rest that crossed the worker boundary. Absent reads as an empty rest; anything but two
+ *  non-negative safe integers is refused. */
+export function readBackupFileRest(raw: unknown): BackupFileRest {
+	if (raw === undefined) return { compactBytes: 0, prettyBytes: 0 }
+	if (isObjectLike(raw) && isByteCount(raw.compactBytes) && isByteCount(raw.prettyBytes)) {
+		return { compactBytes: raw.compactBytes, prettyBytes: raw.prettyBytes }
+	}
+	throw new Error("Malformed backup file size")
+}
+
+/** The rest of a draft whose account-state value is the placeholder `0`, one byte in both texts. The
+ *  checksum the assembly appends last is a SHA-256 hex digest. */
+function measureRest(draft: Record<string, unknown>): BackupFileRest {
+	const probe = { ...draft, checksum: "0".repeat(64) }
+	return {
+		compactBytes: utf8Length(JSON.stringify(probe)) - 1,
+		prettyBytes: utf8Length(JSON.stringify(probe, null, 2)) - 1,
+	}
+}
+
+/** Fetches the account-state part last, passed what the rest of the file takes, into the key place
+ *  its placeholder holds. */
+async function fetchAccountStatePart(
+	draft: Record<string, unknown>,
+	data: Record<string, unknown>,
+	backup: BackupSource["backup"],
+	onSlice?: () => boolean,
+): Promise<void> {
+	if (onSlice && !onSlice()) throw new AssemblyAbortedError()
+	const part = await backup(measureRest(draft))
+	if (part === null || part === undefined) delete data[ACCOUNT_STATE_SERVICE_NAME]
+	else data[ACCOUNT_STATE_SERVICE_NAME] = part
+}
 
 /** Thrown when the caller's `onSlice` probe reports the run is no longer current. */
 export class AssemblyAbortedError extends Error {
@@ -239,6 +307,9 @@ export interface AssembledBackup {
  * side's strip-checksum → compact-restringify recompute reproduces the hashed
  * string exactly (key insertion order survives parse → stringify).
  *
+ * The account-state slice is fetched after every other one and passed what they take, keeping its
+ * place in `data`.
+ *
  * `onSlice` is a currency probe: consulted before every slice and before
  * sealing; returning false aborts with `AssemblyAbortedError`.
  */
@@ -250,12 +321,19 @@ export async function assembleFullBackup(
 	if ("checksum" in envelope) throw new Error("Backup envelope must not carry a checksum")
 	const data: Record<string, unknown> = {}
 	const draft: Record<string, unknown> = { ...envelope, data }
+	let accountState: BackupSource["backup"] | undefined
 	for (const { name, backup } of sources) {
 		if (onSlice && !onSlice()) throw new AssemblyAbortedError()
+		if (name === ACCOUNT_STATE_SERVICE_NAME) {
+			data[name] = 0
+			accountState = backup
+			continue
+		}
 		const slice = await backup()
 		if (slice === null || slice === undefined) continue
 		data[name] = slice
 	}
+	if (accountState) await fetchAccountStatePart(draft, data, accountState, onSlice)
 	if (onSlice && !onSlice()) throw new AssemblyAbortedError()
 	const unsigned = JSON.stringify(draft)
 	const checksum = await EncryptionKey.getHashHex(unsigned)
@@ -284,9 +362,8 @@ interface GenericRestoreItem {
  * Fields that identify WHICH row failed without describing what it held.
  *
  * Deliberately excludes `address` and `name`: the generic branch covers contacts (a counterparty
- * address and a user-chosen label), network endpoints (`rpcUrl`, which routinely carries a
- * provider API key) and imported keys (`encryptedSigningKey`). The row id is what a developer
- * needs to find the row again; the rest is what leaks.
+ * address and a user-chosen label) and imported keys (`encryptedSigningKey`). The row id is what a
+ * developer needs to find the row again; the rest is what leaks.
  *
  * Each field carries its EXPECTED TYPE, and `key` is scoped to the one service it means anything
  * for. A name-and-length allowlist is not enough on its own: `restoreRows` preserves the raw failed
@@ -314,7 +391,6 @@ const CONFIG_KEY: RestoreErrorField = { name: "key", kind: "configKey" }
  * Fail-closed: a service absent from this map emits nothing but its ordinal and error.
  */
 const RESTORE_ERROR_FIELDS_BY_SERVICE: Readonly<Record<string, ReadonlyArray<RestoreErrorField>>> = {
-	[NETWORK_SERVICE_NAME]: [ID, PROFILE_ID, CHAIN_ID],
 	// Accounts and imported keys are keyed by address and carry no `id`.
 	[ACCOUNT_SERVICE_NAME]: [PROFILE_ID, CHAIN_ID],
 	[IMPORTED_KEYS_SERVICE_NAME]: [PROFILE_ID, CHAIN_ID],
@@ -323,7 +399,6 @@ const RESTORE_ERROR_FIELDS_BY_SERVICE: Readonly<Record<string, ReadonlyArray<Res
 	// A Tx is keyed by hash, which is a private-activity link — the ordinal locates it instead.
 	[TRANSACTION_SERVICE_NAME]: [PROFILE_ID, NETWORK_ID, CHAIN_ID],
 	[AUTH_REGISTRY_SERVICE_NAME]: [ID],
-	[FPC_SERVICE_NAME]: [ID, PROFILE_ID, CHAIN_ID],
 	[CONTACT_SERVICE_NAME]: [ID, PROFILE_ID],
 	[CONFIG_SERVICE_NAME]: [CONFIG_KEY],
 }
@@ -409,7 +484,7 @@ function projectRestoreErrorField(field: RestoreErrorField, value: unknown, serv
  * The addresses here are registered contracts and tagging senders — the service's own code calls
  * the set of contracts a wallet has registered a privacy signal, and senders are address-book
  * data behind a capability gate. The ordinal says which child failed without naming it; the
- * `instance`/`artifact` blobs beside it are dropped as the bulk.
+ * address beside it is dropped.
  */
 function projectAccountStateChild(child: Record<string, unknown>, index: number): Record<string, unknown> {
 	return { child: index, restoreError: describeRestoreError(child.restoreError) }
@@ -460,7 +535,7 @@ function collectAccountStateErrors(data: unknown[]): unknown[] | null {
 	for (const item of data as Array<AccountStateRestoreItem & { restoreError?: unknown }>) {
 		// A non-object result entry (hostile/degenerate restore output) must
 		// not throw post-finalize — collapse into ONE constant record below.
-		if (typeof item !== "object" || item === null) {
+		if (!isObjectLike(item)) {
 			malformedItems++
 			continue
 		}
@@ -501,33 +576,7 @@ export function normalizeAllIds(data: Record<string, unknown>, idKey: string, ne
 	for (const key of Object.keys(data)) {
 		const value = data[key]
 		if (!Array.isArray(value)) continue
-		data[key] = value.map((item) =>
-			item && typeof item === "object" && idKey in item ? { ...(item as Record<string, unknown>), [idKey]: newId } : item,
-		)
-	}
-}
-
-/**
- * Rewrite each row's `idKey` via `oldToNew`, looking up each row's ORIGINAL value
- * exactly once in a single pass. This is REQUIRED (over sequential per-id remaps)
- * to avoid cascade-aliasing: a per-id `A→R` pass followed by an `R→S` pass would
- * rewrite the already-remapped `A→R` rows a second time when it processes a later
- * source id that equals the freshly-random `R`. Building the complete map first
- * and looking up the original value guarantees one rewrite per row.
- */
-export function remapByMap(data: Record<string, unknown>, idKey: string, oldToNew: Map<string, string>): void {
-	if (oldToNew.size === 0) return
-	for (const key of Object.keys(data)) {
-		const value = data[key]
-		if (!Array.isArray(value)) continue
-		data[key] = value.map((item) => {
-			if (item && typeof item === "object" && idKey in item) {
-				const cur = (item as Record<string, unknown>)[idKey]
-				const next = typeof cur === "string" ? oldToNew.get(cur) : undefined
-				if (next !== undefined) return { ...(item as Record<string, unknown>), [idKey]: next }
-			}
-			return item
-		})
+		data[key] = value.map((item) => (isObjectLike(item) && idKey in item ? { ...item, [idKey]: newId } : item))
 	}
 }
 
@@ -547,8 +596,8 @@ export function resolveRestoredActiveNetworkIdByChain(
 type SeededNetwork = { id: string; chainId: number }
 
 function seededIdFor(byChain: ReadonlyMap<number, string>, row: unknown): string | undefined {
-	if (!row || typeof row !== "object") return undefined
-	const chainId = (row as { chainId?: unknown }).chainId
+	if (!isObjectLike(row)) return undefined
+	const chainId = row.chainId
 	return typeof chainId === "number" && Number.isInteger(chainId) ? byChain.get(chainId) : undefined
 }
 
@@ -557,7 +606,8 @@ function seededIdFor(byChain: ReadonlyMap<number, string>, row: unknown): string
  * `networkId` — the exported id is never consulted, so a backup can choose among the seeded
  * networks but cannot define one. A row whose chain is missing, non-numeric or unseeded is
  * removed from its slice; only its ORDINAL is returned (the row is attacker-authored payload
- * and must not reach the error log).
+ * and must not reach the error log). A format-2 account-state part has its `items` remapped into
+ * a new part object, its class table kept; ordinals then index `items`.
  */
 export function remapNetworkIdByChain(
 	data: Record<string, unknown>,
@@ -568,7 +618,9 @@ export function remapNetworkIdByChain(
 	for (const n of seeded) if (!byChain.has(n.chainId)) byChain.set(n.chainId, n.id)
 	const dropped: Record<string, number[]> = {}
 	for (const key of slices) {
-		const rows = data[key]
+		const slice = data[key]
+		const v2 = key === ACCOUNT_STATE_SERVICE_NAME && isAccountStateV2(slice)
+		const rows = v2 ? slice.items : slice
 		if (!Array.isArray(rows)) continue
 		const kept: unknown[] = []
 		const droppedHere: number[] = []
@@ -578,7 +630,7 @@ export function remapNetworkIdByChain(
 			else kept.push({ ...(row as Record<string, unknown>), networkId: id })
 		})
 		if (droppedHere.length) dropped[key] = droppedHere
-		data[key] = kept
+		data[key] = v2 ? { ...slice, items: kept } : kept
 	}
 	return dropped
 }

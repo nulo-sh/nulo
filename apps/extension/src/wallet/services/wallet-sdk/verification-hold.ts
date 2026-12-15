@@ -8,8 +8,8 @@
  * its outcome behind the session's FIFO. Settled or not, the hold counts each call from arrival
  * until its handling settles and refuses one past the bound; nothing here times one out. A hold
  * outlives the check's window, whose slot frees on removal, and leaves the map only when its
- * session ends or the same id key-exchanges again. Nothing persists: a hold dies with the service
- * worker, as the session it gates does.
+ * session ends or the same id key-exchanges again, which is when its `ended` signal aborts. Nothing
+ * persists: a hold dies with the service worker, as the session it gates does.
  */
 import { deferred } from "@nulo/wallet-core/utils"
 import { describeExternalId } from "@nulo/wallet-bridge"
@@ -29,6 +29,9 @@ export interface VerificationHold {
 	readonly verificationHash: string
 	/** Settles once; the first settle wins. */
 	readonly outcome: Promise<HoldOutcome>
+	/** Aborts when the session ends or its id key-exchanges again; every window its calls opened
+	 *  ends with it. */
+	readonly ended: AbortSignal
 	/** Counts one arriving call until the returned release runs; `undefined` at the bound. */
 	admit(): (() => void) | undefined
 	/** The person confirmed the session's check. */
@@ -40,6 +43,8 @@ export interface VerificationHold {
 class Hold implements VerificationHold {
 	readonly outcome: Promise<HoldOutcome>
 	private readonly settleWith: (outcome: HoldOutcome) => void
+	private readonly lifetime = new AbortController()
+	readonly ended = this.lifetime.signal
 	private settledAs: HoldOutcome | undefined
 	/** Admitted calls whose handling has not settled, held or running. */
 	private pending = 0
@@ -76,6 +81,12 @@ class Hold implements VerificationHold {
 		this.settle(kind)
 	}
 
+	/** The session is gone: drops the hold if unsettled, then aborts `ended`. */
+	close(kind: Exclude<HoldOutcome, "released">): void {
+		this.drop(kind)
+		this.lifetime.abort()
+	}
+
 	private settle(outcome: HoldOutcome): void {
 		if (this.settled) return
 		this.settledAs = outcome
@@ -87,9 +98,9 @@ class Hold implements VerificationHold {
 export class VerificationHolds {
 	private readonly holds = new Map<string, Hold>()
 
-	/** Opens the hold for a session, bound to its own hash; settles a previous hold for the same id `wallet_refused`. */
+	/** Opens the hold for a session, bound to its own hash; closes a previous hold for the same id `wallet_refused`. */
 	open(sessionId: string, verificationHash: string): VerificationHold {
-		this.holds.get(sessionId)?.drop("wallet_refused")
+		this.holds.get(sessionId)?.close("wallet_refused")
 		const hold = new Hold(sessionId, verificationHash)
 		this.holds.set(sessionId, hold)
 		return hold
@@ -110,9 +121,9 @@ export class VerificationHolds {
 		return false
 	}
 
-	/** The session ended: drops its hold if still unsettled, and removes it from the map. */
+	/** The session ended: closes its hold (dropped if still unsettled) and removes it from the map. */
 	end(sessionId: string, kind: Exclude<HoldOutcome, "released">): void {
-		this.holds.get(sessionId)?.drop(kind)
+		this.holds.get(sessionId)?.close(kind)
 		this.holds.delete(sessionId)
 	}
 

@@ -7,7 +7,12 @@ import type { BackgroundTransport, PendingDiscovery } from "@aztec-labs/wallet-s
 import { describeExternalId } from "@nulo/wallet-bridge"
 import { isReceiverGoneRejection } from "@nulo/extension-messaging/errors"
 import { attachContentListener } from "./content-message-relay"
-import { type ContentScriptMessageEnvelope, isSubframeSender, validateContentScriptMessage } from "./content-script-validator"
+import {
+	type ContentScriptMessageEnvelope,
+	isSubframeSender,
+	type OversizedSecureMessage,
+	validateContentScriptMessage,
+} from "./content-script-validator"
 import { sessionDisconnectedMessage, staleSessionVerdict } from "./stale-session"
 import type { ILogger } from "@/wallet/logger"
 import { LogLevel } from "@/wallet/logger"
@@ -21,13 +26,23 @@ type ContentWrapperDeps = {
 	sessionKnown: (sessionId: string, tabId: number) => boolean
 	/** The tab and origin the pending discovery under this id is credited to, if one is pending. */
 	discoveryCredit: (sessionId: string) => DiscoveryCredit | undefined
+	/** Whether the handler that exists right now holds this id, as a live session or a pending discovery. */
+	idHeld: (id: string) => boolean
+	/** Spends one of the tab's discovery tokens (see `discovery-pacing.ts`); `false` when it has none left. */
+	discoveryPaced: (tabId: number) => boolean
+	/** The longest secure-message ciphertext admitted right now; read once per message. */
+	maxCiphertextChars: () => number
+	/** Ends a live session the way every wallet decision does: its held calls first, then the transport. */
+	endSession: (sessionId: string) => void
 	sendToTab: BackgroundTransport["sendToTab"]
 }
 
-export function buildContentTransport(
-	logger: ILogger,
-	{ sessionKnown, discoveryCredit }: Pick<ContentWrapperDeps, "sessionKnown" | "discoveryCredit">,
-): BackgroundTransport {
+type TransportDeps = Pick<
+	ContentWrapperDeps,
+	"sessionKnown" | "discoveryCredit" | "idHeld" | "discoveryPaced" | "maxCiphertextChars" | "endSession"
+>
+
+export function buildContentTransport(logger: ILogger, deps: TransportDeps): BackgroundTransport {
 	// The handler's `sendToTab` returns void, so the send's rejection is nobody's to observe. A
 	// tab that navigated away (or lost its content script) has nowhere to deliver to; every
 	// other failure still surfaces as an unhandled rejection.
@@ -41,20 +56,18 @@ export function buildContentTransport(
 		addContentListener: (listener) => {
 			// The chrome.runtime.onMessage registration lives in the module-scope
 			// content-message-relay (cold-wake fix): registering a SECOND chrome
-			// listener here would double-deliver — a duplicate discovery's
-			// coalesce→reject path deletes the entry its twin queued, and a
-			// duplicate secure-message double-journals a sendTx. Attach to the
-			// relay instead; buffered cold-wake messages flush through this same
-			// validated wrapper.
-			attachContentListener(admitContentMessage(listener, { logger, sessionKnown, discoveryCredit, sendToTab }))
+			// listener here would double-deliver, and a duplicate secure-message
+			// double-journals a sendTx. Attach to the relay instead; buffered
+			// cold-wake messages flush through this same validated wrapper.
+			attachContentListener(admitContentMessage(listener, { ...deps, logger, sendToTab }))
 		},
 	}
 }
 
 /**
- * The checks every content-script message passes before the SDK handler sees it, in this order:
- * top frame, envelope schema, a key exchange from its discovery's document, then a session this
- * background knows.
+ * The checks every content-script message passes before the SDK handler sees it. They read the
+ * handler's state, so nothing may await between them and the handler recording a discovery: two
+ * discoveries under one id would both pass.
  */
 function admitContentMessage(
 	listener: Parameters<BackgroundTransport["addContentListener"]>[0],
@@ -65,7 +78,8 @@ function admitContentMessage(
 	// could try to flip by storage poisoning or popup compromise. Vite inlines the literal here as at
 	// module scope; it is read when the wrapper is built, so a test can set it without re-evaluating
 	// this module. Even on, a key exchange completes only from a frame of the origin its session is
-	// credited to, the top frame's: a cross-origin subframe cannot connect.
+	// credited to, the top frame's: a cross-origin subframe cannot connect, though its discoveries
+	// spend its tab's pacing tokens.
 	const allowIframeDapps = import.meta.env?.VITE_NULO_ALLOW_IFRAME_DAPPS === "1"
 	return (message, sender) => {
 		// Subframe rejection. Upstream `BackgroundConnectionHandler`
@@ -107,19 +121,39 @@ function admitContentMessage(
 		// responses, offscreen pings, etc.) — the upstream handler
 		// filters those by `origin`. `invalid` drops adversarial /
 		// malformed envelopes early with a structured debug log.
-		const verdict = validateContentScriptMessage(message)
+		const verdict = validateContentScriptMessage(message, deps.maxCiphertextChars())
 		if (verdict.kind === "invalid") {
 			logger.log("wallet-sdk", LogLevel.Debug, "Dropping malformed content-script envelope", verdict.reason)
 			return undefined
 		}
-		if (verdict.kind === "valid" && !keyExchangeFromItsDiscovery(verdict.message, sender, deps.discoveryCredit)) {
-			logger.log("wallet-sdk", LogLevel.Debug, "Dropping a key exchange from outside its discovery's document")
+		if (verdict.kind === "oversized") {
+			refuseOversized(verdict, sender.tab?.id, deps)
 			return undefined
 		}
-		if (verdict.kind === "valid" && replyIfStale(verdict.message, sender.tab?.id, deps)) return undefined
+		if (verdict.kind === "valid" && !admitEnvelope(verdict.message, sender, deps)) return undefined
 		listener(message, sender)
 		return undefined
 	}
+}
+
+function admitEnvelope(envelope: ContentScriptMessageEnvelope, sender: chrome.runtime.MessageSender, deps: ContentWrapperDeps): boolean {
+	const { logger } = deps
+	if (!keyExchangeFromItsDiscovery(envelope, sender, deps.discoveryCredit)) {
+		logger.log("wallet-sdk", LogLevel.Debug, "Dropping a key exchange from outside its discovery's document")
+		return false
+	}
+	const heldId = heldDiscoveryId(envelope, deps.idHeld)
+	if (heldId !== undefined) {
+		logger.log("wallet-sdk", LogLevel.Debug, "Dropping a discovery under an id already in use", {
+			request: describeExternalId(heldId),
+		})
+		return false
+	}
+	if (!discoveryWithinPace(envelope, sender.tab?.id, deps.discoveryPaced)) {
+		logger.log("wallet-sdk", LogLevel.Debug, "Dropping a discovery past its tab's pace", { tabId: sender.tab?.id })
+		return false
+	}
+	return !replyIfStale(envelope, sender.tab?.id, deps)
 }
 
 /**
@@ -137,8 +171,27 @@ function keyExchangeFromItsDiscovery(
 	return sender.tab?.id === credit.tabId && credit.origin !== "unknown" && senderDocumentOrigin(sender) === credit.origin
 }
 
-/** The sending document's own origin: Chrome sets `sender.origin` (an opaque document's is `"null"`),
- *  Firefox only `sender.url`. */
+/**
+ * A discovery's id when the handler already holds it. Upstream records a discovery by overwriting
+ * whatever row holds its id, which would re-credit the id, and the session its key exchange opens,
+ * to the sender's tab; the caller drops it, unanswered like any refused discovery.
+ */
+function heldDiscoveryId(envelope: ContentScriptMessageEnvelope, idHeld: ContentWrapperDeps["idHeld"]): string | undefined {
+	if (envelope.type !== "discovery-request") return undefined
+	return idHeld(envelope.content.requestId) ? envelope.content.requestId : undefined
+}
+
+/** Upstream drops a message from a sender with no tab, so only a tab's discovery spends a token. */
+function discoveryWithinPace(
+	envelope: ContentScriptMessageEnvelope,
+	tabId: number | undefined,
+	discoveryPaced: ContentWrapperDeps["discoveryPaced"],
+): boolean {
+	return envelope.type !== "discovery-request" || tabId === undefined || discoveryPaced(tabId)
+}
+
+/** The sending document's own origin: Chrome sets `sender.origin` on a content script's message, and so
+ *  does Firefox 153, the manifest minimum (an opaque document's is `"null"`); `sender.url` covers a sender without one. */
 function senderDocumentOrigin(sender: chrome.runtime.MessageSender): string | undefined {
 	if (sender.origin !== undefined) return sender.origin
 	if (sender.url === undefined) return undefined
@@ -150,12 +203,37 @@ function senderDocumentOrigin(sender: chrome.runtime.MessageSender): string | un
 }
 
 /**
+ * A secure message past the bound is never decrypted, and its request id is inside the ciphertext,
+ * so no reply can name it: the sender's own session ends instead, and the page's SDK rejects every
+ * call it has pending. The session is the one the browser's `sender.tab.id` holds, never one the
+ * page's `sessionId` reaches in another tab; a name the tab does not hold is answered as any stale
+ * one is, and ends nothing.
+ */
+function refuseOversized(verdict: OversizedSecureMessage, tabId: number | undefined, deps: ContentWrapperDeps): void {
+	const { sessionId, ciphertextChars, boundChars } = verdict
+	if (replyIfStale({ type: "secure-message", sessionId }, tabId, deps)) return
+	if (sessionId === undefined || tabId === undefined) return
+	// Info, as the wallet's other terminations of a live session log: it is the only trace of why the
+	// dApp saw a disconnect. A tab repeats it once per session it opens, and each session takes a
+	// paced discovery. Sizes only: the origin is browsing history and the id names the page.
+	deps.logger.log("wallet-sdk", LogLevel.Info, "Ending a dApp session: its message exceeds the size bound", {
+		ciphertextChars,
+		boundChars,
+	})
+	deps.endSession(sessionId)
+}
+
+/**
  * A validated message for a session the sender's tab does not hold is answered with the SDK's
  * own disconnect instead of being forwarded: the handler would drop it in silence, and the page
  * would wait out its 300 s ceiling for a background that forgot it (see `stale-session.ts`).
  * Returns whether the message was answered here.
  */
-function replyIfStale(envelope: ContentScriptMessageEnvelope, tabId: number | undefined, deps: ContentWrapperDeps): boolean {
+function replyIfStale(
+	envelope: Pick<ContentScriptMessageEnvelope, "type" | "sessionId">,
+	tabId: number | undefined,
+	deps: ContentWrapperDeps,
+): boolean {
 	const stale = staleSessionVerdict(envelope, tabId, deps.sessionKnown)
 	if (stale === "forward") return false
 	// A connected page repeats this every heartbeat until it reconnects; debug keeps it out of

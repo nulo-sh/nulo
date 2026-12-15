@@ -21,6 +21,7 @@ import { NetworkService } from "@/wallet/services/network/service"
 import { FakeNodeFactory } from "@/core/testing/fake-node-factory"
 import { FakeBrowserApi } from "@nulo/wallet-core/testing"
 import { LOCAL_L1_CHAIN_ID } from "@/utils/chain-ids"
+import { MAX_SEALABLE_TEXT_BYTES } from "@/utils/full-backup-helpers"
 import { ACCOUNT_STATE_CAPS, normalizeAccountStateSlice } from "./normalize"
 import { AccountStateService, SENDER_PROBE_TIMEOUT_MS } from "./service"
 import { FakeFenceProfileService, LIVE_FENCE } from "./fence.fixtures"
@@ -82,18 +83,75 @@ describe("AccountStateService.backup", () => {
 		const custom = `0x${"07".repeat(32)}`
 		vi.spyOn(accountStateService, "getSenders").mockResolvedValue([])
 		vi.spyOn(accountStateService, "getContracts").mockResolvedValue([protocol, STANDARD_AUTH_REGISTRY_ADDRESS.toString(), custom])
-		const instance = { currentContractClassId: { toString: () => "0xclass" } }
+		const classId = `0x${"0c".repeat(32)}`
+		const instance = { currentContractClassId: { toString: () => classId } }
 		const pxe = {
 			getContractInstance: vi.fn(async () => instance),
-			getContractArtifact: vi.fn(async () => ({ name: "Custom" })),
+			getContractArtifact: vi.fn(async () => ({ name: "Custom", functions: [], fileMap: {} })),
 		}
 		;(accountStateService as unknown as { pxeService: typeof pxe }).pxeService = pxe
 
-		const items = await accountStateService.backup()
+		const slice = await accountStateService.backup()
 
-		expect(items?.[0].contracts).toEqual([{ address: custom, instance, artifact: { name: "Custom" } }])
+		expect(slice).toEqual({
+			format: 2,
+			classes: [{ classId, artifact: { name: "Custom", functions: [], fileMap: {} } }],
+			items: [{ networkId: "net-a", chainId: 7, senders: [], contracts: [{ address: custom, instance }] }],
+		})
 		expect(pxe.getContractInstance).toHaveBeenCalledTimes(1)
 		expect(pxe.getContractArtifact).toHaveBeenCalledTimes(1)
+	})
+
+	test("each class's artifact is fetched once for the whole export and stored once, with no debug info", async () => {
+		const networkService = new FakeNetworkService()
+		const services = new ServiceCollection()
+		services.add(networkService)
+		services.add(new FakeFenceProfileService())
+		const accountStateService = new AccountStateService(new LoggerStore(new ConfigStore()))
+		services.add(accountStateService)
+		await services.start()
+		const live = (id: string, chainId: number) =>
+			({ ...makeNetwork(id, chainId), endpoints: [{ id: "primary", rpcUrl: `https://${id}.example/` }] }) as Network
+		networkService.networks = [live("net-a", 7), live("net-b", 9)]
+		networkService.statuses.set("net-a", NodeStatus.Active)
+		networkService.statuses.set("net-b", NodeStatus.Active)
+		const [classA, classB] = [`0x${"0a".repeat(32)}`, `0x${"0b".repeat(32)}`]
+		const address = (byte: string) => `0x${byte.repeat(32)}`
+		const classOf: Record<string, string> = { "11": classA, "12": classA, "13": classA, "14": classB, "21": classA }
+		vi.spyOn(accountStateService, "getSenders").mockResolvedValue([])
+		vi.spyOn(accountStateService, "getContracts").mockImplementation(async (id) =>
+			(id === "net-a" ? ["11", "12", "13", "14"] : ["21"]).map(address),
+		)
+		const compiled = (name: string) => ({
+			name,
+			functions: [{ name: "f", debugSymbols: "opcode locations", debug: { debugSymbols: {}, files: {} } }],
+			fileMap: { 1: { source: "fn f() {}", path: "main.nr" } },
+		})
+		const pxe = {
+			getContractInstance: vi.fn(async (_info: unknown, a: { toString(): string }) => ({
+				currentContractClassId: { toString: () => classOf[a.toString().slice(2, 4)] },
+			})),
+			getContractArtifact: vi.fn(async (_info: unknown, id: { toString(): string }) =>
+				compiled(id.toString() === classA ? "A" : "B"),
+			),
+		}
+		;(accountStateService as unknown as { pxeService: typeof pxe }).pxeService = pxe
+
+		const slice = (await accountStateService.backup()) as unknown as {
+			classes: { classId: string; artifact: ReturnType<typeof compiled> }[]
+			items: { contracts: unknown[] }[]
+		}
+
+		expect(slice.classes.map((c) => [c.classId, c.artifact.name])).toEqual([
+			[classA, "A"],
+			[classB, "B"],
+		])
+		expect(slice.items.map((i) => i.contracts.length)).toEqual([4, 1])
+		expect(pxe.getContractArtifact).toHaveBeenCalledTimes(2)
+		for (const { artifact } of slice.classes) {
+			expect(artifact.fileMap).toEqual({})
+			expect(artifact.functions).toEqual([{ name: "f", debugSymbols: "" }])
+		}
 	})
 
 	test("each item names its chain beside the network id — the import rebinds by chain, never by the exported id", async () => {
@@ -111,9 +169,13 @@ describe("AccountStateService.backup", () => {
 		vi.spyOn(accountStateService, "getSenders").mockResolvedValue(["0xalice"])
 		vi.spyOn(accountStateService, "getContracts").mockResolvedValue([])
 
-		const items = await accountStateService.backup()
+		const slice = await accountStateService.backup()
 
-		expect(items).toEqual([{ networkId: "net-a", chainId: 7, senders: [{ address: "0xalice" }], contracts: [] }])
+		expect(slice).toEqual({
+			format: 2,
+			classes: [],
+			items: [{ networkId: "net-a", chainId: 7, senders: [{ address: "0xalice" }], contracts: [] }],
+		})
 	})
 
 	test("recovery mode OMITS the network's PXE state (injected at the PXE client, through the real viaPxe wrapper); any other PXE failure still aborts", async () => {
@@ -142,8 +204,12 @@ describe("AccountStateService.backup", () => {
 		}
 		;(accountStateService as unknown as { pxeService: typeof pxe }).pxeService = pxe
 
-		const items = await accountStateService.backup()
-		expect(items).toEqual([{ networkId: "net-b", chainId: 9, senders: [{ address: "0xbob" }], contracts: [] }])
+		const slice = await accountStateService.backup()
+		expect(slice).toEqual({
+			format: 2,
+			classes: [],
+			items: [{ networkId: "net-b", chainId: 9, senders: [{ address: "0xbob" }], contracts: [] }],
+		})
 
 		// An unrelated failure is NOT swallowed — the export aborts with the opaque wrapper error.
 		pxe.getContracts.mockRejectedValueOnce(new Error("boom"))
@@ -183,11 +249,18 @@ describe("AccountStateService.backup over the network service's own status check
 		const pxe = { getSenders: vi.fn(async () => [{ toString: () => "0xbob" }]), getContracts: vi.fn(async () => []) }
 		Object.assign(accountStateService, { networkService, pxeService: pxe })
 
-		const items = await accountStateService.backup()
+		const slice = await accountStateService.backup()
 
-		expect(items).toEqual([{ networkId: "loc", chainId: 0, senders: [{ address: "0xbob" }], contracts: [] }])
+		expect(slice).toEqual({
+			format: 2,
+			classes: [],
+			items: [{ networkId: "loc", chainId: 0, senders: [{ address: "0xbob" }], contracts: [] }],
+		})
 	})
 })
+
+/** A network id as the allocator writes it, so the import's remap cannot lengthen the part. */
+const SEEDED_ID = "0a1b2c3d"
 
 /** A backup whose slice serializes to exactly `units` code units: one Active network, one padded sender. */
 async function backupSizedTo(units: number) {
@@ -198,9 +271,13 @@ async function backupSizedTo(units: number) {
 	const accountStateService = new AccountStateService(new LoggerStore(new ConfigStore()))
 	services.add(accountStateService)
 	await services.start()
-	networkService.networks = [{ ...makeNetwork("net-a", 7), endpoints: [{ id: "primary", rpcUrl: "https://a.example/" }] } as Network]
-	networkService.statuses.set("net-a", NodeStatus.Active)
-	const frame = JSON.stringify([{ networkId: "net-a", chainId: 7, senders: [{ address: "" }], contracts: [] }]).length
+	networkService.networks = [{ ...makeNetwork(SEEDED_ID, 7), endpoints: [{ id: "primary", rpcUrl: "https://a.example/" }] } as Network]
+	networkService.statuses.set(SEEDED_ID, NodeStatus.Active)
+	const frame = JSON.stringify({
+		format: 2,
+		classes: [],
+		items: [{ networkId: SEEDED_ID, chainId: 7, senders: [{ address: "" }], contracts: [] }],
+	}).length
 	vi.spyOn(accountStateService, "getSenders").mockResolvedValue(["a".repeat(units - frame)])
 	vi.spyOn(accountStateService, "getContracts").mockResolvedValue([])
 	const warn = vi.spyOn(accountStateService as unknown as { logWarn: (...a: unknown[]) => void }, "logWarn")
@@ -217,7 +294,7 @@ describe("AccountStateService.backup against the import's slice cap", () => {
 		expect(warn).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^backup: account-state slice is ${CAP} code units of ${CAP} `)))
 		const imported = normalizeAccountStateSlice(JSON.parse(JSON.stringify(items)))
 		// The padding is no valid address, so the import drops that one sender; the slice itself is kept.
-		expect(imported.items.map((i) => i.networkId)).toEqual(["net-a"])
+		expect(imported.items.map((i) => i.networkId)).toEqual([SEEDED_ID])
 		expect(imported.violations.map((v) => v.restoreError)).toEqual(["1 malformed sender/contract entries dropped"])
 	})
 
@@ -231,6 +308,48 @@ describe("AccountStateService.backup against the import's slice cap", () => {
 				{ networkId: "(slice)", senders: [], contracts: [], restoreError: `account-state slice too large (${CAP + 1} code units)` },
 			],
 		})
+	})
+})
+
+describe("AccountStateService.backup, contract code left out", () => {
+	test("logs one line with the count, the sizes and each class's name, and no name that is not a short identifier", async () => {
+		const networkService = new FakeNetworkService()
+		const services = new ServiceCollection()
+		services.add(networkService)
+		services.add(new FakeFenceProfileService())
+		const service = new AccountStateService(new LoggerStore(new ConfigStore()), undefined, async () => new Set<string>())
+		services.add(service)
+		await services.start()
+		networkService.networks = [
+			{ ...makeNetwork(SEEDED_ID, 7), endpoints: [{ id: "primary", rpcUrl: "https://a.example/" }] } as Network,
+		]
+		networkService.statuses.set(SEEDED_ID, NodeStatus.Active)
+		const names = ["BigApp", `0x${"ab".repeat(32)}`, "two\nlines"]
+		const classIds = names.map((_, i) => `0x${(i + 1).toString(16).padStart(64, "0")}`)
+		const addresses = names.map((_, i) => `0x${(i + 0x200).toString(16).padStart(64, "0")}`)
+		const field = (hex: string) => ({ toString: () => hex, toJSON: () => hex })
+		vi.spyOn(service, "getSenders").mockResolvedValue([])
+		vi.spyOn(service, "getContracts").mockResolvedValue(addresses)
+		;(service as unknown as { pxeService: unknown }).pxeService = {
+			getContractInstance: async (_info: unknown, a: { toString(): string }) => ({
+				address: a.toString(),
+				currentContractClassId: field(classIds[addresses.indexOf(a.toString())]),
+			}),
+			getContractArtifact: async (_info: unknown, id: { toString(): string }) => {
+				const i = classIds.indexOf(id.toString())
+				return { name: names[i], functions: [], pad: "p".repeat(3000 - 1000 * i) }
+			},
+		}
+		const warn = vi.spyOn(service as unknown as { logWarn: (...a: unknown[]) => void }, "logWarn")
+
+		const part = await service.backup({ compactBytes: MAX_SEALABLE_TEXT_BYTES, prettyBytes: 0 })
+		expect((part as { classes: unknown[] }).classes).toEqual([])
+		expect(warn).toHaveBeenCalledTimes(1)
+		const line = warn.mock.calls[0][0] as string
+		expect(line).toMatch(
+			/^backup: contract code of 3 class\(es\), \d+ code units, left out of the account-state part \(\d+ of 41943040, 3 contract\(s\)\): BigApp=\d+, \(unnamed\)=\d+, \(unnamed\)=\d+$/,
+		)
+		expect(line).not.toContain("0x")
 	})
 })
 
@@ -595,12 +714,12 @@ describe("AccountStateService.restore (bounded)", () => {
 			LIVE_FENCE,
 		)
 		expect(vi.mocked(assertWireArtifactClassId).mock.calls).toStrictEqual([
-			[crafted.instance, crafted.artifact],
-			[genuine.instance, genuine.artifact],
+			[crafted.instance, crafted.artifact, expect.any(Function)],
+			[genuine.instance, genuine.artifact, expect.any(Function)],
 		])
 		expect(pxe.registerContract).toHaveBeenCalledTimes(1)
 		expect(pxe.registerContract).toHaveBeenCalledWith(expect.anything(), { instance: genuine.instance, artifact: genuine.artifact })
-		expect(result[0].contracts).toStrictEqual([{ ...crafted, restoreError: MISMATCH }, genuine])
+		expect(result[0].contracts).toStrictEqual([{ address: crafted.address, restoreError: MISMATCH }, { address: genuine.address }])
 	})
 
 	test("unknown network: per-child 'Network not found' errors, no dial, no fail-fast misclassification", async () => {
@@ -654,7 +773,7 @@ describe("AccountStateService.restore (run fence)", () => {
 			[NET],
 			LIVE_FENCE,
 		)
-		expect(result[0]).toEqual({ networkId: "net-a", senders: [sender(1)], contracts: [contract] })
+		expect(result[0]).toEqual({ networkId: "net-a", senders: [sender(1)], contracts: [{ address: contract.address }] })
 		expect(pxe.registerSender.mock.calls[0][0]).toMatchObject({ profileId: "p1", chainId: 1, pxeGeneration: "gen-1" })
 		expect(pxe.registerContract.mock.calls[0][0]).toMatchObject({ profileId: "p1", pxeGeneration: "gen-1" })
 	})

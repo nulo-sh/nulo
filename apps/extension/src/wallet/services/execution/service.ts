@@ -4,32 +4,43 @@ import { Fr } from "@aztec-labs/foundation/curves/bn254"
 import { type ContractArtifact, FunctionSelector, FunctionCall, getFunctionReturnType } from "@aztec-labs/stdlib/abi"
 import type { AuthWitness } from "@aztec-labs/stdlib/auth-witness"
 import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
+import { SimulationError } from "@aztec-labs/stdlib/errors"
 import z from "zod"
-import { NetworkService, networkInfoFrom } from "@/wallet/services/network/service"
+import type { NetworkService } from "@/wallet/services/network/service"
+import { NETWORK_SERVICE_NAME, networkInfoFrom } from "@/wallet/services/network/spec"
 import type { Network } from "@/wallet/services/network/spec"
 import { PxeServiceClient } from "@/wallet/services/pxe/client"
 import { offscreenEpoch, onOffscreenRetired } from "@/wallet/utils/offscreen"
-import { AccountService } from "@/wallet/services/account/service"
-import { ContactService } from "@/wallet/services/contact/service"
-import { ProfileService } from "@/wallet/services/profile/service"
+import type { AccountService } from "@/wallet/services/account/service"
+import { ACCOUNT_SERVICE_NAME } from "@/wallet/services/account/spec"
+import type { ContactService } from "@/wallet/services/contact/service"
+import { CONTACT_SERVICE_NAME } from "@/wallet/services/contact/spec"
+import type { ProfileService } from "@/wallet/services/profile/service"
+import { PROFILE_SERVICE_NAME } from "@/wallet/services/profile/spec"
 import type { ExecutionFence } from "@/wallet/services/profile/profile-deletion-state"
 import { requireActiveProfile } from "@/wallet/services/profile/require-active-profile"
 import type { AuthRegistryService } from "@/wallet/services/auth-registry/service"
 import { AUTH_REGISTRY_SERVICE_NAME } from "@/wallet/services/auth-registry/spec"
-import { TokenService } from "@/wallet/services/token/service"
-import { FpcService, FpcType } from "@/wallet/services/fpc/service"
+import type { TokenService } from "@/wallet/services/token/service"
+import { TOKEN_SERVICE_NAME } from "@/wallet/services/token/spec"
+import type { FpcService } from "@/wallet/services/fpc/service"
+import { FPC_SERVICE_NAME, FpcType } from "@/wallet/services/fpc/spec"
 import type { FpcInfo } from "@/wallet/services/fpc/spec"
-import type { Fpc } from "@/wallet/services/fpc/fpc"
-import { TransactionService, OriginType, type TransferType, type LocalTxOrigin, TxStatus } from "@/wallet/services/transaction/service"
-import { OperationJournalService } from "@/wallet/services/operation-journal/service"
-import { LegalAcceptanceService } from "@/wallet/services/legal/service"
+import type { TransactionService, TransferType, LocalTxOrigin } from "@/wallet/services/transaction/service"
+import { TRANSACTION_SERVICE_NAME, OriginType, TxStatus } from "@/wallet/services/transaction/spec"
+import type { OperationJournalService } from "@/wallet/services/operation-journal/service"
+import { OPERATION_JOURNAL_SERVICE_NAME } from "@/wallet/services/operation-journal/spec"
+import type { LegalAcceptanceService } from "@/wallet/services/legal/service"
+import { LEGAL_ACCEPTANCE_SERVICE_NAME } from "@/wallet/services/legal/spec"
 import { isApprovedSendInFlight } from "@/utils/in-flight-send"
 import { abortableSleep } from "@/utils/abortable-sleep"
 import { DAPP_INTERACTION_SERVICE_NAME, type ExecutionHooks, type RecordedRefusal } from "@/wallet/services/dapp-interaction/spec"
 import type { DappSessionService } from "@/wallet/services/dapp-session/service"
 import { DAPP_SESSION_SERVICE_NAME } from "@/wallet/services/dapp-session/spec"
-import { TaskService, type WrappedTask, ExecuteOperationContent } from "@/wallet/services/task/service"
+import type { TaskService, WrappedTask } from "@/wallet/services/task/service"
+import { TASK_SERVICE_NAME, ExecuteOperationContent } from "@/wallet/services/task/spec"
 import type { ILogger } from "@/wallet/logger"
+import { errorName } from "@/wallet/logger/utils"
 import { type RequestLog, traceTag } from "@/wallet/logger/request-log"
 import type { ServiceCollection, ServiceSpec } from "@/wallet/base"
 import { Service, defineRpcMethods } from "@nulo/extension-messaging/background"
@@ -91,7 +102,8 @@ import { OperationEstimateReuse } from "./operation-estimate-reuse"
 import { PreviewSnapshots } from "./preview-snapshots"
 import { TransferExecutor, type TransferExecutorDeps, type TransferSequence } from "./transfer-executor"
 import { DappSendExecutor } from "./dapp-send-executor"
-import { DiscoveryAwareEstimator, type DiscoveryProbe } from "./discovery-aware-estimator"
+import { DappSendEstimation, type DappSendEstimationDeps } from "./dapp-send-estimation"
+import { DiscoveryAwareEstimator } from "./discovery-aware-estimator"
 import { ViewExecutor } from "./view-executor"
 import { RegistrationExecutor } from "./registration-executor"
 import { ExecutionLane } from "./execution-lane"
@@ -102,7 +114,8 @@ import { type ArtifactLookup, decodeCallForDisplay, decodeGrantForDisplay } from
 import { getViewSimulationDeps } from "./helpers/get-view-simulation-deps"
 import { AuthwitDiscoverer } from "./authwit-discoverer"
 import { TxRequestBuilder } from "./tx-request-builder"
-import type { FeeEstimate, FeeStrategy, FeeStrategyContext, FeeStrategyDeps, OnBuilt } from "./fee/fee-strategy"
+import { RunReads } from "./run-reads"
+import type { FeeEstimate, FeeStrategy, FeeStrategyContext, FeeStrategyDeps } from "./fee/fee-strategy"
 import { appPriorityOf } from "./fee/fee-strategy"
 import { buildFeeStrategies } from "./fee/build-fee-strategies"
 import { ExecutionCoordinator, type PickedEndpoint } from "./execution-coordinator"
@@ -273,6 +286,7 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 		logDebug: (msg) => this.logDebug(msg),
 	})
 	private dappSendExecutor: DappSendExecutor = null!
+	private dappSendEstimation: Pick<DappSendEstimation, "estimateOperationFee" | "previewOperationAuthwits"> = null!
 	private viewExecutor: ViewExecutor = null!
 	private registration: RegistrationExecutor = null!
 	private lane: ExecutionLane = null!
@@ -303,22 +317,22 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 	protected async init(services: ServiceCollection) {
 		this.services = services
 		this.pxeService = this.pxeClientFactory(this.logger)
-		this.profileService = services.get(ProfileService.name)
-		this.networkService = services.get(NetworkService.name)
-		this.accountService = services.get(AccountService.name)
-		this.contactService = services.get(ContactService.name)
-		this.tokenService = services.get(TokenService.name)
-		this.fpcService = services.get(FpcService.name)
-		this.transactionService = services.get(TransactionService.name)
+		this.profileService = services.get(PROFILE_SERVICE_NAME)
+		this.networkService = services.get(NETWORK_SERVICE_NAME)
+		this.accountService = services.get(ACCOUNT_SERVICE_NAME)
+		this.contactService = services.get(CONTACT_SERVICE_NAME)
+		this.tokenService = services.get(TOKEN_SERVICE_NAME)
+		this.fpcService = services.get(FPC_SERVICE_NAME)
+		this.transactionService = services.get(TRANSACTION_SERVICE_NAME)
 		this.authRegistryService = services.get<AuthRegistryService>(AUTH_REGISTRY_SERVICE_NAME)
-		this.taskService = services.get(TaskService.name)
-		this.operationJournal = services.get(OperationJournalService.name)
-		this.legal = services.get(LegalAcceptanceService.name)
+		this.taskService = services.get(TASK_SERVICE_NAME)
+		this.operationJournal = services.get(OPERATION_JOURNAL_SERVICE_NAME)
+		this.legal = services.get(LEGAL_ACCEPTANCE_SERVICE_NAME)
 		this.dappSessionService = services.get(DAPP_SESSION_SERVICE_NAME)
 		this.planner = new OperationPlanner(this.profileService, this.tokenService)
 		this.resolver = new ContractResolver(this.logger)
 		this.authwit = new AuthwitDiscoverer(this.logger)
-		this.coordinator = new ExecutionCoordinator(this.taskService, this.logger, this.legal, this.proofGate, {
+		this.coordinator = new ExecutionCoordinator(this.logger, this.legal, this.proofGate, {
 			updateProvingBackend: (journalId, backend) => this.operationJournal.updateProvingBackend(journalId, backend),
 			provePhase: (journalId, phase, backend) => this.requests?.provePhase(journalId, phase, backend),
 		})
@@ -499,8 +513,8 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 			chainTip: this.chainTipGate,
 			getFpcImpl: (fpcId) => this.fpcService.getFpcImpl(fpcId),
 			transactionsOf: (account, profileId) => this.transactionService.transactionsOf(account, profileId),
-			buildAndEstimate: (op, feeSettings, fence, parentTask, signal, fpc) =>
-				this.buildAndEstimateTxRequest(op, feeSettings, fence, parentTask, signal, undefined, fpc),
+			buildAndEstimate: (op, feeSettings, fence, parentTask, signal, fpc, payerBalance) =>
+				this.buildAndEstimateTxRequest(op, feeSettings, fence, { parentTask, signal, fpc, payerBalance }),
 			createJournalOperation: (input) => this.operationJournal.createOperation(input),
 			transitionJournal: (journalId, progress, error) => this.operationJournal.transitionOperation(journalId, progress, error),
 			answers: this.queuedFeeAnswers,
@@ -512,14 +526,14 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 	private wireDappSendAndViewExecutors(shared: SharedSendDeps): void {
 		const estimateWithDiscovery = new DiscoveryAwareEstimator({
 			authwit: this.authwit,
-			buildAndEstimateValidated: (op, feeSettings, fence, parentTask, signal, onBuilt) =>
-				this.buildAndEstimateTxRequest(op, feeSettings, fence, parentTask, signal, undefined, undefined, onBuilt),
-			buildAndEstimateFolded: (op, feeSettings, fence, probe, parentTask, signal, onBuilt) =>
-				this.buildAndEstimateTxRequest(op, feeSettings, fence, parentTask, signal, probe, undefined, onBuilt),
+			buildAndEstimateValidated: (op, feeSettings, fence, parentTask, signal, onBuilt, payerBalance) =>
+				this.buildAndEstimateTxRequest(op, feeSettings, fence, { parentTask, signal, onBuilt, payerBalance }),
+			buildAndEstimateFolded: (op, feeSettings, fence, probe, parentTask, signal, onBuilt, payerBalance) =>
+				this.buildAndEstimateTxRequest(op, feeSettings, fence, { probe, parentTask, signal, onBuilt, payerBalance }),
 			buildForDiscovery: async (op, method, fence, onBuilt) => {
 				const sendOp = op as SendTransactionOperation
 				// An app's private call may read its gas settings, so discovery simulates with its priority too.
-				const { txRequest, node, pxe, account, scopes, network, txCalls } = await this.txBuilder.buildStandard(
+				const { txRequest, node, pxe, account, scopes, accountScopes, network, txCalls } = await this.txBuilder.buildStandard(
 					op,
 					fence,
 					method,
@@ -527,23 +541,50 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 					appPriorityOf(sendOp.fee),
 				)
 				await onBuilt?.(txCalls)
-				return { txRequest, node, pxe, account, scopes, network }
+				return { txRequest, node, pxe, account, scopes, accountScopes, network }
 			},
 		})
+		const buildAndEstimateValidated: DappSendEstimationDeps["buildAndEstimateValidated"] = (
+			op,
+			feeSettings,
+			fence,
+			parentTask,
+			signal,
+			onBuilt,
+			observer,
+		) => this.buildAndEstimateTxRequest(op, feeSettings, fence, { parentTask, signal, onBuilt, observer })
+		// No spread of `shared`: the estimation gets the reads it names, never a send's.
+		const estimation = new DappSendEstimation({
+			getActiveProfile: shared.getActiveProfile,
+			captureExecutionFence: shared.captureExecutionFence,
+			getNetwork: shared.getNetwork,
+			getPendingForAccount: shared.getPendingForAccount,
+			readPublicStorageOnce: shared.readPublicStorageOnce,
+			peekPublicFeeJuice: shared.peekPublicFeeJuice,
+			rereadPublicFeeJuice: shared.rereadPublicFeeJuice,
+			planner: this.planner,
+			txBuilder: this.txBuilder,
+			estimateWithDiscovery,
+			buildAndEstimateValidated,
+			sequenceEpoch: (chainId, account) => this.sendSequencer.epoch({ chainId, account }),
+			chainTip: this.chainTipGate,
+			operationEstimateReuse: this.operationEstimateReuse,
+			previewSnapshots: this.previewSnapshots,
+			logDebug: (msg, ...rest) => this.logDebug(msg, ...rest),
+		})
+		this.dappSendEstimation = estimation
 		this.dappSendExecutor = new DappSendExecutor({
 			...shared,
 			planner: this.planner,
-			txBuilder: this.txBuilder,
 			coordinator: this.coordinator,
 			estimateWithDiscovery,
+			estimation,
 			operationEstimateReuse: this.operationEstimateReuse,
 			previewSnapshots: this.previewSnapshots,
-			sequenceEpoch: (chainId, account) => this.sendSequencer.epoch({ chainId, account }),
 			lane: this.lane,
 			sequencer: this.sendSequencer,
 			chainTip: this.chainTipGate,
-			buildAndEstimateValidated: (op, feeSettings, fence, parentTask, signal, onBuilt, observer) =>
-				this.buildAndEstimateTxRequest(op, feeSettings, fence, parentTask, signal, undefined, undefined, onBuilt, observer),
+			buildAndEstimateValidated,
 			protocolSponsorAddress: async (chainId) => (await this.fpcService.getOrComputeProtocolAddresses(chainId)).sponsored,
 			recordPendingAuthwits: (...args) => this.authRegistryService.recordPendingAuthwits(...args),
 			noteSent: (chainId, account, txHash, calls) =>
@@ -781,7 +822,7 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 	): Promise<TransferFeeEstimate> {
 		await this.ensureInitialized()
 		return this.withEstimateAdmission(estimateToken, flowKey ?? "wallet", (signal) =>
-			this.dappSendExecutor.estimateOperationFee(operation, operation.feeSettings, signal),
+			this.dappSendEstimation.estimateOperationFee(operation, operation.feeSettings, signal),
 		)
 	}
 
@@ -795,7 +836,7 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 		await this.ensureInitialized()
 		return this.refusalBound(interactionId, "fee estimate", () =>
 			this.withStoredRequestSlot(interactionId, index, feeSettings, estimateToken, flowKey ?? "op", (operation, signal) =>
-				this.dappSendExecutor.estimateOperationFee(operation, feeSettings, signal, { interactionId, index }),
+				this.dappSendEstimation.estimateOperationFee(operation, feeSettings, signal, { interactionId, index }),
 			),
 		)
 	}
@@ -809,7 +850,7 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 		await this.ensureInitialized()
 		return this.refusalBound(interactionId, "authwit preview", () =>
 			this.withStoredRequestSlot(interactionId, index, undefined, estimateToken, flowKey ?? "op", (operation, signal) =>
-				this.dappSendExecutor.previewOperationAuthwits(operation, { interactionId, index }, signal),
+				this.dappSendEstimation.previewOperationAuthwits(operation, { interactionId, index }, signal),
 			),
 		)
 	}
@@ -963,6 +1004,7 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 		authorizedFence?: ExecutionFence,
 	): Promise<OperationResult[]> {
 		await this.ensureInitialized()
+		const owner = await this.batchOwner(authorizedFence, parentTask)
 		if (operations.some((op) => BROADCASTING_OPERATION_KINDS.has(op.kind))) await this.legal.assertCurrent()
 		if (origin.type === OriginType.DAPP && !authorizedFence && operations.some((op) => FENCED_OPERATION_KINDS.has(op.kind))) {
 			throw new Error("a dApp send requires the fence of the session that authorized it")
@@ -983,7 +1025,7 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 			const content = new ExecuteOperationContent(operation.kind, this.planner.extractPrimaryMethod(operation))
 			const operationTask = parentTask
 				? parentTask.startSubtask(content)
-				: this.taskService.startNewTask(content, undefined, origin, hooks?.walletTraceId)
+				: this.taskService.startNewTask(owner, content, origin, hooks?.walletTraceId)
 
 			try {
 				const result = await this.dispatchOperation(
@@ -1001,16 +1043,31 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 				results.push({ status: "ok", result })
 			} catch (error) {
 				const classified = classifyOperationCatch(error, operationTask, getErrorMessage)
-				this.logOperationOutcome(traceId, operation.kind, classified, tag)
+				this.logOperationOutcome(traceId, operation.kind, classified, error, tag)
 				results.push(classified)
 			}
 		}
 		return results
 	}
 
+	/** The profile a batch's root tasks belong to: its fence's, else the one active at entry, read once
+	 *  before the Terms check. A batch under a parent creates no root. */
+	private async batchOwner(authorizedFence?: ExecutionFence, parentTask?: WrappedTask): Promise<string | undefined> {
+		if (authorizedFence) return authorizedFence.profileId
+		if (parentTask) return undefined
+		return (await this.profileService.getActiveProfile())?.id
+	}
+
 	/** Level by reach: a Terms, scope, argument, capacity or unsupported-method refusal is expected,
-	 *  and a connected dApp can repeat any of them, so at `error` they would fill every user's log buffer. */
-	private logOperationOutcome(traceId: string, kind: Operation["kind"], classified: CancelOrFailResult, tag: unknown[]): void {
+	 *  and a connected dApp can repeat any of them, so at `error` they would fill every user's log buffer.
+	 *  A failure logs its error's class only: a contract chooses the text, which stays on the failed task. */
+	private logOperationOutcome(
+		traceId: string,
+		kind: Operation["kind"],
+		classified: CancelOrFailResult,
+		error: unknown,
+		tag: unknown[],
+	): void {
 		if (classified.status === "cancelled") {
 			this.logInfo(`[${traceId}] executeOperations: ${kind} cancelled by user`, ...tag)
 		} else if (classified.code === TermsAcceptanceRequiredError.CODE) {
@@ -1024,7 +1081,7 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 		} else if (classified.code === UnsupportedMethodError.CODE) {
 			this.logDebug(`[${traceId}] executeOperations: ${kind} refused: unsupported method`, ...tag)
 		} else {
-			this.logError(`[${traceId}] executeOperations: ${kind} failed:`, classified.error, ...tag)
+			this.logError(`[${traceId}] executeOperations: ${kind} failed`, { errorName: failureName(error) }, ...tag)
 		}
 	}
 
@@ -1225,12 +1282,7 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 		inputOp: FeeStrategyContext["op"],
 		feeSettings: FeeSettings,
 		fence: ExecutionFence,
-		parentTask?: WrappedTask,
-		signal?: AbortSignal,
-		probe?: DiscoveryProbe,
-		fpc?: Fpc,
-		onBuilt?: OnBuilt,
-		observer?: DiscoveryProbe,
+		run: RunOptions = {},
 	): Promise<FeeEstimate> {
 		// Clone the op + its actions array. fjwc / fpc branches mutate
 		// `op.actions` (unshift / splice) to prepend fee payloads; leaking
@@ -1243,19 +1295,34 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 		if (!strategy) {
 			throw new Error("Invalid fee payment method")
 		}
+		const reads = new RunReads()
 		const ctx: FeeStrategyContext = {
 			op,
 			fence,
 			feeSettings,
 			feeMultiplier,
 			gasPadding,
-			parentTask,
-			signal,
-			probe,
-			observer,
-			fpc,
-			onBuilt,
+			parentTask: run.parentTask,
+			signal: run.signal,
+			probe: run.probe,
+			observer: run.observer,
+			fpc: run.fpc,
+			onBuilt: run.onBuilt,
+			reads,
+			payerBalance: run.payerBalance,
 		}
-		return strategy.buildAndEstimate(ctx)
+		try {
+			return await strategy.buildAndEstimate(ctx)
+		} finally {
+			reads.close()
+		}
 	}
+}
+
+/** What one strategy run carries besides its operation, fee choice and fence. */
+type RunOptions = Pick<FeeStrategyContext, "parentTask" | "signal" | "probe" | "fpc" | "onBuilt" | "observer" | "payerBalance">
+
+/** A contract revert keeps `Error`'s name, and the minifier mangles class names, so it is named here. */
+function failureName(error: unknown): string {
+	return error instanceof SimulationError ? "SimulationError" : errorName(error)
 }

@@ -13,6 +13,9 @@ import { REPO_ROOT } from "../scripts/summary"
 // Wire shapes as `https://aztec-testnet.drpc.org` sends them (6.0.0): chain 685146337.
 const NODE_INFO = { nodeVersion: "6.0.0", l1ChainId: 11155111, rollupVersion: 679261766, enr: "enr:-My4QPYl" }
 const CHAIN = 685146337
+// The identity `https://aztec-mainnet.drpc.org` answers (6.1.0): chain 2070860441.
+const MAINNET_INFO = { nodeVersion: "6.1.0", l1ChainId: 1, rollupVersion: 2070860440 }
+const MAINNET = 2070860441
 const BLOCK = 4926
 const CLASS = BUNDLED_TOKEN_CLASS_IDS[0]
 const OTHER_CLASS = `0x${"2".repeat(64)}`
@@ -145,6 +148,43 @@ describe("the live check", () => {
 		const { ok, results } = await rows(list, node(list))
 		expect(results).toEqual(["matches", "not checked: no node read for chain 1"])
 		expect(ok).toBe(false)
+	})
+
+	describe("with a node per chain", () => {
+		const TESTNET_URL = "https://testnet.example"
+		const MAINNET_URL = "https://mainnet.example"
+		const list = [token(1), token(2, { chainId: MAINNET }), token(3)]
+		const testnet = () => node(list)
+		const mainnet = (info: object) => node(list, (c) => (c.method === "aztec_getNodeInfo" ? result(info) : undefined))
+		const routed = (nodes: Record<string, { io: LiveCheckIO }>): LiveCheckIO => ({
+			fetch: ((url: string, init?: RequestInit) => nodes[url].io.fetch(url, init)) as typeof fetch,
+			deadline: new AbortController().signal,
+		})
+		const contractsRead = (n: { calls: Call[] }) => n.calls.filter((c) => c.method === "aztec_getContract").map((c) => c.params[0])
+		const resultsOf = (text: string) =>
+			text
+				.split("\n")
+				.filter((line) => /^\| \d/.test(line))
+				.map((line) => line.split(" | ").at(-1)?.replace(/ \|$/, ""))
+
+		test("reads each entry from the node that names its chain, and from no other", async () => {
+			const [t, m] = [testnet(), mainnet(MAINNET_INFO)]
+			const { text, ok } = await liveCheck(list, [TESTNET_URL, MAINNET_URL], routed({ [TESTNET_URL]: t, [MAINNET_URL]: m }))
+			expect(resultsOf(text)).toEqual(["matches", "matches", "matches"])
+			expect(ok).toBe(true)
+			expect([contractsRead(t), contractsRead(m)]).toEqual([[hex(1), hex(3)], [hex(2)]])
+		})
+
+		test("a node that names another chain reads none of the entries it was meant for", async () => {
+			const [t, m] = [testnet(), mainnet(NODE_INFO)]
+			const { text, ok } = await liveCheck(list, [TESTNET_URL, MAINNET_URL], routed({ [TESTNET_URL]: t, [MAINNET_URL]: m }))
+			expect(resultsOf(text)).toEqual(["matches", `not checked: no node read for chain ${MAINNET}`, "matches"])
+			expect(ok).toBe(false)
+			expect(text).toContain(
+				`- https\\:\\/\\/mainnet\\.example: l1ChainId 11155111, rollupVersion 679261766, version 6.0.0, block 4926: chain ${CHAIN}`,
+			)
+			expect([contractsRead(t), contractsRead(m)]).toEqual([[hex(1), hex(3)], []])
+		})
 	})
 
 	test.each<[string, Answer]>([

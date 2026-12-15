@@ -61,11 +61,13 @@ import type { AccountFeePaymentMethodOptions } from "@aztec-labs/entrypoints/acc
 import type { IAccountContract, PartialGasSettingsRPC } from "@nulo/aztec-runtime/account"
 import { assertLiveChainIdentity, chainInfoFrom } from "@nulo/aztec-runtime/utils"
 import type { AuthRegistryService } from "@/wallet/services/auth-registry/service"
-import { networkInfoFrom, type NetworkService, type Network } from "@/wallet/services/network/service"
+import type { NetworkService, Network } from "@/wallet/services/network/service"
+import { networkInfoFrom } from "@/wallet/services/network/spec"
 import type { ExecutionFence } from "@/wallet/services/profile/profile-deletion-state"
 import type { ProfileService } from "@/wallet/services/profile/service"
 import type { IPXE, PxeServiceClient } from "@/wallet/services/pxe/client"
-import { StepContent, type TaskService, type WrappedTask } from "@/wallet/services/task/service"
+import type { TaskService, WrappedTask } from "@/wallet/services/task/service"
+import { StepContent } from "@/wallet/services/task/spec"
 import type { TxCall } from "@/wallet/services/transaction/service"
 import { wireTitle } from "@/utils/primary-method"
 import { getAuthRegistryAddress, getSetAuthorizedFn, getSetAuthorizedSelector } from "@/wallet/utils/auth-registry"
@@ -79,6 +81,7 @@ import {
 	requireArtifact,
 } from "./contract-resolver"
 import { fenceChecks } from "./execution-coordinator"
+import type { RunReads } from "./run-reads"
 import type { Action, AuthwitContent, AztecSendTxOperation } from "./spec"
 import { EXECUTION_SERVICE_NAME } from "./spec"
 
@@ -92,6 +95,9 @@ export interface BuiltStandardTx {
 	network: Network
 	/** The private-state scopes every simulation and the proof of this build run under (`sendScopes`). */
 	scopes: AztecAddress[]
+	/** The wallet's accounts among `scopes`, the sender first: the only scopes a discovery run may
+	 *  stub, since a stub replaces the scope's own contract code with the account stub. */
+	accountScopes: AztecAddress[]
 	/** The EXACT chain-identity pair the build asserted and signed under —
 	 *  consumers snapshotting chain identity must use THIS, never refetch
 	 *  (a refetch after an endpoint flip would bind the snapshot to a chain
@@ -119,9 +125,9 @@ export interface BuiltStandardTx {
 /** NO_FROM (DefaultEntrypoint) variant — no account nonce exists on that path. */
 export type BuiltNoFromTx = Omit<BuiltStandardTx, "nonce" | "scopes">
 
-/** The account, then each additional scope once. The bridge has admitted each as a session account,
- *  so the parse trusts it; discovery, sizing and proving read this one set, or a note one needs is
- *  missing from another. */
+/** The account, then each additional scope once. The bridge has admitted each as a session account or
+ *  a contract the app registered with its key, so the parse trusts it; discovery, sizing and proving
+ *  read this one set, or a note one needs is missing from another. */
 export function sendScopes(account: AztecAddress, additionalScopes: unknown): AztecAddress[] {
 	const scopes = new Map([[account.toString(), account]])
 	for (const scope of Array.isArray(additionalScopes) ? additionalScopes : []) {
@@ -162,12 +168,13 @@ export class TxRequestBuilder {
 		feePaymentMethod: AccountFeePaymentMethodOptions,
 		parentTask?: WrappedTask,
 		gasSettings?: PartialGasSettingsRPC,
+		reads?: RunReads,
 	): Promise<BuiltStandardTx> {
 		const step = new StepContent("Processing transaction")
-		const task = parentTask ? parentTask.startSubtask(step) : this.taskService.startNewTask(step)
+		const task = parentTask ? parentTask.startSubtask(step) : this.taskService.startNewTask(fence.profileId, step)
 
 		try {
-			const ctx = await this.resolveBuildContext(op, fence)
+			const ctx = await this.resolveBuildContext(op, fence, reads, gasSettings)
 			const { account, nodeInfo, instances, artifacts } = ctx
 			const collected = newCollectedActions()
 
@@ -249,8 +256,8 @@ export class TxRequestBuilder {
 			}
 
 			const scopes = sendScopes(account.address, op.opts?.additionalScopes)
-			await this.registerScopeContracts(fence, ctx.network.chainId, ctx.pxe, account.address, scopes)
-			const result = { ...(await this.finalizeStandardBuild(ctx, feePaymentMethod, gasSettings, collected)), scopes }
+			const accountScopes = await this.registerScopeContracts(fence, ctx.network.chainId, ctx.pxe, account.address, scopes)
+			const result = { ...(await this.finalizeStandardBuild(ctx, feePaymentMethod, gasSettings, collected)), scopes, accountScopes }
 			task.complete()
 			return result
 		} catch (error) {
@@ -267,39 +274,55 @@ export class TxRequestBuilder {
 	private async resolveBuildContext(
 		op: { networkId: string; accountAddress: string; actions: Action[] },
 		fence: ExecutionFence,
+		reads?: RunReads,
+		gasSettings?: PartialGasSettingsRPC,
 	): Promise<BuildContext> {
 		await this.profileService.assertFence(fence)
 		const network = await this.networkService.getNetwork(op.networkId)
 		const account = await this.resolveAccount(fence, network.chainId, op.accountAddress)
-		const node = await this.networkService.getNode(network.chainId)
+		const live = await this.networkService.getNode(network.chainId)
 		const pxe = this.pxeService.getPXE(networkInfoFrom(network))
 
-		const nodeInfo = await node.getNodeInfo()
+		const nodeInfo = await live.getNodeInfo()
 		assertLiveChainIdentity(network, nodeInfo)
 		const contracts = this.resolver.extractContracts(op.actions)
 		const instances = await this.resolver.resolveInstances(pxe, contracts)
-		const artifacts = await this.resolver.resolveArtifacts(pxe, instances)
+		// After the assert and the instance lookup: an endpoint this build refuses, or a request
+		// naming a contract this wallet never registered, causes none of the build's other reads.
+		// A caller's own fee cap means the build reads no minimum fee, so none is read ahead.
+		const ahead = { account, contracts: calledContracts(op.actions), minFees: !gasSettings?.maxFeesPerGas }
+		const node = reads ? reads.forBuild(live, ahead) : live
+		const artifacts = await this.resolver.resolveArtifacts(pxe, instances, reads)
 
 		await this.resolver.ensureContractsRegistered(pxe, instances, artifacts, {
 			onRegister: () => this.log("Register contract"),
 		})
-		return { network, account, node, pxe, nodeInfo, instances, artifacts }
+		return { network, account, node, live, pxe, nodeInfo, instances, artifacts }
 	}
 
-	/** Discovery stubs every scope account, and a stub runs on the account's registered contract
-	 *  instance; the sender's is registered by its own build. */
+	/** Discovery stubs every wallet account among the scopes, and a stub runs on the account's
+	 *  registered contract instance; the sender's is registered by its own build. A scope with no
+	 *  account row is a contract its app registered with its key, which the build leaves as the app
+	 *  registered it. Returns the wallet accounts among `scopes`, the sender first. */
 	private async registerScopeContracts(
 		fence: ExecutionFence,
 		chainId: number,
 		pxe: IPXE,
 		sender: AztecAddress,
 		scopes: readonly AztecAddress[],
-	): Promise<void> {
+	): Promise<AztecAddress[]> {
+		const accounts = [sender]
 		for (const scope of scopes) {
 			if (scope.toString() === sender.toString()) continue
+			const row = await this.accountService.getAccount(fence.profileId, chainId, scope.toString())
+			// A deleted profile's rows read as absent, which must never pass for a keyed contract.
+			fenceChecks(this.profileService, fence).assertLive()
+			if (!row) continue
 			const account = await this.resolveAccount(fence, chainId, scope.toString())
 			await account.ensureContractRegistered(pxe)
+			accounts.push(scope)
 		}
+		return accounts
 	}
 
 	/** Account lookups read the keys of whichever session is live when they run, so the fence is
@@ -341,7 +364,7 @@ export class TxRequestBuilder {
 		feePaymentMethod: AccountFeePaymentMethodOptions,
 		gasSettings: PartialGasSettingsRPC | undefined,
 		collected: CollectedActions,
-	): Promise<Omit<BuiltStandardTx, "scopes">> {
+	): Promise<Omit<BuiltStandardTx, "scopes" | "accountScopes">> {
 		const { node, pxe, account, network, nodeInfo } = ctx
 		const { nonce, txCalls, pendingPublicAuthwits } = collected
 		// Per-BUILD cap (pre-send gate): block a grant that would push the account past the
@@ -373,7 +396,7 @@ export class TxRequestBuilder {
 		return {
 			txRequest,
 			initializesAccount: buildMeta.initializesAccount === true,
-			node,
+			node: ctx.live,
 			pxe,
 			account,
 			network,
@@ -436,7 +459,7 @@ export class TxRequestBuilder {
 	 *  references `window`). */
 	public async buildNoFrom(op: AztecSendTxOperation, fence: ExecutionFence, parentTask?: WrappedTask): Promise<BuiltNoFromTx> {
 		const step = new StepContent("Processing transaction")
-		const task = parentTask ? parentTask.startSubtask(step) : this.taskService.startNewTask(step)
+		const task = parentTask ? parentTask.startSubtask(step) : this.taskService.startNewTask(fence.profileId, step)
 
 		try {
 			this.log(`buildNoFrom: starting, accountAddress=${op.accountAddress}, networkId=${op.networkId}`)
@@ -459,7 +482,7 @@ export class TxRequestBuilder {
 			// Discovery stubs this account and each scope account, and the run executes them to check any
 			// authorization, each by its registered instance, which otherwise only a standard build registers.
 			await account.ensureContractRegistered(pxe)
-			await this.registerScopeContracts(
+			const accountScopes = await this.registerScopeContracts(
 				fence,
 				network.chainId,
 				pxe,
@@ -524,6 +547,7 @@ export class TxRequestBuilder {
 				node,
 				pxe,
 				account,
+				accountScopes,
 				network,
 				chainIdentity: { l1ChainId: nodeInfo.l1ChainId, rollupVersion: nodeInfo.rollupVersion },
 				txCalls,
@@ -552,7 +576,11 @@ type ResolvedArtifacts = Awaited<ReturnType<ContractResolver["resolveArtifacts"]
 type BuildContext = {
 	network: Network
 	account: IAccountContract
+	/** The node the build itself reads through: under a run, its reads were sent ahead. */
 	node: AztecNode
+	/** The node the built request carries. Never the build's own view: what reads after the build,
+	 *  a cap's minimum fee for one, asks the node then. */
+	live: AztecNode
 	pxe: IPXE
 	nodeInfo: NodeInfo
 	instances: ResolvedInstances
@@ -623,6 +651,16 @@ async function buildSetAuthorizedCall(messageHash: Fr): Promise<{ functionCall: 
 		functionCall,
 		txCall: { contract: getAuthRegistryAddress().toString(), method: fn.name, args: [messageHash, true] },
 	}
+}
+
+/** The contracts whose current class the action loop reads (`calledClassId`), each once. */
+function calledContracts(actions: readonly Action[]): string[] {
+	const called = new Set<string>()
+	for (const action of actions) {
+		if (action.kind === "call") called.add(action.contract)
+		else if (action.kind === "encoded_call") called.add(action.to)
+	}
+	return [...called]
 }
 
 /**

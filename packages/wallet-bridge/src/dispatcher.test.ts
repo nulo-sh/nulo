@@ -125,6 +125,7 @@ function makeSessionWriter(initial: IDappSessionRef) {
 			calls.setRejections.push(session.capabilityRejections ?? [])
 			return session
 		},
+		keyedRegistrationsOf: async () => [],
 	}
 	return { writer, calls }
 }
@@ -133,6 +134,7 @@ function makeSessionWriter(initial: IDappSessionRef) {
 const noSessionWriter: IDappSessionWriter = {
 	tryGetDappSessionByOriginAndChain: async () => null as unknown as IDappSessionRef,
 	applyCapabilityDecision: async () => null as unknown as IDappSessionRef,
+	keyedRegistrationsOf: async () => [],
 }
 
 const stubInteraction: IDappInteractionRunner = {
@@ -200,6 +202,26 @@ describe("dispatcher.requestCapabilities reject persistence", () => {
 		expect(calls.setRejections).toHaveLength(1)
 		const rejected = calls.setRejections[0]
 		expect(rejected.map((r) => r.capabilityType).sort()).toEqual(["contracts", "data"])
+		expect(calls.setGrants).toHaveLength(0)
+	})
+
+	test("a window its session's end closed records no rejection: nobody declined", async () => {
+		const { writer, calls } = makeSessionWriter(makeSession())
+		const session = new AbortController()
+		const dispatcher = makeDispatcher({
+			sessionWriter: writer,
+			interaction: {
+				requestCapabilities: async () => {
+					session.abort()
+					throw new UserRejectedError("The app was disconnected")
+				},
+			},
+		})
+
+		const manifest = withHeader({ capabilities: [{ type: "data", addressBook: true }] })
+		await expect(dispatcher.dispatch("requestCapabilities", [manifest], { ...ctx, sessionEnded: session.signal })).rejects.toThrow()
+
+		expect(calls.setRejections).toHaveLength(0)
 		expect(calls.setGrants).toHaveLength(0)
 	})
 
@@ -508,6 +530,7 @@ function makeGetAccountsDispatcher(opts: {
 	const sessionWriter: IDappSessionWriter = {
 		tryGetDappSessionByOriginAndChain: async () => opts.session,
 		applyCapabilityDecision: async (_id, decision) => applyDecisionTo(opts.session, decision),
+		keyedRegistrationsOf: async () => [],
 	}
 	const account: AccountFake = { provisionDefaultAccount: declineProvision, getAccounts: async () => opts.accounts ?? [] }
 	const cap = capturingLogger()
@@ -1764,6 +1787,7 @@ describe("dispatch() session lookup consolidation (TOCTOU defense)", () => {
 				session = applyDecisionTo(session as IDappSessionRef, decision)
 				return session
 			},
+			keyedRegistrationsOf: async () => [],
 		}
 		const setSession = (next: IDappSessionRef | null) => {
 			session = next
@@ -1967,6 +1991,46 @@ describe("dispatcher — scope-list field-diff re-consent (transaction/simulatio
 		})
 		await dispatcher2.dispatch("requestCapabilities", [withHeader({ capabilities: [{ type: "transaction", scope: [FJ] }] })], ctx)
 		expect(second.state.prompted).toBe(false)
+	})
+
+	describe("a pattern's additionalScopes", () => {
+		const E1 = `0x${"1e".repeat(32)}`
+		const E2 = `0x${"2e".repeat(32)}`
+		const claim = (additionalScopes?: "*" | string[]) => ({ ...CLAIM, ...(additionalScopes ? { additionalScopes } : {}) })
+
+		test.each([
+			["a held list naming every requested address covers it", [claim([E1, E2])], [claim([E1])], false],
+			["a held '*' list covers a requested list", [claim("*")], [claim([E1])], false],
+			["a held pattern without the field re-prompts", [claim()], [claim([E1])], true],
+			["a held list missing one address re-prompts", [claim([E2])], [claim([E1])], true],
+			["a held list re-prompts for a requested '*'", [claim([E1])], [claim("*")], true],
+		] as const)("%s", async (_label, held, requested, prompts) => {
+			const { writer } = makeSessionWriter(makeSession({ capabilityGrants: [txGrant([...held] as never)] }))
+			const { state, popup } = promptTracking([{ type: "transaction", scope: requested }])
+			const dispatcher = makeDispatcher({ sessionWriter: writer, interaction: { requestCapabilities: popup } })
+			await dispatcher.dispatch(
+				"requestCapabilities",
+				[withHeader({ capabilities: [{ type: "transaction", scope: requested }] })],
+				ctx,
+			)
+			expect(state.prompted).toBe(prompts)
+		})
+
+		test("a held '*' scope re-prompts for a pattern that asks for one, and the answer carries the field", async () => {
+			const { writer } = makeSessionWriter(
+				makeSession({ capabilityGrants: [{ capability: { type: "transaction", scope: "*" }, grantedAt: 1 }] }),
+			)
+			const requested = [claim([E1])]
+			const { state, popup } = promptTracking([{ type: "transaction", scope: requested }])
+			const dispatcher = makeDispatcher({ sessionWriter: writer, interaction: { requestCapabilities: popup } })
+			const answer = await dispatcher.dispatch(
+				"requestCapabilities",
+				[withHeader({ capabilities: [{ type: "transaction", scope: requested }] })],
+				ctx,
+			)
+			expect(state.prompted).toBe(true)
+			expect(JSON.stringify(answer)).toContain(`"additionalScopes":["${E1}"]`)
+		})
 	})
 
 	test("coverage mirrors enforcement: split-across-grants does NOT count as covered", async () => {
@@ -4138,11 +4202,12 @@ describe("dispatcher — a chain the wallet does not serve answers CHAIN_NOT_SUP
 	})
 })
 
-describe("dispatcher — the request's trace id", () => {
+describe("dispatcher — the request's trace id and its session's end", () => {
 	const ACCOUNT = wireAddress("0a")
 	const TOKEN = wireAddress("0b")
 	const OTHER = wireAddress("0c")
-	const traced = { ...ctx, walletTraceId: "1a2b3c4d" }
+	const ended = new AbortController().signal
+	const traced = { ...ctx, walletTraceId: "1a2b3c4d", sessionEnded: ended }
 	const GRANTS = [
 		{ capability: { type: "accounts", canGet: true, canCreateAuthWit: true }, grantedAt: 1 },
 		{ capability: { type: "transaction", scope: "*" }, grantedAt: 1 },
@@ -4158,6 +4223,10 @@ describe("dispatcher — the request's trace id", () => {
 			execute: async (_params, _token, hooks) => {
 				seen.push({ via: "window", hooks })
 				return [{ status: "ok", result: "0xtx" }] as never
+			},
+			requestCapabilities: async (_params, _token, hooks) => {
+				seen.push({ via: "window", hooks })
+				throw new Error("window closed")
 			},
 		}
 		const execution: IExecutionRunner = {
@@ -4192,6 +4261,8 @@ describe("dispatcher — the request's trace id", () => {
 		expect(h.seen).toHaveLength(1)
 		expect(h.seen[0].via).toBe(via)
 		expect(h.seen[0].hooks?.walletTraceId).toBe("1a2b3c4d")
+		// Every window a call opens ends with its session; a call that opens none needs no end.
+		expect(h.seen[0].hooks?.sessionEnded).toBe(via === "window" ? ended : undefined)
 		// The baton release stays sendTx's; the journal callback goes only where a row is written.
 		expect(h.seen[0].hooks?.onExecutionEnqueued).toBe(method === "sendTx" ? enqueued : undefined)
 		const writesRow = method === "sendTx" || method === "grantPublicAuthwit"
@@ -4202,5 +4273,15 @@ describe("dispatcher — the request's trace id", () => {
 		const h = harness()
 		await h.dispatcher.dispatch("batch", [[{ name: "simulateTx", args: [wirePayload([]), { from: ACCOUNT }] }]], traced, top)
 		expect(h.seen).toEqual([{ via: "runner", hooks: { walletTraceId: "1a2b3c4d" } }])
+	})
+
+	test.each([
+		["on its own", (manifest: unknown) => ["requestCapabilities", [manifest]] as const],
+		["as a batch leg", (manifest: unknown) => ["batch", [[{ name: "requestCapabilities", args: [manifest] }]]] as const],
+	])("requestCapabilities %s hands its window ctx.sessionEnded", async (_name, call) => {
+		const h = harness()
+		const [method, args] = call(withHeader({ capabilities: [{ type: "data", addressBook: true }] }))
+		await expect(h.dispatcher.dispatch(method, [...args], traced, top)).rejects.toThrow("window closed")
+		expect(h.seen).toEqual([{ via: "window", hooks: { sessionEnded: ended } }])
 	})
 })

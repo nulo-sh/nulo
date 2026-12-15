@@ -232,6 +232,7 @@ async function refuse(
 			capabilityRejections: [],
 			dappMetadata: { name: "Example Dapp" },
 		}),
+		keyedRegistrationsOf: async () => [],
 	}
 	const account = makeAccountStub([ACCOUNT])
 	const { deps, journal, networkSvc } = makeDeps({ dappSession: stored as never, account: account as never })

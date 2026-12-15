@@ -21,10 +21,11 @@ import AccountSelectRow from "./AccountSelectRow.vue"
 import PermissionGroup from "./PermissionGroup.vue"
 
 /** Utils */
-import { JobCancelledError } from "@nulo/extension-messaging/errors"
 import { formatCaipAccount } from "@/wallet/utils/caip"
 import { requireNetwork } from "@/utils/core"
 import { copyWithToast } from "@/utils/clipboard"
+import { getNetworkName } from "@/components/ui/utils"
+import { retiredChain } from "@/utils/chain-ids"
 import { buildCapabilityItems, buildGrant, type CapabilityWindowParams, currentLine, type WindowRow } from "./build-items"
 import { resolveDappChain } from "./chain-mismatch"
 import { buildDetailsTable } from "./details-table"
@@ -82,6 +83,13 @@ const dappChain = computed(() =>
 	payload.value ? resolveDappChain(payload.value.session.chainId, appStore.networks, appStore.network?.chainId) : undefined,
 )
 const chainName = computed(() => dappChain.value?.name ?? "this network")
+// With no row for the app's chain the window has nothing to switch to, and the wallet refuses the
+// app's requests there, so the banner warns instead of inviting.
+const unservedChainTitle = computed(() => {
+	const chain = dappChain.value
+	if (!chain || chain.network) return undefined
+	return retiredChain(chain.chainId) ? `${chain.name} has been retired` : `No network for ${chain.name}`
+})
 const isSwitching = ref(false)
 // The chain the user switched to from THIS window. The done banner shows only while it is still
 // the active one; a later switch elsewhere brings the invitation back.
@@ -124,12 +132,14 @@ const {
 	closeWindow,
 	endAndClose,
 	onActiveProfileChanged,
+	settleResolveError,
 	stripStatus,
 	processingError,
 	setError,
 	clearError,
 } = useDappApprovalWindow({
 	profile,
+	requestId,
 	isInteractionCancelled,
 	isLoading,
 	connectServices: () => {
@@ -214,6 +224,8 @@ const heldCount = computed(() => rows.value.filter((row) => !row.isNew).length)
 
 const asksForMore = computed(() => heldCount.value > 0)
 const confirmWord = computed(() => (asksForMore.value ? "Allow" : "Grant access"))
+// The no-network warning opens on what the confirm button does, in the button's own word.
+const CONFIRMING = { Allow: "Allowing", "Grant access": "Granting access" } as const
 
 const setSwitch = (key: string, on: boolean) => {
 	const row = rows.value.find((candidate) => candidate.isNew && candidate.entry.key === key)
@@ -322,14 +334,10 @@ const approve = async () => {
 		})
 		closeWindow(true)
 	} catch (error) {
-		if (error instanceof JobCancelledError) {
-			// A raced approve refused service-side (the dApp cancelled first):
-			// the refusal IS the cancelled state — overlay, not an error banner.
-			isInteractionCancelled.value = true
-		} else {
+		settleResolveError(error, () => {
 			console.error("Capabilities approve failed", { error })
 			setError("Something went wrong")
-		}
+		})
 	} finally {
 		isLoading.value = false
 	}
@@ -388,7 +396,7 @@ onUnmounted(disposeWindow)
 					data-testid="cap-chain-banner"
 					:data-state="chainBannerState"
 					:class="$style.chain_banner"
-					:variant="chainBannerState === 'switched' ? 'done' : 'info'"
+					:variant="chainBannerState === 'switched' ? 'done' : unservedChainTitle ? 'warning' : 'info'"
 					direction="vertical"
 					wide
 					:action="
@@ -398,8 +406,12 @@ onUnmounted(disposeWindow)
 					"
 				>
 					<template v-if="chainBannerState === 'switched'" #title>Wallet switched to {{ dappChain.name }}</template>
+					<template v-else-if="unservedChainTitle" #title>{{ unservedChainTitle }}</template>
 					<template v-else #title>Connecting on {{ dappChain.name }}</template>
 					<template v-if="chainBannerState === 'switched'" #description>Balances and activity now follow {{ dappChain.name }}.</template>
+					<template v-else-if="unservedChainTitle" #description>
+						{{ CONFIRMING[confirmWord] }} saves these permissions, but your wallet refuses this app's requests there. Reject, then switch the app to another network if it offers one.
+					</template>
 					<template v-else #description>
 						Your wallet is on {{ appStore.network?.name }}. {{ confirmWord }} as is, or switch to see {{ dappChain.name }} balances.
 					</template>
@@ -416,6 +428,7 @@ onUnmounted(disposeWindow)
 							v-for="acc in availableAccounts"
 							:key="acc.address"
 							:account="acc"
+							:chainName="getNetworkName(acc.chainId, appStore.networks)"
 							:selected="isAccountSelected(acc)"
 							:locked="isAccountGranted(acc)"
 							:alias="accountAliases[formatCaipAccount(acc.chainId, acc.address)]"
