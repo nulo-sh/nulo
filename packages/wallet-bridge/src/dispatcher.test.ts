@@ -16,6 +16,7 @@ import {
 import { Fr } from "@aztec-labs/foundation/curves/bn254"
 import { STANDARD_AUTH_REGISTRY_ADDRESS } from "@aztec-labs/standard-contracts/auth-registry/constants"
 import { NoUsableAccountError } from "./account-resolution"
+import { applyCapabilityDecisionTo } from "./capability-decision"
 import { dataFieldsCovered, projectKnownCapability, ungrantedAccounts, unwrapOperationResult, WalletSdkDispatcher } from "./dispatcher"
 import type { Capability, DataCapability, GrantedCapabilityRecord, RejectedCapabilityRecord } from "./capabilities"
 import type { CapabilityParams, CapabilityResult } from "./dapp-interaction-protocol"
@@ -34,38 +35,15 @@ import type {
 	ITokenRegistryReader,
 } from "./services-contract"
 
-/** Shared fake of the real DappSessionService.applyCapabilityDecision merge: deltas merged
- *  against the LATEST row. Returns the new row. */
+/** The real writer's rule (`applyCapabilityDecisionTo`) over an in-memory row: the decision joins
+ *  the LATEST row. Returns the new row. */
 function applyDecisionTo(session: IDappSessionRef, decision: CapabilityDecision): IDappSessionRef {
-	const held = new Set((session.capabilityGrants ?? []).map((g) => g.capability.type as string))
-	const revoked = (decision.requiresGrant ?? []).find((type) => !held.has(type))
-	if (revoked !== undefined) throw new CapabilityNotGrantedError(revoked)
-	const next = { ...session } as IDappSessionRef & {
-		accounts: string[]
-		accountAliases?: Record<string, string>
-		capabilityGrants?: GrantedCapabilityRecord[]
-		capabilityRejections?: RejectedCapabilityRecord[]
-		authorizationsWithoutAsking?: unknown
-	}
-	if (decision.addAccounts.length > 0) next.accounts = [...new Set([...(next.accounts ?? []), ...decision.addAccounts])]
-	if (Object.keys(decision.aliasPatch).length > 0) next.accountAliases = { ...next.accountAliases, ...decision.aliasPatch }
-	const replaceSet = new Set(decision.replaceTypes)
-	next.capabilityGrants = [...(next.capabilityGrants ?? []).filter((g) => !replaceSet.has(g.capability.type)), ...decision.grantRecords]
-	const touched = new Set<string>([...decision.approvedTypes, ...decision.rejectedTypes])
-	next.capabilityRejections = [
-		...(next.capabilityRejections ?? []).filter((r) => !touched.has(r.capabilityType)),
-		...decision.rejectedTypes.map((t) => ({ capabilityType: t, rejectedAt: Date.now() })),
-	]
-	if (decision.authorizations === null) next.authorizationsWithoutAsking = undefined
-	if (decision.authorizations) next.authorizationsWithoutAsking = decision.authorizations
-	const accounts = next.capabilityGrants.find((g) => g.capability.type === "accounts")?.capability as { canCreateAuthWit?: boolean }
-	if (accounts?.canCreateAuthWit !== true) next.authorizationsWithoutAsking = undefined
-	return next
+	return { ...session, ...applyCapabilityDecisionTo(session, decision, Date.now()) } as IDappSessionRef
 }
 import type { IDappSessionRef, INetworkRef } from "./session-types"
 import { LogLevel, type ILogger } from "@nulo/wallet-core/logger"
 import { DAPP_SELF_PAY_FEATURE, WALLET_FEATURES } from "./wallet-features"
-import { onWire, wireAddress, wireCall, wirePayload, withHeader } from "./testing/wire"
+import { onWire, selectAll, wireAddress, wireCall, wirePayload, withHeader } from "./testing/wire"
 
 type AccountFake = IAccountReader & IAccountProvisioner
 /** The wallet declining to provision (its no-op branch) — fixtures that list no accounts stay empty. */
@@ -119,7 +97,7 @@ function makeSessionWriter(initial: IDappSessionRef) {
 			session = applyDecisionTo(session, decision)
 			// Mirror the merged session onto the call trackers the tests assert on. A
 			// decision that changes no grants, such as a pure reject, records no grant write.
-			if (decision.grantRecords.length > 0 || decision.replaceTypes.length > 0) {
+			if (decision.additions.length > 0) {
 				calls.setGrants.push(session.capabilityGrants ?? [])
 			}
 			calls.setRejections.push(session.capabilityRejections ?? [])
@@ -698,15 +676,14 @@ describe("dispatcher.requestCapabilities — field-aware accounts diff", () => {
 			capabilityGrants: [{ capability: existingAccountsCap, grantedAt: 1 }],
 		})
 		const { writer } = makeSessionWriter(session)
-		// Popup returns ONLY the original `false` shape — simulating user deny on
-		// the upgrade. The bug pinned here is that the dApp would still see
-		// `canCreateAuthWit:true` in the wire response because the OLD code
-		// spread the REQUESTED cap shape, not the stored one.
+		// The person declines the upgrade. The bug pinned here is that the dApp would still see
+		// `canCreateAuthWit:true` in the wire response because the OLD code spread the REQUESTED cap
+		// shape, not the stored one.
 		const dispatcher = makeDispatcher({
 			sessionWriter: writer,
 			interaction: {
 				requestCapabilities: async () => {
-					return { granted: [{ type: "accounts", canGet: true, canCreateAuthWit: false }] } as CapabilityResult
+					return { granted: [] } as CapabilityResult
 				},
 			},
 		})
@@ -2208,7 +2185,7 @@ describe("dispatcher — the data answer comes from the stored grant", () => {
 
 	test("a field the person switched off is left out of the answer", async () => {
 		const { answer } = await answerOf(makeSession(), { type: "data", addressBook: true, privateEvents: { contracts: [A] } }, [
-			{ type: "data", privateEvents: { contracts: [A] } },
+			{ type: "data", privateEvents: true },
 		])
 		expect(answer).toEqual({ type: "data", addressBook: false, privateEvents: { contracts: [A] } })
 	})
@@ -2241,7 +2218,7 @@ function capabilityHarness(session: IDappSessionRef, answer?: (params: Capabilit
 		requestCapabilities: async (params: CapabilityParams) => {
 			seen.windows += 1
 			seen.params = params
-			return answer ? answer(params) : { granted: params.delta }
+			return answer ? answer(params) : { granted: selectAll(params.delta) }
 		},
 	}
 	const dispatcher = makeDispatcher({ interaction, sessionWriter: counted })
@@ -2347,8 +2324,8 @@ describe("dispatcher — the grant boundary", () => {
 		expect(JSON.stringify(h.seen.params?.manifest)).not.toContain("invented")
 		expect(await h.stored()).toEqual([
 			{ type: "accounts", canGet: true, canCreateAuthWit: false },
-			{ type: "transaction", scope: [{ contract: A, function: "transfer" }] },
 			{ type: "data", addressBook: true, privateEvents: { contracts: [A] } },
+			{ type: "transaction", scope: [{ contract: A, function: "transfer" }] },
 		])
 	})
 
@@ -2383,7 +2360,7 @@ describe("dispatcher — the grant boundary", () => {
 		const unknown = { type: "x-vendor" }
 		const h = capabilityHarness(makeSession())
 		await h.request([unknown, transaction])
-		expect(await h.stored()).toEqual([unknown, transaction])
+		expect(await h.stored()).toEqual([transaction, unknown])
 		await expect(h.request([transaction])).resolves.toMatchObject({ granted: [transaction] })
 		expect(h.seen.windows).toBe(1)
 	})
@@ -2393,7 +2370,7 @@ describe("dispatcher — the grant boundary", () => {
 		const decideBeside = (written: unknown) => {
 			const h = capabilityHarness(makeSession(), (params) => {
 				h.setRow({ capabilityGrants: [{ capability: written, grantedAt: 1 }] })
-				return { granted: params.delta }
+				return { granted: selectAll(params.delta) }
 			})
 			return { answer: h.request([transaction]), stored: h.stored }
 		}
@@ -2413,14 +2390,14 @@ describe("dispatcher — the grant boundary", () => {
 		expect(await h.stored()).toEqual([{ type: "accounts", canGet: true, canCreateAuthWit: true }])
 	})
 
-	test("an explicit accounts list survives", async () => {
+	test("an explicit accounts list survives beside `canCreateAuthWit`, as the items `createAuthWit` reads", async () => {
 		const accounts = [{ alias: "Main", item: A }, { item: B }]
 		const h = capabilityHarness(makeSession())
 		await h.request([{ type: "accounts", canGet: true, canCreateAuthWit: true, accounts }])
-		expect(await h.stored()).toEqual([{ type: "accounts", canGet: true, canCreateAuthWit: true, accounts }])
+		expect(await h.stored()).toEqual([{ type: "accounts", canGet: true, canCreateAuthWit: true, accounts: [{ item: A }, { item: B }] }])
 	})
 
-	test("valid wire strings pass unchanged, in the case sent", async () => {
+	test("valid wire strings reach the window in the case sent and are stored in normal form", async () => {
 		const requested = [
 			{
 				type: "transaction",
@@ -2436,7 +2413,18 @@ describe("dispatcher — the grant boundary", () => {
 		const h = capabilityHarness(makeSession())
 		await h.request(requested)
 		expect(h.seen.params?.delta).toEqual(requested)
-		expect(await h.stored()).toEqual(requested)
+		expect(await h.stored()).toEqual([
+			{ type: "contracts", contracts: [MIXED_CASE.toLowerCase(), BELOW_MODULUS.toLowerCase()], canRegister: true },
+			{ type: "contractClasses", classes: "*", canGetMetadata: true },
+			{ type: "data", privateEvents: { contracts: "*" } },
+			{
+				type: "transaction",
+				scope: [
+					{ contract: "*", function: "mint" },
+					{ contract: BELOW_MODULUS.toLowerCase(), function: "transfer" },
+				],
+			},
+		])
 	})
 
 	describe("a held contract in another case", () => {
@@ -2580,7 +2568,11 @@ describe("dispatcher — the grant boundary", () => {
 
 		test.each([
 			["private events row Off", [], { type: "data", addressBook: true, privateEvents: { contracts: [A] } }],
-			["private events row On", [request("*")], { type: "data", addressBook: true, privateEvents: { contracts: "*" } }],
+			[
+				"private events row On",
+				[{ type: "data", privateEvents: true }],
+				{ type: "data", addressBook: true, privateEvents: { contracts: "*" } },
+			],
 		])("held both, widened to any contract: %s", async (_name, granted, expected) => {
 			const h = capabilityHarness(held({ type: "data", addressBook: true, privateEvents: { contracts: [A] } }), () => ({ granted }))
 			const answer = (await h.request([request("*")])) as { granted: unknown[] }
@@ -2589,13 +2581,21 @@ describe("dispatcher — the grant boundary", () => {
 		})
 
 		test.each([
-			["address book On, private events Off", { type: "data", addressBook: true, privateEvents: { contracts: [A] } }],
-			["address book Off, private events On", { type: "data", privateEvents: { contracts: [A, B] } }],
-			["both Off", undefined],
-			["both On", { type: "data", addressBook: true, privateEvents: { contracts: [A, B] } }],
-		])("held private events only, both rows new: %s", async (_name, result) => {
+			[
+				"address book On, private events Off",
+				{ addressBook: true },
+				{ type: "data", addressBook: true, privateEvents: { contracts: [A] } },
+			],
+			["address book Off, private events On", { privateEvents: true }, { type: "data", privateEvents: { contracts: [A, B] } }],
+			["both Off", undefined, undefined],
+			[
+				"both On",
+				{ addressBook: true, privateEvents: true },
+				{ type: "data", addressBook: true, privateEvents: { contracts: [A, B] } },
+			],
+		])("held private events only, both rows new: %s", async (_name, selected, result) => {
 			const heldCap: Capability = { type: "data", privateEvents: { contracts: [A] } }
-			const h = capabilityHarness(held(heldCap), () => ({ granted: result === undefined ? [] : [result] }))
+			const h = capabilityHarness(held(heldCap), () => ({ granted: selected === undefined ? [] : [{ type: "data", ...selected }] }))
 			await h.request([request([A, B])])
 			expect(await h.stored()).toEqual([result ?? heldCap])
 		})
@@ -2655,7 +2655,7 @@ describe("dispatcher — a declined type asked again", () => {
 			if (window === 1) await gates[0].promise
 			if (window === 2) await gates[1].promise
 			if (window === 2) return { granted: [] }
-			return window === 1 ? { granted: params.delta } : Promise.reject(new UserRejectedError("declined"))
+			return window === 1 ? { granted: selectAll(params.delta) } : Promise.reject(new UserRejectedError("declined"))
 		})
 		const first = h.request([{ type: "contractClasses", classes: [A], canGetMetadata: true }])
 		const second = h.request([{ type: "contractClasses", classes: [B], canGetMetadata: true }])
@@ -2853,7 +2853,7 @@ describe("dispatcher — the authorizations consent in requestCapabilities", () 
 		["absent", undefined, [accounts, listed(A)], listed(A, B), undefined],
 	])("the window's %s reaches the decision as the consent the snapshot gives", async (_n, value, held, request, expected) => {
 		const h = capabilityHarness(holding(held as Capability[]), (params) => ({
-			granted: params.delta,
+			granted: selectAll(params.delta),
 			authorizationsWithoutAsking: value as boolean,
 		}))
 		await h.request([accounts, request])
@@ -2865,7 +2865,7 @@ describe("dispatcher — the authorizations consent in requestCapabilities", () 
 
 	test("broad reads a grant a declined widening left in force", async () => {
 		const session = holding([accounts, anySimulation], { capabilityRejections: [{ capabilityType: "simulation", rejectedAt: 2 }] })
-		const h = capabilityHarness(session, (params) => ({ granted: params.delta, authorizationsWithoutAsking: true }))
+		const h = capabilityHarness(session, (params) => ({ granted: selectAll(params.delta), authorizationsWithoutAsking: true }))
 		await h.request([accounts, listed(A)])
 		expect(h.decisions[0].authorizations).toEqual({ broad: true })
 	})
@@ -2881,13 +2881,14 @@ describe("dispatcher — the authorizations consent in requestCapabilities", () 
 				authorizationsWithoutAsking: undefined,
 				capabilityGrants: [...(row.capabilityGrants ?? []), { capability: anySimulation, grantedAt: 3 }],
 			})
-			return { granted: params.delta, authorizationsWithoutAsking: true }
+			return { granted: selectAll(params.delta), authorizationsWithoutAsking: true }
 		})
 		await h.request([accounts, listed(A, B)])
 		expect(atOpen).toEqual({ heldGrants: held, consent: { broad: false } })
 		expect(h.decisions[0].authorizations).toEqual({ broad: false })
+		// The consent and the call scopes moved since the window opened, so its On is not stored.
 		const row = await h.row()
-		expect(row.authorizationsWithoutAsking).toEqual({ broad: false })
+		expect(row.authorizationsWithoutAsking).toBeUndefined()
 		expect(
 			authorizationsEffective(
 				row.authorizationsWithoutAsking,
@@ -2909,10 +2910,10 @@ describe("dispatcher — the authorizations consent in requestCapabilities", () 
 	test("the consent never appears in the answer", async () => {
 		const session = holding([accounts, listed(A)], { authorizationsWithoutAsking: { broad: false } })
 		const covered = await capabilityHarness(session).request([accounts, listed(A)])
-		const asked = await capabilityHarness(session, (params) => ({ granted: params.delta, authorizationsWithoutAsking: true })).request([
-			accounts,
-			listed(A, B),
-		])
+		const asked = await capabilityHarness(session, (params) => ({
+			granted: selectAll(params.delta),
+			authorizationsWithoutAsking: true,
+		})).request([accounts, listed(A, B)])
 		expect(JSON.stringify([covered, asked])).not.toContain("authorizationsWithoutAsking")
 	})
 
@@ -3799,8 +3800,8 @@ describe("dispatcher.requestCapabilities — accounts widening", () => {
 	const A = `0x${"aa".repeat(32)}`
 	const B = `0x${"bb".repeat(32)}`
 	const caip = (address: string, chainId = 0) => `aztec:${chainId}:${address}`
-	const narrow: Capability = { type: "accounts", canGet: true, canCreateAuthWit: false, accounts: [] }
-	const wide: Capability = { type: "accounts", canGet: true, canCreateAuthWit: true, accounts: [] }
+	const narrow = { type: "accounts", canGet: true, canCreateAuthWit: false } as Capability
+	const wide = { type: "accounts", canGet: true, canCreateAuthWit: true } as Capability
 	const requestNarrow = { capabilities: [{ type: "accounts", canGet: true, canCreateAuthWit: false }] }
 	const requestWide = { capabilities: [{ type: "accounts", canGet: true, canCreateAuthWit: true }] }
 
@@ -4046,7 +4047,7 @@ describe("dispatcher.requestCapabilities — a contracts permission that grants 
 
 	test("beside a meaningful permission: only that one is negotiated and stored, the answer keeps both", async () => {
 		const noop = { type: "contracts", contracts: [A] }
-		const h = harness(makeSession(), (params) => ({ granted: params.delta }))
+		const h = harness(makeSession(), (params) => ({ granted: selectAll(params.delta) }))
 		const answer = await h.request([noop, listedTx])
 		expect(h.popups.map((p) => p.delta)).toEqual([[listedTx]])
 		expect((h.popups[0].manifest as { capabilities: unknown[] }).capabilities).toEqual([listedTx])
@@ -4059,7 +4060,7 @@ describe("dispatcher.requestCapabilities — a contracts permission that grants 
 			capabilityGrants: [{ capability: heldContracts, grantedAt: 1 }],
 			capabilityRejections: [{ capabilityType: "contracts", rejectedAt: 1 }],
 		})
-		const h = harness(session, (params) => ({ granted: params.delta }))
+		const h = harness(session, (params) => ({ granted: selectAll(params.delta) }))
 		const noop = { type: "contracts", contracts: "*" }
 		expect((await h.request([noop])).granted).toEqual([heldContracts])
 		await h.request([noop, listedTx])

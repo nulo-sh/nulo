@@ -47,21 +47,24 @@ function matchesScope(contract: string, fn: string, scope: Scope): boolean {
 	return scope.some((p) => matchesPattern(contract, fn, p))
 }
 
-/** Whether ONE of `scopes` gives every call a matching pattern whose `additionalScopes` names
- *  `address` or is `"*"`. The PXE gets one scope set for the whole send, so a pattern listing it for
- *  one call never extends it to another; a `"*"` scope lists nothing, and no call lists nothing. */
-export function everyCallListsScope(calls: readonly WireCall[], scopes: readonly Scope[], address: string): boolean {
+/** Whether ONE of `scopes` gives every call a matching pattern whose `additionalScopes` names each
+ *  of `addresses` or is `"*"`. The PXE gets one scope set for the whole send, so a pattern listing
+ *  one for one call never extends it to another, and each scope is one window's approval, so two
+ *  windows' lists never combine; a `"*"` scope lists nothing, and no call lists nothing. */
+export function everyCallListsScopes(calls: readonly WireCall[], scopes: readonly Scope[], addresses: readonly string[]): boolean {
 	if (calls.length === 0) return false
 	return scopes.some(
 		(scope) =>
 			scope !== "*" &&
-			calls.every((call) =>
-				scope.some(
-					(p) =>
-						call.name !== "" &&
-						matchesPattern(String(call.to), call.name, p) &&
-						p.additionalScopes !== undefined &&
-						inAddressList(address, p.additionalScopes),
+			addresses.every((address) =>
+				calls.every((call) =>
+					scope.some(
+						(p) =>
+							call.name !== "" &&
+							matchesPattern(String(call.to), call.name, p) &&
+							p.additionalScopes !== undefined &&
+							inAddressList(address, p.additionalScopes),
+					),
 				),
 			),
 	)
@@ -425,10 +428,6 @@ export function checkRegisterContractClassDisabled(): never {
 
 // ── Authorizations consent ────────────────────────────────────────────
 
-function typeOf(cap: unknown): string | undefined {
-	return isRecord(cap) && typeof cap.type === "string" ? cap.type : undefined
-}
-
 /** Whether a scope reaches any contract. A malformed scope counts as any contract, so it never
  *  keeps a narrow consent effective. */
 export function isAnyContractScope(scope: unknown): boolean {
@@ -459,11 +458,4 @@ export function readConsent(value: unknown): { broad: boolean } | undefined {
 export function authorizationsEffective(consent: unknown, caps: readonly unknown[]): boolean {
 	const read = readConsent(consent)
 	return read !== undefined && (read.broad || !coversAnyContract(caps))
-}
-
-/** The grants a decision leaves in force, by the same per-type replacement the session writer
- *  applies; `existing` is every stored grant, a rejected type's included. */
-export function effectiveGrants(existing: readonly unknown[], delta: readonly unknown[]): unknown[] {
-	const replaced = new Set(delta.map(typeOf))
-	return [...existing.filter((cap) => !replaced.has(typeOf(cap))), ...delta]
 }

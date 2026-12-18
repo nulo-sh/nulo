@@ -79,3 +79,16 @@ export function wireArtifact(): Record<string, unknown> {
 		fileMap: {},
 	}
 }
+
+/** The window's answer with every row of `delta` left On, as the person's selection. */
+export function selectAll(delta: readonly unknown[]): Array<{ type: string; addressBook?: true; privateEvents?: true }> {
+	return delta.map((cap) => {
+		const { type, addressBook, privateEvents } = cap as { type: string; addressBook?: unknown; privateEvents?: unknown }
+		if (type !== "data") return { type }
+		return {
+			type,
+			...(addressBook === true ? { addressBook: true } : {}),
+			...(privateEvents !== undefined ? { privateEvents: true } : {}),
+		}
+	})
+}
