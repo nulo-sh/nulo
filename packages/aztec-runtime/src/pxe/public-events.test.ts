@@ -16,7 +16,11 @@ import type { LogResult } from "@aztec-labs/stdlib/logs"
 import { TxHash } from "@aztec-labs/stdlib/tx"
 import { readFileSync } from "node:fs"
 import { describe, expect, test } from "vitest"
+import { type ContractArtifact, loadContractArtifact, type StructType } from "@aztec-labs/stdlib/abi"
+import type { NoirCompiledContract } from "@aztec-labs/stdlib/noir"
+import { resolvePackageAsset } from "@nulo/resolve-asset"
 import { STANDARDS_TOKEN_FILES } from "./held-artifacts"
+import type { ListedClassState } from "./listed-artifacts"
 import {
 	_resetPublicEventMemosForTests,
 	fetchPublicTokenTransferEvents,
@@ -27,6 +31,7 @@ import {
 	PRIVATE_ADDRESS_MAGIC_VALUE,
 	PublicEventCursorSchema,
 	type PublicEventCursor,
+	type ListedClassView,
 	resolveTokenClassStatus,
 } from "./public-events"
 
@@ -485,6 +490,46 @@ describe("class gate", () => {
 			checkpointedInstance: foreignOriginal,
 		})
 		expect(await resolveTokenClassStatus(node, CONTRACT, CHECKPOINT_HASH)).toBe("non-standard")
+	})
+})
+
+describe("class gate over a listed class", () => {
+	const LISTED = Fr.random()
+	const tokenFile = resolvePackageAsset(STANDARDS_TOKEN_FILES.pkg, STANDARDS_TOKEN_FILES.artifact, { from: import.meta.url })
+	const bundledFile = () => loadContractArtifact(JSON.parse(readFileSync(tokenFile, "utf8")) as NoirCompiledContract)
+	const view = (state: ListedClassState, artifact?: ContractArtifact): ListedClassView => ({
+		state: (id) => (id === LISTED.toString() ? state : "unlisted"),
+		artifact: (id) => (id === LISTED.toString() && state === "verified" ? artifact : undefined),
+	})
+
+	test("a verified listed class that emits the bundled Transfer is admitted; one whose Transfer differs is not", async () => {
+		const node = makeNode({ contractInstance: classes(LISTED) })
+		expect(await resolveTokenClassStatus(node, CONTRACT, CHECKPOINT_HASH, undefined, view("verified", bundledFile()))).toBe("standard")
+		const other = bundledFile()
+		const transfer = other.outputs.structs.events?.find((e) => e.kind === "struct" && e.path === "Token::Transfer") as StructType
+		transfer.fields = transfer.fields.slice(1)
+		expect(await resolveTokenClassStatus(node, CONTRACT, CHECKPOINT_HASH, undefined, view("verified", other))).toBe("non-standard")
+	})
+
+	test("an original class other than the current one is refused, even when both are admitted", async () => {
+		const bundled = await getBundledTokenClassId()
+		const node = makeNode({ contractInstance: classes(LISTED, bundled) })
+		expect(await resolveTokenClassStatus(node, CONTRACT, CHECKPOINT_HASH, undefined, view("verified", bundledFile()))).toBe(
+			"non-standard",
+		)
+	})
+
+	test("two admitted classes at the two anchors are refused", async () => {
+		const bundled = await getBundledTokenClassId()
+		const node = makeNode({ contractInstance: classes(bundled), checkpointedInstance: classes(LISTED) })
+		expect(await resolveTokenClassStatus(node, CONTRACT, CHECKPOINT_HASH, undefined, view("verified", bundledFile()))).toBe(
+			"non-standard",
+		)
+	})
+
+	test("a listed class whose file is pending is unresolved, never the cacheable non-standard", async () => {
+		const node = makeNode({ contractInstance: classes(LISTED) })
+		expect(await resolveTokenClassStatus(node, CONTRACT, CHECKPOINT_HASH, undefined, view("pending"))).toBe("unresolved")
 	})
 })
 
