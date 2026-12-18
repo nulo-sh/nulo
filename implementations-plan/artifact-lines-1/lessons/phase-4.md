@@ -85,17 +85,25 @@ is added. The stripped artifact's round trip is bounded by the transport measure
   equal the bundled token's → standard; anything else, `failed` included, → non-standard until the tips
   move. Covered by four unit tests in `public-events.test.ts`.
 - **Deviation from the plan's e2e design.** The plan sketched an e2e-only define plus a bundle grep to make
-  a class the build does not bundle. Upstream's artifact metadata hash covers `name`, so the 6.0.0 Token
-  file with `name` changed to `ListedToken` is a distinct, runnable class with the same functions and
-  Transfer event. `tests/e2e/fixtures/listed-token.ts` deploys it, serves it through the loopback list
-  host, and `network/listed-class.test.ts` waits for the seeded row's balance and sends a public transfer.
-  No production seam, no define, nothing for the bundle grep to catch.
-- **Could not run locally.** `bun run e2e:agent tests/e2e/network/listed-class.test.ts` exits 86: the
-  runner requires the pinned aztec 6.0.0 under the toolchain directory, and this host has only
-  `6.0.0-rc.3`. Installing would move the host's shared `current` toolchain, so it was not done here.
-  The CI network lanes, Chrome and Firefox, run the spec and the plan's proverless set
-  (`public-events-capability`, `receive-unregistered`, `incoming-public-transfers`) and prover-ON
-  `transfers.test.ts` on the `-wallet` PR; their result is this phase's e2e evidence.
+  a class the build does not bundle. Upstream's artifact metadata hash covers `name` and `outputs`, so the
+  6.0.0 Token file with one extra `outputs.globals` tag is a distinct, runnable class with the same
+  functions, storage layout and Transfer event. `tests/e2e/fixtures/listed-token.ts` deploys it, serves it
+  through the loopback list host, and `network/listed-class.test.ts` waits for the seeded row's balance
+  and sends a public transfer. No production seam, no define, nothing for the bundle grep to catch.
+- **The first fixture renamed the contract, and its first CI run failed on both lanes** (180 s wait for
+  the row). `loadContractArtifact` finds each public function's ABI at `<contract name>::<fn>_abi` and the
+  storage layout by `contract_name`, so the renamed file's `name`/`symbol`/`decimals` had no return types:
+  no read descriptor matched, the preview read `<name>`/`<symbol>`/0, and the seeder refused the seed as
+  `metadata-bounds` (logged at warn). Diagnosed from the worker's log trail with developer mode on, then
+  reproduced in Bun on the file alone. The wallet was right to refuse; the fixture was wrong.
+- **Running it locally on a host without the pinned toolchain.** `e2e:agent` exits 86 when aztec 6.0.0 is
+  missing under `$AZTEC_HOME`. `AZTEC_HOME=<private dir> AZTEC_VERSION=6.0.0 bash
+  .github/actions/setup-aztec/install.sh` installs the pinned toolchain there and writes nothing else (the
+  pinned installer's `main` touches only `$AZTEC_HOME/versions/<v>`); the runner then takes `AZTEC_HOME`
+  from the environment, and the shared `~/.aztec/current` is never moved. With the fixed fixture the spec
+  passes locally: test time 53 s on Chrome, 114 s on Firefox. The CI lanes also run the plan's proverless
+  set (`public-events-capability`, `receive-unregistered`, `incoming-public-transfers`) and prover-ON
+  `transfers.test.ts`.
 
 ## Phase 4.3 — declarations
 
