@@ -41,6 +41,7 @@ import {
 	JobCancelledError,
 	PxeScopeUnregisteredError,
 	PxeStaleAnchorError,
+	RegistrationsUsedUpError,
 	ScopeViolationError,
 	SessionEndedError,
 	TermsAcceptanceRequiredError,
@@ -103,6 +104,7 @@ export function classifyOperationCatch(error: unknown, task: CancellableTask, er
 		error instanceof ScopeViolationError ||
 		error instanceof InvalidWalletArgumentsError ||
 		error instanceof TooManyPendingError ||
+		error instanceof RegistrationsUsedUpError ||
 		error instanceof UnsupportedMethodError
 	return {
 		status: "failed",

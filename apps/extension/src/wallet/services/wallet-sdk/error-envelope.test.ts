@@ -22,6 +22,7 @@ import {
 	DuplicateInitializationError,
 	PxeScopeUnregisteredError,
 	PxeStaleAnchorError,
+	RegistrationsUsedUpError,
 	ContractAssertionError,
 	DefaultEntrypointMultiCallError,
 	DefaultEntrypointNoCallError,
@@ -361,6 +362,12 @@ describe("stale-anchor and unregistered-contract arms", () => {
 			code: -32603,
 			message: PxeScopeUnregisteredError.MESSAGE,
 			data: { walletErrorCode: "PXE_SCOPE_UNREGISTERED" },
+		})
+
+		expect(toWalletResponseError(rethrown(new RegistrationsUsedUpError()))).toEqual({
+			code: -32005,
+			message: "This app has no registrations left on this network.",
+			data: { walletErrorCode: "REGISTRATIONS_USED_UP" },
 		})
 
 		expect(toWalletResponseError(rethrown(UnsupportedMethodError.forMethod("profileTx")))).toEqual({

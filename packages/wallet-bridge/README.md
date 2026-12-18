@@ -189,11 +189,26 @@ itself must name the function its selector runs.
 
 `registerSender`, and `registerContract` with a secret key, add a sender or an
 account to the chain's PXE. Each app may make 32 of them on a profile's chain,
-and all apps together 128; every admitted call counts, a repeat included. Once
-either count is used up, every such call answers this envelope, whatever the
-address, and writes nothing, neither the account nor its contract. No wider
-manifest fixes it. A keyless `registerContract` and the person's own
-registrations are not counted and never refused for this.
+and all apps together 128. Each admitted call counts, except an address the
+same app already registered the same way: a repeat is free, even once the
+count is used up. An address another app or the person added still counts for
+this app. Once either count is used up, every call that would count answers
+its own envelope, the same whichever count ran out, and writes nothing,
+neither the account nor its contract:
+
+```jsonc
+{
+  "code": -32005,                                // JSON-RPC limit exceeded
+  "message": "This app has no registrations left on this network.",
+  "data": { "walletErrorCode": "REGISTRATIONS_USED_UP" }
+}
+```
+
+It is not a permission refusal: no manifest fixes it, and retrying does not
+either. A sender the person removes from the wallet gives its count back to
+each app that spent one on it; a registration with a key keeps its count for
+good. A keyless `registerContract` and the person's own registrations are not
+counted and never refused for this.
 
 The authorization registry's grant functions (`set_authorized`, `set_reject_all`,
 `set_authorized_private`) answer only the wallet's own authorization action, so

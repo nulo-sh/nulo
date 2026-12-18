@@ -45,6 +45,7 @@ import {
 	SessionEndedError,
 	TermsAcceptanceRequiredError,
 	TooManyPendingError,
+	RegistrationsUsedUpError,
 	UnsupportedMethodError,
 	UserRejectedError,
 	ValidationError,
@@ -216,6 +217,13 @@ describe("every WalletError subclass: identity and wire shape", () => {
 			name: "TooManyPendingError",
 			code: "TOO_MANY_PENDING",
 			rebuild: { kind: "drop-details" },
+		},
+		{
+			ctor: RegistrationsUsedUpError,
+			make: () => new RegistrationsUsedUpError(),
+			name: "RegistrationsUsedUpError",
+			code: "REGISTRATIONS_USED_UP",
+			rebuild: { kind: "constant", message: "This app has no registrations left on this network." },
 		},
 		{
 			ctor: DuplicateInitializationError,

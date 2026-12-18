@@ -278,6 +278,20 @@ export class TooManyPendingError extends WalletError {
 }
 
 /**
+ * A dApp's `registerSender`, or `registerContract` with a secret key, found its app's registrations
+ * on the profile's chain, or all apps' together, used up. The same constant answers both, so the
+ * refusal never says which ran out. Not backpressure: it stays until a count comes back.
+ */
+export class RegistrationsUsedUpError extends WalletError {
+	public static readonly CODE = "REGISTRATIONS_USED_UP"
+	public static readonly MESSAGE = "This app has no registrations left on this network."
+
+	public constructor() {
+		super(RegistrationsUsedUpError.CODE, RegistrationsUsedUpError.MESSAGE, undefined, "RegistrationsUsedUpError")
+	}
+}
+
+/**
  * A first (account-initializing) transaction lost the initialization race:
  * the node rejected it with an existing-nullifier error while the wallet
  * KNOWS it wrapped the account constructor (another device, or a re-send
@@ -797,6 +811,7 @@ const REBUILT_AS = [
 	CapabilityNotGrantedError,
 	ScopeViolationError,
 	TooManyPendingError,
+	RegistrationsUsedUpError,
 	ValidationError,
 	InvalidPasswordError,
 	AccountAddressInconsistencyError,

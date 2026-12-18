@@ -9,7 +9,7 @@ import { describe, expect, test, vi } from "vitest"
 import { Fr } from "@aztec-labs/foundation/curves/bn254"
 import { jsonStringify } from "@aztec-labs/foundation/json-rpc"
 import { computePartialAddress, type ContractInstanceWithAddress } from "@aztec-labs/stdlib/contract"
-import { InvalidWalletArgumentsError, ScopeViolationError } from "@nulo/extension-messaging/errors"
+import { InvalidWalletArgumentsError, RegistrationsUsedUpError } from "@nulo/extension-messaging/errors"
 import { FrozenSchnorrAccountArtifact, NuloAccount } from "@nulo/aztec-runtime/account"
 import type { ILogger } from "@nulo/wallet-core/logger"
 import { EventHandler } from "@nulo/wallet-core/utils"
@@ -174,22 +174,22 @@ describe("a dApp's keyed registerContract through the facade", () => {
 		expect(await register(own.instance, own.secretKey)).toEqual([{ status: "ok", result: undefined }])
 
 		expect(writes).toEqual(["admit", "registerAccount", "registerContract"])
-		const [origin, fence, chainId, keyed] = admitDappRegistration.mock.calls[0] as unknown[]
+		const [origin, fence, chainId, listed] = admitDappRegistration.mock.calls[0] as unknown[]
 		expect(origin).toBe(APP)
 		expect(fence).toBe(FENCE)
 		expect(chainId).toBe(NETWORK.chainId)
-		expect(keyed).toBe(own.instance.address)
+		expect(listed).toEqual({ kind: "keyed", address: own.instance.address })
 	})
 
 	test("a refused admission registers neither the account nor the contract", async () => {
 		const own = await accountOf(2n)
 		const { register, writes } = await startFacade(async () => {
-			throw new ScopeViolationError("Scope violation: the app's registrations are spent")
+			throw new RegistrationsUsedUpError()
 		})
 
 		const [result] = await register(own.instance, own.secretKey)
 
-		expect(result).toMatchObject({ status: "failed", code: ScopeViolationError.CODE })
+		expect(result).toMatchObject({ status: "failed", code: RegistrationsUsedUpError.CODE })
 		expect(writes).toEqual(["admit"])
 	})
 })

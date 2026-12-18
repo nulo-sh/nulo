@@ -51,6 +51,12 @@ const APP_B = "https://b.example"
 const SCOPE_ENVELOPE = toWalletResponseError(
 	new ScopeViolationError("Scope violation: requested account not authorized for this dApp session"),
 )
+/** What a dApp reads once its app's registrations, or all apps', are used up on the network. */
+const USED_UP_ENVELOPE = {
+	code: -32005,
+	message: "This app has no registrations left on this network.",
+	data: { walletErrorCode: "REGISTRATIONS_USED_UP" },
+}
 
 const addressAt = (i: number) => AztecAddress.fromNumberUnsafe(i + 1).toString()
 
@@ -116,11 +122,11 @@ async function makeHarness() {
 		sessions,
 		logger,
 	)
-	/** A connected app holding the address-book grant `registerSender` needs. */
-	const connect = async (origin: string) => {
+	/** A connected app holding, by default, the address-book grant `registerSender` needs. */
+	const connect = async (origin: string, data: Record<string, unknown> = { addressBook: true }) => {
 		const row = await sessions.addDappSession({ url: origin }, [], [], AccessLevel.Transactions, String(NETWORK.chainId), "p1")
 		await sessions.setCapabilityGrants(row.id, [
-			{ capability: { type: "data", addressBook: true }, grantedAt: 1 },
+			{ capability: { type: "data", ...data }, grantedAt: 1 },
 		] as unknown as GrantedCapabilityRecord[])
 		const ctx = { chainId: NETWORK.chainId, profileId: "p1", origin, sessionId: `wire-${origin}`, fence: await captureExecutionFence() }
 		return {
@@ -165,22 +171,36 @@ const refusalOf = (call: Promise<unknown>) =>
 	)
 
 describe("a dApp's registrations through the dispatcher spend its app's count", () => {
-	test("past one app's share its calls, a batch leg included, are refused; another app is admitted", async () => {
+	test("past its share an app's repeat passes and a new sender, a batch leg included, reads used up; another app spends its own", async () => {
 		const { connect, registerSender, counts } = await makeHarness()
 		const a = await connect(APP_A)
-		for (let i = 0; i < APP_REGISTRATIONS_PER_CHAIN; i++) await a.register(addressAt(i))
-		expect(registerSender).toHaveBeenCalledTimes(APP_REGISTRATIONS_PER_CHAIN)
+		const spent = Array.from({ length: APP_REGISTRATIONS_PER_CHAIN }, (_, i) => addressAt(i))
+		for (const address of spent) await a.register(address)
 
-		expect(await refusalOf(a.register(addressAt(0)))).toEqual(SCOPE_ENVELOPE)
-		expect(await refusalOf(a.batch(addressAt(500)))).toEqual(SCOPE_ENVELOPE)
-		expect(registerSender).toHaveBeenCalledTimes(APP_REGISTRATIONS_PER_CHAIN)
+		await a.register(addressAt(0))
+		expect(registerSender).toHaveBeenCalledTimes(APP_REGISTRATIONS_PER_CHAIN + 1)
+		expect(await refusalOf(a.register(addressAt(500)))).toEqual(USED_UP_ENVELOPE)
+		expect(await refusalOf(a.batch(addressAt(501)))).toEqual(USED_UP_ENVELOPE)
+		expect(registerSender).toHaveBeenCalledTimes(APP_REGISTRATIONS_PER_CHAIN + 1)
 
 		const b = await connect(APP_B)
 		await b.register(addressAt(0))
-		expect(registerSender).toHaveBeenCalledTimes(APP_REGISTRATIONS_PER_CHAIN + 1)
+		expect(registerSender).toHaveBeenCalledTimes(APP_REGISTRATIONS_PER_CHAIN + 2)
 		expect(await counts()).toEqual({
-			[NETWORK.chainId]: { total: APP_REGISTRATIONS_PER_CHAIN + 1, apps: { [APP_A]: APP_REGISTRATIONS_PER_CHAIN, [APP_B]: 1 } },
+			[NETWORK.chainId]: {
+				total: APP_REGISTRATIONS_PER_CHAIN + 1,
+				apps: { [APP_A]: APP_REGISTRATIONS_PER_CHAIN, [APP_B]: 1 },
+				senders: { [APP_A]: spent, [APP_B]: [addressAt(0)] },
+			},
 		})
+	})
+
+	test("an app without the address-book grant is still refused as outside its permissions, and spends nothing", async () => {
+		const { connect, registerSender, api } = await makeHarness()
+		const a = await connect(APP_A, { privateEvents: { contracts: [addressAt(9)] } })
+		expect(await refusalOf(a.register(addressAt(0)))).toEqual(SCOPE_ENVELOPE)
+		expect(registerSender).not.toHaveBeenCalled()
+		expect(await api.storage.local.get("nulo:core:dappRegistrations@p1")).toEqual({})
 	})
 
 	test("a registration authorized before its profile's deletion and re-import counts nothing and writes nothing", async () => {
