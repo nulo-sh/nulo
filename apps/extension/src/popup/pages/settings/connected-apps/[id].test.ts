@@ -744,6 +744,19 @@ describe("Settings › Connected app › Registrations", () => {
 			w.unmount()
 		})
 
+		test("a write that answers after the person moved focus within the page leaves it there", async () => {
+			const w = await focused(use(40, 64, 51), LOWER)
+			mocks.setRegistrationShare.mockImplementationOnce(() => clients.HOLD)
+			await w.find(LOWER).trigger("click")
+			expect(clients.held).toHaveLength(1)
+			;(toggle(w).element as HTMLElement).focus()
+			clients.held[0].resolve(use(40, 32, 51))
+			await flushPromises()
+			expect(shows(w, "lower")).toBe(false)
+			expect(document.activeElement).toBe(toggle(w).element)
+			w.unmount()
+		})
+
 		test("a raise whose read finds the network's 128 used turns off: focus moves to the set back", async () => {
 			const w = await focused(use(40, 64, 127), RAISE)
 			mocks.getRegistrationUse.mockResolvedValue(use(40, 64, 128))

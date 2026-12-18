@@ -173,18 +173,19 @@ const fetchSession = async () => {
 const focusedLimitControl = () => [raiseRef, lowerRef].find((control) => control.value?.$el.contains(document.activeElement))
 
 /** New counts that take away or disable `held` would drop its focus to the body; it moves to the
- *  other control instead, else to the title. */
+ *  other control instead, else to the title, unless the person has since moved it within the page. */
 async function showRegistrationUse(use, held = focusedLimitControl()) {
 	registrationUse.value = use
 	if (!held) return
 	await nextTick()
 	if (held.value && !held.value.$el.disabled) return
+	const active = document.activeElement
+	if (shellRef.value?.$el.contains(active) && !held.value?.$el.contains(active)) return
 	const other = (held === raiseRef ? lowerRef : raiseRef).value?.$el
 	if (other && !other.disabled) other.focus()
 	else shellRef.value?.focusTitle()
 }
 
-/** Answers false when the read fails, which keeps what the page shows. */
 async function fetchRegistrationUse() {
 	const writes = limitWrites
 	let use
