@@ -84,13 +84,19 @@ Out of scope: the figures (32 per app, 128 per network), any control a person se
 - **Codex** (`gpt-6.1-sol`, high): reject. Blocking: the removal-first race (adopted: refund first, D2); the unreachable retry (adopted: refund first keeps the sender on screen); no fence on the refund (adopted); OA-1 and the legacy repeats unresolved (OA-1 stays an owner ask, A built as the subset of every option; legacy repeats are the #2061 limit, written in Good enough and OA-1). Also adopted: the quality bar narrowed to what sealing holds (`SECURITY.md:476`), I1 restated, the `register-bounds` wiring, a keyed-preservation control. Rejected: one ordering boundary across admission and removal (a coordination protocol; D2's known limit). Resumed: conditional approve, the condition (name paid pre-refund admissions, a stop between refund and removal, the brief under-count) adopted in D2; OA-1 blocker withdrawn given the brief's delegation.
 - **Gemini** (`neon`, high): conditional approve. Adopted: canonical addresses on both sides, the refund outside `viaPxe`, the fence, clamped and hasOwn-guarded refunds, no write when nothing is listed, the harness wiring, the service lookup without a `dependencies` entry, F4 and line fixes. Rejected: the in-memory removal map (D2), the off-curve pre-check (D6). Resumed: approve, with the fence-versus-network profile check, adopted in D2.
 
+## Audit verdicts (diff)
+
+- **Codex:** approve, no findings; resumed on the fix diff: approve.
+- **Gemini:** approve; adopted the refund-total fix, the two log-level pins, two comment fixes and live sentinels in the refusal-log test; not taken, the `sealLegacy` check-then-seal window (an online storage writer, outside `SECURITY.md`'s threat model, and pre-existing). Resumed: approve.
+- **Deviation:** `biome.json` sets `files.maxSize` to 4 MiB, since stamp 8 took the stored-shape snapshot past Biome's 1 MiB default and the generator's format step skipped it.
+
 ## Architecture & file map
 
 - `packages/extension-messaging/src/errors.ts`: the class; `REBUILT_AS`.
 - `apps/extension/src/wallet/services/dapp-session/registration-allowance.ts`: `senders` in the schema and type; `admit(…, listed?: { kind: "keyed" | "sender"; address })`; `returnSender`; the plaintext rule over both lists; the throw.
 - `…/dapp-session/service.ts`: `admitDappRegistration` takes the listed entry; `returnSenderRegistration`.
 - `…/execution/registration-executor.ts`: the sender arm parses `op.address` (the dispatcher casts the wire string, `packages/wallet-bridge/src/dispatcher.ts:1054`) and passes its canonical form.
-- `…/account-state/service.ts`: `deleteSender` captures the fence, refunds (outside `viaPxe`, so a storage fault keeps its own error), removes from the PXE, then emits. It gets the session service in `init`, as `ExecutionService` does (`execution/service.ts:331`), with no `dependencies` entry; harnesses that start it in a collection get a stub.
+- `…/account-state/service.ts`: `deleteSender` captures the fence, refunds (outside `viaPxe`, so a storage fault keeps its own error), removes from the PXE, then emits. It reads the session service from the collection when a sender is removed, as `ExecutionService` reads the interaction service (`execution/service.ts:932`), so no `dependencies` entry and no harness change.
 - `…/execution/rpc-cancel.ts`, `…/execution/service.ts`, `…/wallet-sdk/wallet-message.ts`, `…/wallet-sdk/error-envelope.ts`: channel, logs, envelope.
 - Storage: `bun run baseline:storage -- --additive "<reason>"`, its pin in `stored-shapes/pins.ts`, a golden carrying `senders`.
 - Docs: `packages/wallet-bridge/README.md:190-196` (registration paragraph, a `-32005` envelope block), `apps/extension/src/wallet/services/execution/README.md:23`, `SECURITY.md:480-482` (the plaintext-list sentence covers both lists).
@@ -106,10 +112,10 @@ Out of scope: the figures (32 per app, 128 per network), any control a person se
 
 ## Phases
 
-1. **Allowance, executor, storage** (D1, D4, stamp). Gate: `bun run lint`, `bun run typecheck:all`, `bun run --cwd apps/extension test -- registration-allowance register-bounds stored-shapes`.
-2. **Error** (D3, D5). Gate: lint, typecheck, `bun run test:all`.
-3. **Removal** (D2). Gate: lint, typecheck, the account-state and allowance tests.
-4. **Docs, e2e grep.** `git grep` the old text and code under `apps/extension/tests/e2e` and `apps/playground`; run any spec that asserts them, on both browsers. Gate: `bun run test`, `bun run test:all`, `bun run check:plans`.
+1. **Allowance, executor, storage** (D1, D4, stamp) ✓. Gate: `bun run lint`, `bun run typecheck:all`, `bun run --cwd apps/extension test -- registration-allowance register-bounds stored-shapes`.
+2. **Error** (D3, D5) ✓. Gate: lint, typecheck, `bun run test:all`.
+3. **Removal** (D2) ✓. Gate: lint, typecheck, the account-state and allowance tests.
+4. **Docs, e2e grep** ✓ (no smoke spec reaches the change; the network specs `senders-advanced` and `data-registerSender` could not run locally, `lessons/phase-1.md`, so CI's network lanes carry them). `git grep` the old text and code under `apps/extension/tests/e2e` and `apps/playground`; run any spec that asserts them, on both browsers. Gate: `bun run test`, `bun run test:all`, `bun run check:plans`.
 
 ## Post-implementation
 
