@@ -162,12 +162,14 @@ const fetchSession = async () => {
 	}
 }
 
+/** A read that fails keeps what the page shows; a session with no app address or chain id counts
+ *  nothing, so its first read leaves the section away. */
 async function fetchRegistrationUse() {
 	let use
 	try {
 		use = await dappSessionService.getRegistrationUse(route.params.id)
 	} catch {
-		// A session with no app address or chain id counts nothing, so it shows no section.
+		return
 	}
 	if (!unmounted) registrationUse.value = use
 }
@@ -185,7 +187,11 @@ async function writeLimit(limit) {
 	}
 }
 
+/** Apps keep registering while the page is open, so the raise reads the counts again before it asks:
+ *  with the network's 128 used by then, it asks nothing and the page shows why. */
 async function raiseLimit() {
+	await fetchRegistrationUse()
+	if (unmounted || !canRaiseLimit.value || networkRegistrationsUsed.value) return
 	const limit = registrationUse.value.limit + APP_REGISTRATIONS_PER_CHAIN
 	const raised = await askConfirm({
 		title: `Raise this app's limit to ${limit}?`,

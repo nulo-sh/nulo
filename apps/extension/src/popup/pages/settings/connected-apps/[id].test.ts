@@ -603,6 +603,7 @@ describe("Settings › Connected app › Registrations", () => {
 		const w = await mountWith(use(32, 32, 43))
 		expect(status(w, "app")).toBe("Used up")
 		await w.find(RAISE).trigger("click")
+		await flushPromises()
 		const cache = useCacheStore()
 		expect(cache.confirm).toMatchObject({ title: "Raise this app's limit to 64?", description: COST, confirm_text: "Raise to 64" })
 		expect(cache.confirm).not.toHaveProperty("irreversible")
@@ -620,9 +621,24 @@ describe("Settings › Connected app › Registrations", () => {
 	test("a raise the person cancels writes nothing", async () => {
 		const w = await mountWith(use(30, 32, 41))
 		await w.find(RAISE).trigger("click")
+		await flushPromises()
+		expect(useCacheStore().confirm).toHaveProperty("title")
 		useCacheStore().confirm = {}
 		await flushPromises()
 		expect(mocks.setRegistrationShare).not.toHaveBeenCalled()
+	})
+
+	test("the raise reads the counts again first: with the network's 128 used by then, it asks nothing and shows why", async () => {
+		const w = await mountWith(use(30, 32, 127))
+		const cache = useCacheStore()
+		const before = cache.confirm
+		mocks.getRegistrationUse.mockResolvedValue(use(30, 32, 128))
+		await w.find(RAISE).trigger("click")
+		await flushPromises()
+		expect(cache.confirm).toBe(before)
+		expect(mocks.setRegistrationShare).not.toHaveBeenCalled()
+		expect(w.find(RAISE).attributes("disabled")).toBeDefined()
+		expect(shows(w, "network-full")).toBe(true)
 	})
 
 	test("setting back applies at once; past the lowered limit the sentence keeps the true figures and the meter reads used up", async () => {

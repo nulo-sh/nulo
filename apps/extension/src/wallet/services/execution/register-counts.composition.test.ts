@@ -6,11 +6,12 @@
  * (`apps/extension/tests/COMPOSITION-TESTS.md`).
  */
 import "@nulo/wallet-sdk-schema-patch/register"
-import { describe, expect, test, vi } from "vitest"
+import { beforeAll, describe, expect, test, vi } from "vitest"
 import { WalletSchema } from "@aztec-labs/aztec.js/wallet"
 import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
 import { ScopeViolationError } from "@nulo/extension-messaging/errors"
 import { type IDappInteractionRunner, WalletSdkDispatcher } from "@nulo/wallet-bridge"
+import { withHeader } from "@nulo/wallet-bridge/testing"
 import { FakeBrowserApi } from "@nulo/wallet-core/testing"
 import { EventHandler } from "@nulo/wallet-core/utils"
 import { NOOP_PROOF_GATE } from "@/e2e/proof-gate"
@@ -115,11 +116,19 @@ async function makeHarness() {
 	collection.add(execution)
 	await collection.start()
 
+	/** Every capability window the dispatcher opens, each approved as asked. */
+	const capabilityWindows: unknown[][] = []
+	const interaction = {
+		requestCapabilities: async (params: { delta: unknown[] }) => {
+			capabilityWindows.push(params.delta)
+			return { granted: params.delta }
+		},
+	} as unknown as IDappInteractionRunner
 	const dispatcher = new WalletSdkDispatcher(
 		{ getNetworksRaw } as never,
 		{ provisionDefaultAccount: async () => {}, getAccounts: async () => [] } as never,
 		execution,
-		{} as IDappInteractionRunner,
+		interaction,
 		sessions,
 		logger,
 	)
@@ -156,6 +165,7 @@ async function makeHarness() {
 	return {
 		connect,
 		sessions,
+		capabilityWindows,
 		registerSender,
 		counts,
 		holdNetwork,
@@ -248,11 +258,18 @@ describe("a dApp's token add through the facade", () => {
 })
 
 describe("an app's limit is the person's alone", () => {
+	// __VERSION__ is a build-time define; the answer to requestCapabilities reads it.
+	beforeAll(() => {
+		;(globalThis as { __VERSION__?: string }).__VERSION__ = "test"
+	})
+
 	/** Every field a crafted call could hope a writer copies into the counts. */
-	const crafted = { type: "registrations", limit: 128, share: 128, shares: { [APP_A]: 128 }, origin: APP_A }
+	const hopes = { limit: 128, share: 128, shares: { [APP_A]: 128 }, origin: APP_A }
+	const crafted = { type: "registrations", ...hopes }
+	const classes = { type: "contractClasses", classes: [`0x${"0c".repeat(32)}`], canGetMetadata: true, ...hopes }
 
 	test("no dApp call or capability raises it; the person's raise lets the next registration through", async () => {
-		const { connect, sessions, registerSender, counts } = await makeHarness()
+		const { connect, sessions, capabilityWindows, registerSender, counts } = await makeHarness()
 		const a = await connect(APP_A)
 		for (let i = 0; i < APP_REGISTRATIONS_PER_CHAIN; i++) await a.register(addressAt(i))
 
@@ -264,12 +281,14 @@ describe("an app's limit is the person's alone", () => {
 			await a.call(method, [crafted]).catch(() => undefined)
 			await a.call(method, [crafted, crafted]).catch(() => undefined)
 		}
-		await a.call("requestCapabilities", [{ version: "1.0", metadata: { name: "x" }, capabilities: [crafted] }]).catch(() => undefined)
+		await a.call("requestCapabilities", [withHeader({ capabilities: [classes, crafted] })])
+		expect(capabilityWindows).toHaveLength(1)
+		expect((await sessions.getCapabilityGrants(a.sessionId)).map((g) => g.capability.type)).toContain("contractClasses")
 		await a
 			.call("batch", [
 				[
+					{ name: "requestCapabilities", args: [withHeader({ capabilities: [crafted] })] },
 					{ name: "registerSender", args: [addressAt(600)] },
-					{ name: "requestCapabilities", args: [crafted] },
 				],
 			])
 			.catch(() => undefined)
