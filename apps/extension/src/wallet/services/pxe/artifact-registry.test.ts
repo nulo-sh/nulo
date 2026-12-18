@@ -2,7 +2,8 @@ import { describe, test, expect, vi } from "vitest"
 import { Fr } from "@aztec-labs/foundation/curves/bn254"
 import type { ContractArtifact } from "@aztec-labs/stdlib/abi"
 import { ArtifactRegistry } from "@nulo/aztec-runtime/pxe"
-import type { ArtifactClassIdVerifier, KnownArtifactsLoader } from "@nulo/aztec-runtime/pxe"
+import type { ArtifactClassIdVerifier, KnownArtifactsLoader, ListedArtifactSource } from "@nulo/aztec-runtime/pxe"
+import type { ListedClassState } from "@nulo/aztec-runtime/listed-artifacts"
 
 const emptyLoader: KnownArtifactsLoader = async () => ({ artifacts: new Map(), instances: new Map() })
 
@@ -237,5 +238,39 @@ describe("ArtifactRegistry.resolve — class-id trust enforcement", () => {
 		// `Map.get(classId.toString())` lookup is itself the equality
 		// check. Recomputing would be hash twice.
 		expect(calls).toHaveLength(0)
+	})
+})
+
+describe("ArtifactRegistry.resolve, a class the current list names", () => {
+	const fn = (bytecode: string) => ({
+		name: "f",
+		functionType: "private",
+		bytecode: Buffer.from(bytecode),
+		verificationKey: "vk",
+		parameters: [],
+	})
+	const withCode = (name: string, bytecode: string) => ({ name, functions: [fn(bytecode)] }) as unknown as ContractArtifact
+	const classId = new Fr(7)
+	const signed = withCode("signed", "code")
+	const listedIn = (state: ListedClassState, artifact?: ContractArtifact): ListedArtifactSource => ({
+		state: (id) => (id === classId.toString() ? state : "unlisted"),
+		artifact: (id) => (id === classId.toString() ? artifact : undefined),
+	})
+
+	test("resolves to its verified file when the store holds none or the same code", async () => {
+		const reg = new ArtifactRegistry(emptyLoader, { verifier: passthroughVerifier, listed: listedIn("verified", signed) })
+		expect(await reg.resolve(classId, vi.fn().mockResolvedValue(undefined))).toBe(signed)
+		expect(await reg.resolve(classId, vi.fn().mockResolvedValue(withCode("stored", "code")))).toBe(signed)
+	})
+
+	test("resolves to nothing, never to the store's copy, while its file is not verified or the store holds other code", async () => {
+		const stored = vi.fn().mockResolvedValue(withCode("stored", "other code"))
+		for (const state of ["pending", "failed", "unrunnable"] as const) {
+			const reg = new ArtifactRegistry(emptyLoader, { verifier: passthroughVerifier, listed: listedIn(state) })
+			expect(await reg.resolve(classId, stored)).toBeUndefined()
+		}
+		const reg = new ArtifactRegistry(emptyLoader, { verifier: passthroughVerifier, listed: listedIn("verified", signed) })
+		expect(await reg.resolve(classId, stored)).toBeUndefined()
+		expect(await reg.resolve(new Fr(8), stored)).toEqual(withCode("stored", "other code"))
 	})
 })

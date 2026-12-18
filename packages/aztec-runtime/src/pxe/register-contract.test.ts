@@ -19,6 +19,14 @@ import { FrozenSchnorrAccountArtifact } from "../account/frozen-artifact"
 import { NuloAccount } from "../account/nulo-account"
 import { ChainRuntime, endpointsKey, type NetworkInfo, type PxeFactory } from "./chain-runtime"
 import { type IProfileReader, PxeService } from "./service"
+import type { ListedArtifacts, ListedClassState } from "./listed-artifacts"
+import { ContractArtifactSchema } from "@aztec-labs/stdlib/abi"
+import {
+	ListedClassDownloadError,
+	ListedClassPendingError,
+	ListedClassUnrunnableError,
+	UnsupportedContractClassError,
+} from "@nulo/extension-messaging/errors"
 import { NO_ROUTE } from "./pxe-factory.testing"
 
 const noopLogger: ILogger = { log: () => {} }
@@ -34,7 +42,7 @@ const network: NetworkInfo = {
 }
 const seed = Fr.fromHexString("0x0000000000000000000000000000000000000000000000000000000000000002")
 
-function makeHarness(stored = new Map<string, unknown>()) {
+function makeHarness(stored = new Map<string, unknown>(), listed?: ListedArtifacts) {
 	const writes: string[] = []
 	const registeredClasses: unknown[] = []
 	const factory: PxeFactory = {
@@ -54,7 +62,7 @@ function makeHarness(stored = new Map<string, unknown>()) {
 			return new ChainRuntime(n.chainId, {} as never, pxe, endpointsKey(n.endpoints))
 		},
 	}
-	const service = new PxeService(noopProfiles, noopLogger, factory)
+	const service = new PxeService(noopProfiles, noopLogger, factory, undefined, listed)
 	;(service as unknown as { initialized: boolean }).initialized = true
 	return { service, writes, registeredClasses }
 }
@@ -148,5 +156,63 @@ describe("PxeService.registerContract writes the wallet's copy of a class it has
 		expect(registeredClasses).toHaveLength(1)
 		expect(registeredClasses[0]).not.toBe(FrozenSchnorrAccountArtifact)
 		expect((registeredClasses[0] as { name: string }).name).toBe(FrozenSchnorrAccountArtifact.name)
+	})
+})
+
+describe("PxeService.registerContract writes a listed class's signed copy or refuses", () => {
+	beforeEach(() => {
+		vi.stubGlobal("chrome", { runtime: { onMessage: { addListener: () => {} }, sendMessage: () => {} } })
+	})
+	afterEach(() => {
+		vi.unstubAllGlobals()
+	})
+
+	/** The account's class as a listed one, in `state`, its verified file the frozen artifact. */
+	async function listedAs(state: ListedClassState) {
+		const signed = await ContractArtifactSchema.parseAsync(WIRE_ARTIFACT)
+		const classId = (await genuineInstance()).originalContractClassId as string
+		const listed = {
+			hasClasses: () => true,
+			state: (id: string) => (id === classId ? state : "unlisted"),
+			settled: async (id: string) => (id === classId ? state : "unlisted"),
+			artifact: (id: string) => (id === classId && state === "verified" ? signed : undefined),
+		} as unknown as ListedArtifacts
+		return { listed, signed, classId }
+	}
+	const altered = () => {
+		const copy = JSON.parse(JSON.stringify(WIRE_ARTIFACT))
+		copy.functions[0].bytecode = Buffer.from("altered").toString("base64")
+		return copy
+	}
+
+	test("a supplied copy is never written: the signed one is, whether the supplied one differs or not", async () => {
+		const { listed, signed } = await listedAs("verified")
+		const { service, writes, registeredClasses } = makeHarness(new Map(), listed)
+		await service.registerContract(network, { instance: (await genuineInstance()) as never, artifact: altered() })
+		expect(writes).toEqual(["registerContractClass", "registerContract"])
+		expect(registeredClasses).toEqual([signed])
+	})
+
+	test.each([
+		["pending", ListedClassPendingError],
+		["failed", ListedClassDownloadError],
+		["unrunnable", ListedClassUnrunnableError],
+	] as const)("a %s file refuses the registration with its typed error and writes nothing", async (state, error) => {
+		const { listed } = await listedAs(state)
+		const { service, writes } = makeHarness(new Map(), listed)
+		await expect(
+			service.registerContract(network, { instance: (await genuineInstance()) as never, artifact: WIRE_ARTIFACT }),
+		).rejects.toBeInstanceOf(error)
+		expect(writes).toEqual([])
+	})
+
+	test("a store already holding another copy keeps the class unsupported there", async () => {
+		const { listed, classId } = await listedAs("verified")
+		const stored = new Map([[classId, await ContractArtifactSchema.parseAsync(altered())]])
+		const { service, writes } = makeHarness(stored, listed)
+		await expect(service.registerContract(network, { instance: (await genuineInstance()) as never })).rejects.toBeInstanceOf(
+			UnsupportedContractClassError,
+		)
+		expect(writes).toEqual([])
 	})
 })

@@ -13,7 +13,7 @@ export {
 } from "./chain-runtime"
 export { createProvePhaseSink, type ProvePhaseSink } from "./prove-phase-sink"
 export { type KnownArtifacts, type KnownArtifactsLoader, loadProductionKnownArtifacts } from "./known-artifacts"
-export { ArtifactRegistry, type ArtifactSource } from "./artifact-registry"
+export { ArtifactRegistry, type ArtifactSource, type ListedArtifactSource } from "./artifact-registry"
 export {
 	loadProductionNoteSchemas,
 	canonicalSlotHex,

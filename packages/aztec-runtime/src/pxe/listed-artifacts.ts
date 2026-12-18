@@ -1,0 +1,404 @@
+/**
+ * Contract files the signed token list names: the PXE host downloads each class it can run, keeps the
+ * file in the origin-private file system under its SHA-256, and serves the verified artifact to
+ * artifact resolution. A file is used only once its size, digest, oracle major and recomputed class id
+ * equal the signed entry's; until then no code of it runs and nothing of it is stored.
+ */
+import { FunctionSelector, FunctionType, type ContractArtifact, loadContractArtifact } from "@aztec-labs/stdlib/abi"
+import {
+	computeArtifactHash,
+	computeArtifactMetadataHash,
+	computeFunctionArtifactHash,
+	getArtifactMerkleTreeHasher,
+	getContractClassFromArtifact,
+} from "@aztec-labs/stdlib/contract"
+import { Fr } from "@aztec-labs/foundation/curves/bn254"
+import { MerkleTreeCalculator } from "@aztec-labs/foundation/trees"
+import type { NoirCompiledContract } from "@aztec-labs/stdlib/noir"
+import { artifactOracleMajor } from "@nulo/token-list/artifact-facts"
+import { MAX_CLASS_BYTES, MAX_LISTED_CLASSES } from "@nulo/token-list/parse"
+import z from "zod"
+import { ResponseTooLargeError, privateFetchInit, readBodyBytesCapped } from "@nulo/wallet-core/utils"
+
+/** One class the current list names, as the service worker accepted it. */
+export type ListedClassEntry = { classId: string; sha256: string; bytes: number; oracleMajor: number; keyId: string }
+
+/** The current list's classes and where their files are served (`<baseUrl><sha256>.json`). */
+export type ListedClassSet = { baseUrl: string; classes: readonly ListedClassEntry[] }
+
+const HEX_64 = /^[0-9a-f]{64}$/
+
+export const ListedClassEntrySchema = z
+	.object({
+		classId: z.string().regex(/^0x[0-9a-f]{64}$/),
+		sha256: z.string().regex(HEX_64),
+		bytes: z.number().int().min(1).max(MAX_CLASS_BYTES),
+		oracleMajor: z.number().int().min(0).max(0xffff),
+		keyId: z.string().min(1).max(64),
+	})
+	.strict()
+
+export const ListedClassSetSchema = z
+	.object({
+		baseUrl: z.string().regex(/^https?:\/\/[^\s]+\/$/),
+		classes: z.array(ListedClassEntrySchema).max(MAX_LISTED_CLASSES),
+	})
+	.strict()
+
+/** A file this host verified for a class, reported back for the device's record. */
+export type VerifiedListedClass = { classId: string; sha256: string; bytes: number; keyId: string }
+
+/**
+ * - `unlisted`: the current list names no such class.
+ * - `pending`: not yet downloaded or verified.
+ * - `failed`: the last download failed (network, status, size or digest); retried after a backoff.
+ * - `unrunnable`: another oracle major, or a file whose digest matches but that this version refuses.
+ * - `verified`: the artifact resolves.
+ */
+export const ListedClassStateSchema = z.enum(["unlisted", "pending", "failed", "unrunnable", "verified"])
+export type ListedClassState = z.infer<typeof ListedClassStateSchema>
+
+export type VerifyRefusal = "length" | "digest" | "parse" | "oracle" | "class-id"
+
+/** Refusals of a file whose bytes are the signed ones: this version cannot run it, so it is never retried. */
+const PERMANENT: ReadonlySet<VerifyRefusal> = new Set(["parse", "oracle", "class-id"])
+
+/** Ends a stretch of synchronous work so the host answers its health check between functions. */
+export const yieldToHost = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+async function functionTreeRoot(artifact: ContractArtifact, type: FunctionType, pause: () => Promise<void>): Promise<Fr> {
+	const fns = []
+	for (const f of artifact.functions.filter((fn) => fn.functionType === type))
+		fns.push({ ...f, selector: await FunctionSelector.fromNameAndParameters(f.name, f.parameters) })
+	fns.sort((a, b) => a.selector.value - b.selector.value)
+	const leaves: Fr[] = []
+	for (const f of fns) {
+		leaves.push(await computeFunctionArtifactHash(f))
+		await pause()
+	}
+	if (leaves.length === 0) return Fr.ZERO
+	const calculator = await MerkleTreeCalculator.create(
+		Math.ceil(Math.log2(leaves.length)),
+		Buffer.alloc(32),
+		getArtifactMerkleTreeHasher(),
+	)
+	const tree = await calculator.computeTree(leaves.map((leaf) => leaf.toBuffer()))
+	return tree.root ? Fr.fromBuffer(tree.root) : Fr.ZERO
+}
+
+/**
+ * The class id `getContractClassFromArtifact` computes, with the per-function SHA-256s of the artifact
+ * hash run one per step: upstream runs them in one microtask burst, which blocks the host for about a
+ * second on a 16 MiB file.
+ */
+export async function listedClassId(artifact: ContractArtifact, pause: () => Promise<void> = yieldToHost): Promise<string> {
+	const privateFunctionRoot = await functionTreeRoot(artifact, FunctionType.PRIVATE, pause)
+	const utilityFunctionRoot = await functionTreeRoot(artifact, FunctionType.UTILITY, pause)
+	const metadataHash = computeArtifactMetadataHash(artifact)
+	await pause()
+	const artifactHash = await computeArtifactHash({ privateFunctionRoot, utilityFunctionRoot, metadataHash })
+	return (await getContractClassFromArtifact({ ...artifact, artifactHash })).id.toString()
+}
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>))
+	return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("")
+}
+
+/**
+ * Whether two artifacts of one class run the same code: each function's kind, bytecode, verification
+ * key and parameters. Upstream keeps the first copy a store registered, so a store holding another
+ * copy of a listed class keeps executing that one.
+ */
+export function sameExecutedCode(a: ContractArtifact, b: ContractArtifact): boolean {
+	if (a.functions.length !== b.functions.length) return false
+	const byName = new Map(b.functions.map((fn) => [fn.name, fn]))
+	return a.functions.every((fn) => {
+		const other = byName.get(fn.name)
+		return (
+			other !== undefined &&
+			other.functionType === fn.functionType &&
+			Buffer.from(other.bytecode).equals(Buffer.from(fn.bytecode)) &&
+			other.verificationKey === fn.verificationKey &&
+			JSON.stringify(other.parameters) === JSON.stringify(fn.parameters)
+		)
+	})
+}
+
+export type VerifyDeps = { oracleMajor: number; classIdOf?: (artifact: ContractArtifact) => Promise<string> }
+
+/** Length and digest first, before any byte is decoded; then the parse, the oracle major and the class id. */
+export async function verifyListedFile(
+	bytes: Uint8Array,
+	entry: Pick<ListedClassEntry, "classId" | "sha256" | "bytes" | "oracleMajor">,
+	deps: VerifyDeps,
+): Promise<{ ok: true; artifact: ContractArtifact } | { ok: false; reason: VerifyRefusal }> {
+	if (bytes.length !== entry.bytes) return { ok: false, reason: "length" }
+	if ((await sha256Hex(bytes)) !== entry.sha256) return { ok: false, reason: "digest" }
+	let raw: unknown
+	let artifact: ContractArtifact
+	try {
+		raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+		if (artifactOracleMajor(raw) !== entry.oracleMajor || entry.oracleMajor !== deps.oracleMajor) return { ok: false, reason: "oracle" }
+		artifact = loadContractArtifact(raw as NoirCompiledContract)
+	} catch {
+		return { ok: false, reason: "parse" }
+	}
+	try {
+		if ((await (deps.classIdOf ?? listedClassId)(artifact)) !== entry.classId) return { ok: false, reason: "class-id" }
+	} catch {
+		return { ok: false, reason: "class-id" }
+	}
+	return { ok: true, artifact }
+}
+
+/** Where the host keeps the files, by SHA-256. A read returns the bytes as stored; the caller rehashes. */
+export interface ListedFileStore {
+	read(sha256: string): Promise<Uint8Array | undefined>
+	write(sha256: string, bytes: Uint8Array): Promise<void>
+	remove(sha256: string): Promise<void>
+	list(): Promise<string[]>
+}
+
+/** `listed-artifacts/<sha256>.json` in the origin-private file system, beside `pxe/`. Content addressing is
+ *  its schema: a torn write fails its digest at the next read and is downloaded again. */
+export class OpfsListedFileStore implements ListedFileStore {
+	private async dir(create: boolean): Promise<FileSystemDirectoryHandle | undefined> {
+		try {
+			return await (await navigator.storage.getDirectory()).getDirectoryHandle("listed-artifacts", { create })
+		} catch (error) {
+			if (!create && error instanceof DOMException && error.name === "NotFoundError") return undefined
+			throw error
+		}
+	}
+
+	public async read(sha256: string): Promise<Uint8Array | undefined> {
+		try {
+			const file = await (await this.dir(false))?.getFileHandle(`${sha256}.json`)
+			return file ? new Uint8Array(await (await file.getFile()).arrayBuffer()) : undefined
+		} catch (error) {
+			if (error instanceof DOMException && error.name === "NotFoundError") return undefined
+			throw error
+		}
+	}
+
+	public async write(sha256: string, bytes: Uint8Array): Promise<void> {
+		const dir = await this.dir(true)
+		const writable = await (await (dir as FileSystemDirectoryHandle).getFileHandle(`${sha256}.json`, { create: true })).createWritable()
+		await writable.write(bytes as Uint8Array<ArrayBuffer>)
+		await writable.close()
+	}
+
+	public async remove(sha256: string): Promise<void> {
+		await (await this.dir(false))?.removeEntry(`${sha256}.json`).catch((error: unknown) => {
+			if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error
+		})
+	}
+
+	public async list(): Promise<string[]> {
+		const dir = await this.dir(false)
+		const names: string[] = []
+		if (!dir) return names
+		for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) {
+			const digest = /^([0-9a-f]{64})\.json$/.exec(name)?.[1]
+			if (digest) names.push(digest)
+		}
+		return names
+	}
+}
+
+type Slot = {
+	entry: ListedClassEntry
+	state: Exclude<ListedClassState, "unlisted">
+	failures: number
+	nextAttemptAt: number
+	artifact?: ContractArtifact
+	settled: Promise<void>
+	settle: () => void
+}
+
+export type ListedArtifactsDeps = {
+	store: ListedFileStore
+	fetch: typeof fetch
+	/** The oracle major the bundled PXE runs: a class with another is never downloaded. */
+	oracleMajor: number
+	/** Delay after the n-th consecutive failure, n from 1; the last applies after. */
+	backoffMs: readonly number[]
+	report?: (verified: VerifiedListedClass) => Promise<void>
+	log?: (level: "debug" | "warn", message: string, details?: Record<string, unknown>) => void
+	now?: () => number
+	requestTimeoutMs?: number
+	classIdOf?: (artifact: ContractArtifact) => Promise<string>
+}
+
+const REQUEST_TIMEOUT_MS = 120_000
+
+/** The current list's classes on this host: one download at a time, never on the start path. */
+export class ListedArtifacts {
+	private baseUrl = ""
+	private readonly slots = new Map<string, Slot>()
+	private running: Promise<void> | undefined
+	private retry: ReturnType<typeof setTimeout> | undefined
+	private received = false
+
+	public constructor(private readonly deps: ListedArtifactsDeps) {}
+
+	private now(): number {
+		return this.deps.now?.() ?? Date.now()
+	}
+
+	/** Replaces the current set. A class whose entry is unchanged keeps its state; every file no
+	 *  current class names is removed. */
+	public setClasses(set: ListedClassSet): void {
+		this.received = true
+		this.baseUrl = set.baseUrl
+		const next = new Map<string, Slot>()
+		for (const entry of set.classes) {
+			const was = this.slots.get(entry.classId)
+			const same =
+				was && was.entry.sha256 === entry.sha256 && was.entry.bytes === entry.bytes && was.entry.oracleMajor === entry.oracleMajor
+			if (same) was.entry = entry
+			next.set(entry.classId, same ? was : this.newSlot(entry))
+		}
+		for (const [classId, slot] of this.slots) if (next.get(classId) !== slot) slot.settle()
+		this.slots.clear()
+		for (const [classId, slot] of next) this.slots.set(classId, slot)
+		this.kick()
+	}
+
+	private newSlot(entry: ListedClassEntry): Slot {
+		let settle = () => {}
+		const settled = new Promise<void>((resolve) => {
+			settle = resolve
+		})
+		const runnable = entry.oracleMajor === this.deps.oracleMajor
+		if (!runnable) settle()
+		return { entry, state: runnable ? "pending" : "unrunnable", failures: 0, nextAttemptAt: 0, settled, settle }
+	}
+
+	/** The set the host pulled as it started, unless a push already replaced it. */
+	public adopt(set: ListedClassSet): void {
+		if (!this.received) this.setClasses(set)
+	}
+
+	public hasClasses(): boolean {
+		return this.slots.size > 0
+	}
+
+	public state(classId: string): ListedClassState {
+		return this.slots.get(classId)?.state ?? "unlisted"
+	}
+
+	/** The verified artifact of a listed class, or undefined while it is not verified. */
+	public artifact(classId: string): ContractArtifact | undefined {
+		const slot = this.slots.get(classId)
+		return slot?.state === "verified" ? slot.artifact : undefined
+	}
+
+	/** The class's state once its pending attempt ends, or at `deadlineMs`, whichever is first. */
+	public async settled(classId: string, deadlineMs: number): Promise<ListedClassState> {
+		const slot = this.slots.get(classId)
+		if (slot?.state === "pending") {
+			let timer: ReturnType<typeof setTimeout> | undefined
+			await Promise.race([slot.settled, new Promise<void>((resolve) => (timer = setTimeout(resolve, deadlineMs)))])
+			clearTimeout(timer)
+		}
+		return this.state(classId)
+	}
+
+	/** Resolves when the current pass ends. */
+	public idle(): Promise<void> {
+		return this.running ?? Promise.resolve()
+	}
+
+	private kick(): void {
+		if (this.running) return
+		this.running = this.pass().finally(() => {
+			this.running = undefined
+			this.schedule()
+		})
+	}
+
+	private schedule(): void {
+		clearTimeout(this.retry)
+		const due = [...this.slots.values()].filter((slot) => slot.state === "failed").map((slot) => slot.nextAttemptAt)
+		if (due.length === 0) return
+		this.retry = setTimeout(() => this.kick(), Math.max(0, Math.min(...due) - this.now()))
+	}
+
+	private async pass(): Promise<void> {
+		await this.prune()
+		for (const slot of [...this.slots.values()]) {
+			const due = slot.state === "pending" || (slot.state === "failed" && slot.nextAttemptAt <= this.now())
+			if (due && this.slots.get(slot.entry.classId) === slot) await this.attempt(slot)
+		}
+	}
+
+	private async prune(): Promise<void> {
+		const named = new Set([...this.slots.values()].map((slot) => slot.entry.sha256))
+		try {
+			for (const sha256 of await this.deps.store.list()) if (!named.has(sha256)) await this.deps.store.remove(sha256)
+		} catch (error) {
+			this.deps.log?.("warn", "Listed contract files could not be pruned", { error })
+		}
+	}
+
+	private async attempt(slot: Slot): Promise<void> {
+		const { entry } = slot
+		const verify = (bytes: Uint8Array) =>
+			verifyListedFile(bytes, entry, { oracleMajor: this.deps.oracleMajor, classIdOf: this.deps.classIdOf })
+		const cached = await this.deps.store.read(entry.sha256).catch(() => undefined)
+		if (cached) {
+			const kept = await verify(cached)
+			if (kept.ok) return this.verified(slot, kept.artifact)
+			await this.deps.store.remove(entry.sha256).catch(() => {})
+		}
+		const downloaded = await this.download(entry)
+		if (this.slots.get(entry.classId) !== slot) return
+		if (typeof downloaded === "string") return this.failed(slot, downloaded)
+		const checked = await verify(downloaded)
+		if (!checked.ok) return PERMANENT.has(checked.reason) ? this.refused(slot, checked.reason) : this.failed(slot, checked.reason)
+		await this.deps.store.write(entry.sha256, downloaded).catch((error: unknown) => {
+			this.deps.log?.("warn", "A verified contract file could not be stored", { error })
+		})
+		this.verified(slot, checked.artifact)
+	}
+
+	/** The body, read no further than the entry's size, or why there is none. */
+	private async download(entry: ListedClassEntry): Promise<Uint8Array | "status" | "length" | "network"> {
+		const signal = AbortSignal.timeout(this.deps.requestTimeoutMs ?? REQUEST_TIMEOUT_MS)
+		try {
+			const response = await this.deps.fetch(`${this.baseUrl}${entry.sha256}.json`, privateFetchInit(signal))
+			if (!response.ok) {
+				response.body?.cancel().catch(() => {})
+				return "status"
+			}
+			return await readBodyBytesCapped(response, entry.bytes)
+		} catch (error) {
+			return error instanceof ResponseTooLargeError ? "length" : "network"
+		}
+	}
+
+	private verified(slot: Slot, artifact: ContractArtifact): void {
+		Object.assign(slot, { state: "verified", artifact, failures: 0 })
+		slot.settle()
+		const { classId, sha256, bytes, keyId } = slot.entry
+		this.deps.report?.({ classId, sha256, bytes, keyId }).catch((error: unknown) => {
+			this.deps.log?.("warn", "A verified contract file could not be reported", { error })
+		})
+	}
+
+	private failed(slot: Slot, reason: string): void {
+		slot.failures++
+		const backoff = this.deps.backoffMs
+		Object.assign(slot, { state: "failed", nextAttemptAt: this.now() + backoff[Math.min(slot.failures, backoff.length) - 1] })
+		slot.settle()
+		this.deps.log?.("debug", "A listed contract file was not downloaded", { reason })
+	}
+
+	private refused(slot: Slot, reason: VerifyRefusal): void {
+		slot.state = "unrunnable"
+		slot.settle()
+		this.deps.log?.("warn", "A listed contract file was refused", { reason })
+	}
+}
