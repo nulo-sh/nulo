@@ -11,9 +11,9 @@ describe("isValidatedTokenClass", () => {
 	})
 
 	test("a listed class the active store runs from its signed file is in; outside that set it is out", () => {
-		const listed = `0x${"2".repeat(64)}`
+		const listed = `0x${"2a".repeat(32)}`
 		expect(isValidatedTokenClass(listed, [listed])).toBe(true)
-		expect(isValidatedTokenClass(`0x${"2".repeat(64).toUpperCase()}`, [listed])).toBe(true)
+		expect(isValidatedTokenClass(`0x${listed.slice(2).toUpperCase()}`, [listed])).toBe(true)
 		expect(isValidatedTokenClass(listed, [])).toBe(false)
 		expect(isValidatedTokenClass(undefined, [listed])).toBe(false)
 	})

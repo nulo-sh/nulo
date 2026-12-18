@@ -493,12 +493,13 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 		const verified = this.listed?.verifiedArtifacts() ?? []
 		if (verified.length === 0) return []
 		return this.withPxeRead("getSignedListedClasses", network, async (pxe) => {
-			const signed: string[] = []
+			const signed: [string, ContractArtifact][] = []
 			for (const [classId, artifact] of verified) {
 				const stored = await pxe.getContractArtifact(Fr.fromHexString(classId))
-				if (!stored || sameExecutedCode(stored, artifact)) signed.push(classId)
+				if (!stored || sameExecutedCode(stored, artifact)) signed.push([classId, artifact])
 			}
-			return signed
+			// A list change during the reads drops a class it removed or moved to another file.
+			return signed.flatMap(([classId, artifact]) => (this.listed?.artifact(classId) === artifact ? [classId] : []))
 		})
 	}
 

@@ -246,6 +246,25 @@ describe("PxeService.registerContract writes a listed class's signed copy or ref
 		expect(await classes(new Map([[classId, other]]))).toEqual([])
 	})
 
+	test("Send's set leaves out a class the list removed or moved while the store was read", async () => {
+		const { signed, classId } = await listedAs("verified")
+		const moved = withoutDebugInfo(await ContractArtifactSchema.parseAsync(WIRE_ARTIFACT))
+		for (const after of [undefined, moved]) {
+			let current: unknown = signed
+			const listed = {
+				state: () => "verified",
+				artifact: (id: string) => (id === classId ? current : undefined),
+				verifiedArtifacts: () => [[classId, signed]],
+			} as unknown as ListedArtifacts
+			const stored = new Map<string, unknown>()
+			stored.get = () => {
+				current = after
+				return undefined
+			}
+			expect(await makeHarness(stored, listed).service.getSignedListedClasses(network)).toEqual([])
+		}
+	})
+
 	test("a store holding the same copy, debug info and all, as its own store reads it back, keeps it", async () => {
 		const { listed, classId } = await listedAs("verified")
 		const roundTripped = contractArtifactFromBuffer(contractArtifactToBuffer(await ContractArtifactSchema.parseAsync(WIRE_ARTIFACT)))

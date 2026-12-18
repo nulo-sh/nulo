@@ -762,6 +762,7 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 
 	public async getSignedListedClasses(networkId: string): Promise<string[]> {
 		await this.ensureInitialized()
+		await this.tokenList.listedPushed()
 		const network = await this.networks.getNetwork(networkId)
 		return network ? this.pxeService.getSignedListedClasses(networkInfoFrom(network)) : []
 	}

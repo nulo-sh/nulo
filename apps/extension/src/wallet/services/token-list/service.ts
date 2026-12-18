@@ -116,6 +116,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	private readonly storage: ValueStorage<StoredState>
 	private readonly recordStorage: ValueStorage<ListedClassesRecord>
 	private readonly pushListedClasses?: (set: ListedClassSet) => Promise<void>
+	private pushed: Promise<void> = Promise.resolve()
 	private record: ListedClassesRecord = { classes: {} }
 	private recordRead = false
 	private recordLoad: Promise<void> | undefined
@@ -212,9 +213,15 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	private pushListed(): void {
 		const push = this.pushListedClasses
 		if (!push) return
-		this.getListedClasses()
+		this.pushed = this.getListedClasses()
 			.then((set) => (set ? push(set) : undefined))
 			.catch((error: unknown) => this.log(LogLevel.Debug, "listed classes not pushed", { error }))
+	}
+
+	/** Settles once the host holds the set of the last list change, so a read of what it verified that
+	 *  waits here never answers for the list before. */
+	public listedPushed(): Promise<void> {
+		return this.pushed
 	}
 
 	/** A newly recorded class's tokens join the entries at once, as a list change. */

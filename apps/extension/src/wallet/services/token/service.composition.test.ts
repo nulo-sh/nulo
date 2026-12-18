@@ -89,7 +89,7 @@ function fakeTokenInstance(contract = CONTRACT): ContractInstanceWithAddress {
 	} as unknown as ContractInstanceWithAddress
 }
 
-async function makeHarness(fakeConfig?: ShallowPxeFakeConfig) {
+async function makeHarness(fakeConfig?: ShallowPxeFakeConfig, opts: { listedPushed?: () => Promise<void> } = {}) {
 	const fake = makeShallowPxeFake(
 		fakeConfig ?? {
 			instances: new Map([[AztecAddress.fromStringUnsafe(CONTRACT).toString(), fakeTokenInstance()]]),
@@ -128,7 +128,13 @@ async function makeHarness(fakeConfig?: ShallowPxeFakeConfig) {
 	const startNewTask = vi.fn(() => fakeTask)
 	collection.add(svc(TaskService.name, { startNewTask }))
 	collection.add(svc(OperationJournalService.name, {}))
-	collection.add(svc(TOKEN_LIST_SERVICE_NAME, { getSnapshot: () => undefined, onListChanged: new EventHandler() }))
+	collection.add(
+		svc(TOKEN_LIST_SERVICE_NAME, {
+			getSnapshot: () => undefined,
+			onListChanged: new EventHandler(),
+			listedPushed: opts.listedPushed ?? (async () => {}),
+		}),
+	)
 	const tokenService = new TokenService(logger, api, { pxeClientFactory: () => fake.client })
 	collection.add(tokenService)
 	await collection.start()
@@ -182,6 +188,26 @@ describe("TokenService composition — in-process, no sandbox", () => {
 			expect(fake.registerCalls).toHaveLength(0)
 		},
 	)
+
+	test("Send's signed set is read from the PXE only once the list's last push landed there", async () => {
+		let land!: () => void
+		const landed = new Promise<void>((resolve) => {
+			land = resolve
+		})
+		const { tokenService } = await makeHarness(
+			{ instances: new Map(), artifacts: new Map(), registered: [], signedListedClasses: [CLASS_ID] },
+			{ listedPushed: () => landed },
+		)
+		let answer: string[] | undefined
+		const read = tokenService.getSignedListedClasses(NETWORK.id).then((classes) => {
+			answer = classes
+		})
+		await new Promise((resolve) => setTimeout(resolve, 20))
+		expect(answer).toBeUndefined()
+		land()
+		await read
+		expect(answer).toEqual([CLASS_ID])
+	})
 
 	test("parseTokenInterface skips registration when already registered (dedup)", async () => {
 		const { tokenService, fake } = await makeHarness({
