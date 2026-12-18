@@ -317,4 +317,7 @@ export type Events = {
 	onTokenUpdated: TokenUpdated
 	/** A default's status changed in this scope. An invalidation: consumers refetch `getSeedStatus`. */
 	onSeedStatusChanged: SeedScope
+	/** The signed list changed, carrying its sequence. An invalidation: Send refetches
+	 *  `getSignedListedClasses`. */
+	onSignedListChanged: number
 }
