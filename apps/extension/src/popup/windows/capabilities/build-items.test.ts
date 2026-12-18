@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 import { type Capability, GRANTS_CEILING_BYTES, grantsBytes, joinGrants } from "@nulo/wallet-bridge"
-import { buildCapabilityItems, buildGrant, type CapabilityWindowParams, currentLine, type WindowRow } from "./build-items"
+import { buildCapabilityItems, buildGrant, type CapabilityWindowParams, currentLine, type WindowRow, windowParamsOf } from "./build-items"
 import { plainText } from "./permission-rows"
 
 const A = `0x${"0a".repeat(32)}`
@@ -23,6 +23,7 @@ function params(overrides: Partial<CapabilityWindowParams>): CapabilityWindowPar
 		heldGrants: [],
 		reRequested: new Set(),
 		accountsMembershipOnly: false,
+		offersAccount: false,
 		consent: undefined,
 		networkName: "Testnet",
 		knownContracts: [],
@@ -193,11 +194,41 @@ describe("the new rows", () => {
 				delta: [accounts(true)],
 				heldGrants: [accounts(true), txListed],
 				accountsMembershipOnly: true,
+				offersAccount: true,
 				consent: { broad: false },
 			}),
 		)
 		expect(keys(fresh(rows))).toEqual(["account-address", "authorizations"])
 		expect(newRow(rows, "authorizations").selected).toBe(true)
+	})
+
+	test("a request that also adds a flag, while the picker offers an account to share, brings the consent back On", () => {
+		const heldGrants = [cap({ type: "accounts", canCreateAuthWit: true }), txListed]
+		const p = params({ delta: [cap({ type: "accounts", canGet: true })], heldGrants, offersAccount: true, consent: { broad: false } })
+		const rows = buildCapabilityItems(p)
+		expect(keys(fresh(rows))).toEqual(["account-address", "authorizations"])
+		expect(newRow(rows, "authorizations").selected).toBe(true)
+		expect(keys(fresh(buildCapabilityItems({ ...p, offersAccount: false })))).toEqual(["account-address"])
+	})
+
+	test("the picker offers an account to share only when one is not held, however its address is cased", () => {
+		const held = `0x${"2a".repeat(32)}`
+		const other = `0x${"2b".repeat(32)}`
+		const ask = (available: string[]) =>
+			windowParamsOf(
+				{
+					sessionId: "s1",
+					manifest: {},
+					delta: [],
+					existingGrants: [],
+					availableAccounts: available.map((address) => ({ address, name: "Main", chainId: 1 })),
+					grantedAccounts: [held.toUpperCase().replace("0X", "0x")],
+				},
+				"Testnet",
+			).offersAccount
+		expect(ask([held])).toBe(false)
+		expect(ask([held, other])).toBe(true)
+		expect(ask([])).toBe(false)
 	})
 
 	test("adding an account while the scopes widen to any contract brings the narrow consent back, Off", () => {
@@ -207,6 +238,7 @@ describe("the new rows", () => {
 			existingGrants: heldGrants,
 			heldGrants,
 			accountsMembershipOnly: true,
+			offersAccount: true,
 			consent: { broad: false },
 		})
 		const rows = buildCapabilityItems(p)
@@ -419,7 +451,12 @@ describe("the grant", () => {
 	test("no switch shown, no switch value sent: no scope, and a membership-only widening while asking", () => {
 		const noScope = params({ delta: [accounts(true), contracts] })
 		expect(grant(buildCapabilityItems(noScope), noScope)).not.toHaveProperty("authorizationsWithoutAsking")
-		const membership = params({ delta: [accounts(true)], heldGrants: [accounts(true), txListed], accountsMembershipOnly: true })
+		const membership = params({
+			delta: [accounts(true)],
+			heldGrants: [accounts(true), txListed],
+			accountsMembershipOnly: true,
+			offersAccount: true,
+		})
 		expect(grant(buildCapabilityItems(membership), membership)).toEqual({ granted: [{ type: "accounts" }], rejected: [] })
 	})
 

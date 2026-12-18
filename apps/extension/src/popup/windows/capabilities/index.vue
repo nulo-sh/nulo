@@ -26,7 +26,15 @@ import { requireNetwork } from "@/utils/core"
 import { copyWithToast } from "@/utils/clipboard"
 import { getNetworkName } from "@/components/ui/utils"
 import { retiredChain } from "@/utils/chain-ids"
-import { buildCapabilityItems, buildGrant, type CapabilityWindowParams, currentLine, grantsAfterAllow, type WindowRow } from "./build-items"
+import {
+	buildCapabilityItems,
+	buildGrant,
+	type CapabilityWindowParams,
+	currentLine,
+	grantsAfterAllow,
+	type WindowRow,
+	windowParamsOf,
+} from "./build-items"
 import { resolveDappChain } from "./chain-mismatch"
 import { buildDetailsTable } from "./details-table"
 import { GROUP_LABELS, GROUP_ORDER } from "./permission-rows"
@@ -188,21 +196,7 @@ const init = async () => {
 	}
 }
 
-/** Everything the rows start from is the dispatch snapshot in `params`, never `payload.session`,
- *  which is re-read after the snapshot and may already hold a later Settings write. */
-const windowParams = (params: CapabilityPayload["params"]): CapabilityWindowParams => {
-	const existingGrants = params.existingGrants as Capability[]
-	return {
-		delta: params.delta as Capability[],
-		existingGrants,
-		heldGrants: (params.heldGrants ?? existingGrants) as Capability[],
-		reRequested: new Set(params.reRequested ?? []),
-		accountsMembershipOnly: params.accountsMembershipOnly === true,
-		consent: params.authorizationsWithoutAsking,
-		networkName: chainName.value,
-		knownContracts: params.knownContracts ?? [],
-	}
-}
+const windowParams = (params: CapabilityPayload["params"]): CapabilityWindowParams => windowParamsOf(params, chainName.value)
 
 const groupsOf = (list: WindowRow[]) =>
 	GROUP_ORDER.map((group) => ({

@@ -11,6 +11,7 @@ import {
 	addsCallsOrSigners,
 	authorizationsEffective,
 	type Capability,
+	type CapabilityParams,
 	type CapabilitySelection,
 	coversAnyContract,
 	type DataCapability,
@@ -58,11 +59,31 @@ export type CapabilityWindowParams = {
 	heldGrants: Capability[]
 	reRequested: ReadonlySet<string>
 	accountsMembershipOnly: boolean
+	/** The picker offers an account the session does not hold, so Allow may share one. */
+	offersAccount: boolean
 	consent: unknown
 	/** The dApp chain's name, which the contract-classes row names. */
 	networkName: string
 	/** The contracts the wallet names; a row never takes a name from the request. */
 	knownContracts: readonly KnownName[]
+}
+
+/** The window's inputs, from the dispatch snapshot only: the session the payload re-reads may
+ *  already hold a later Settings write. */
+export function windowParamsOf(params: CapabilityParams, networkName: string): CapabilityWindowParams {
+	const existingGrants = params.existingGrants as Capability[]
+	const granted = new Set((params.grantedAccounts ?? []).map((address) => address.toLowerCase()))
+	return {
+		delta: params.delta as Capability[],
+		existingGrants,
+		heldGrants: (params.heldGrants ?? existingGrants) as Capability[],
+		reRequested: new Set(params.reRequested ?? []),
+		accountsMembershipOnly: params.accountsMembershipOnly === true,
+		offersAccount: (params.availableAccounts ?? []).some((account) => !granted.has(account.address.toLowerCase())),
+		consent: params.authorizationsWithoutAsking,
+		networkName,
+		knownContracts: params.knownContracts ?? [],
+	}
 }
 
 export function currentLine(row: WindowRow): SubSegment[] {
@@ -152,7 +173,7 @@ function newAccountsRows(cap: AccountsCapability, params: CapabilityWindowParams
 function consentRow(params: CapabilityWindowParams, resulting: Capability[], rows: readonly WindowRow[]): WindowRow | undefined {
 	if (rows.some((row) => row.entry.key === "authorizations")) return undefined
 	if (!holdsCanCreateAuthWit(params.heldGrants) || !authorizationsEffective(params.consent, params.heldGrants)) return undefined
-	const sharesAccount = params.accountsMembershipOnly && params.delta.some((cap) => cap.type === "accounts")
+	const sharesAccount = params.offersAccount && params.delta.some((cap) => cap.type === "accounts")
 	if (!sharesAccount && !addsCallsOrSigners(params.heldGrants, resulting)) return undefined
 	const entry = authorizationsRow({ broad: coversAnyContract(resulting), noScope: !holdsCallScope(resulting) })
 	if (entry.switchLabel === undefined) return undefined

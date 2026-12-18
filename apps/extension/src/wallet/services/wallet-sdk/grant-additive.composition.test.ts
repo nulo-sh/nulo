@@ -20,7 +20,7 @@ import {
 import { wireAddress, wireArtifact, wireCall, wireInstance, wirePayload, withHeader } from "@nulo/wallet-bridge/testing"
 import { FakeBrowserApi } from "@nulo/wallet-core/testing"
 import { EventHandler } from "@nulo/wallet-core/utils"
-import { buildCapabilityItems, buildGrant, type CapabilityWindowParams } from "@/popup/windows/capabilities/build-items"
+import { buildCapabilityItems, buildGrant, windowParamsOf } from "@/popup/windows/capabilities/build-items"
 import { ServiceCollection } from "@/wallet/base"
 import type { ILogger } from "@/wallet/logger"
 import { svc } from "@/wallet/services/composition-harness"
@@ -72,16 +72,7 @@ const CLAIM_MANIFEST = withHeader({ capabilities: [{ type: "transaction", scope:
 /** The window over what the dispatcher asked, answered as Allow with every row as it opens; the
  *  picker starts with the one account it offers selected. */
 function allowAsShown(params: CapabilityParams): CapabilityResult {
-	const shown: CapabilityWindowParams = {
-		delta: params.delta as Capability[],
-		existingGrants: params.existingGrants as Capability[],
-		heldGrants: (params.heldGrants ?? params.existingGrants) as Capability[],
-		reRequested: new Set(params.reRequested ?? []),
-		accountsMembershipOnly: params.accountsMembershipOnly === true,
-		consent: params.authorizationsWithoutAsking,
-		networkName: "Testnet",
-		knownContracts: params.knownContracts ?? [],
-	}
+	const shown = windowParamsOf(params, "Testnet")
 	const rows = buildCapabilityItems(shown)
 	const account = params.availableAccounts?.length === 1 ? params.availableAccounts[0] : undefined
 	const caip = account && formatCaipAccount(account.chainId, account.address)

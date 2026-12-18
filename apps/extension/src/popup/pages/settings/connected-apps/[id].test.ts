@@ -246,6 +246,45 @@ describe("Settings › Connected app › the act-for-you switch", () => {
 		expect(mocks.openToast).toHaveBeenCalledWith({ kind: "error", label: "Couldn't save this setting" })
 	})
 
+	test("an account shared while the page is open is listed before an On can consent over it", async () => {
+		const first = `aztec:1:0x${"2a".repeat(32)}`
+		const second = `aztec:1:0x${"2b".repeat(32)}`
+		mocks.getNetworks.mockImplementation(async (id: number) => [{ chainId: id }])
+		mocks.getAccount.mockImplementation(async (_profileId: string, id: number, at: string) => ({
+			chainId: id,
+			address: at,
+			name: "Main",
+		}))
+		const w = await mountPage({ ...session([accounts(true), txListed]), accounts: [first] })
+		let release = () => {}
+		mocks.getAccount.mockImplementation(
+			(_profileId: string, id: number, at: string) =>
+				new Promise((resolve) => {
+					release = () => resolve({ chainId: id, address: at, name: "Main" })
+				}),
+		)
+		const shared = { ...session([accounts(true), txListed]), accounts: [first, second] }
+		mocks.getDappSession.mockResolvedValue(shared)
+		for (const notify of mocks.updated) notify(shared)
+		await flushPromises()
+
+		// Still reading the shared account: the On names only the account listed, so the row refuses it.
+		mocks.setAuthorizationsWithoutAsking.mockRejectedValueOnce(new Error("The app's permissions changed since they were shown"))
+		await toggle(w).trigger("click")
+		await flushPromises()
+		expect(mocks.setAuthorizationsWithoutAsking).toHaveBeenLastCalledWith("s1", true, shown({ ...shared, accounts: [first] }))
+
+		for (const _read of [first, second]) {
+			release()
+			await flushPromises()
+		}
+		expect(w.findAll('[data-testid="connected-app-account-row"]')).toHaveLength(2)
+		mocks.setAuthorizationsWithoutAsking.mockResolvedValueOnce({ ...shared, authorizationsWithoutAsking: { broad: false } })
+		await toggle(w).trigger("click")
+		await flushPromises()
+		expect(mocks.setAuthorizationsWithoutAsking).toHaveBeenLastCalledWith("s1", true, shown(shared))
+	})
+
 	test("a write refused because the row moved re-reads it, so the switch shows the row as it is", async () => {
 		const w = await mountPage(session([accounts(true), txListed], { broad: false }))
 		const moved = session([accounts(true), txAny], { broad: false })

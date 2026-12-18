@@ -56,6 +56,10 @@ const router = useRouter()
 
 const session = ref()
 const accounts = ref([])
+// The session accounts the listed rows were read from: the switch consents over these, never over
+// an account a later write shared before the page listed it.
+const listedAccounts = ref([])
+let accountsRead = 0
 // A read that settles around the unmount resumes after it: it must neither navigate nor open a port.
 let unmounted = false
 
@@ -84,7 +88,7 @@ const shownBroad = computed(() => coversAnyContract(grantedCaps.value))
 const shownFingerprint = computed(() =>
 	consentFingerprint({
 		grants: grantedCapabilities.value,
-		accounts: session.value?.accounts ?? [],
+		accounts: listedAccounts.value,
 		consent: session.value?.authorizationsWithoutAsking,
 	}),
 )
@@ -175,21 +179,26 @@ function addressesByChain(caipAccounts) {
 }
 
 async function fetchAccounts() {
-	for (const [chainId, addresses] of Object.entries(addressesByChain(session.value.accounts))) {
+	const read = ++accountsRead
+	const ids = [...session.value.accounts]
+	const found = []
+	for (const [chainId, addresses] of Object.entries(addressesByChain(ids))) {
 		const networks = await networkService.getNetworks(+chainId)
-		if (unmounted) return
+		if (unmounted || read !== accountsRead) return
 		if (!networks.length) continue
 		const network = networks[0]
 
 		for (const address of addresses) {
 			const account = await accountService.getAccount(appStore.profile.id, network.chainId, address)
-			if (unmounted) return
-			if (account) {
-				accounts.value.push(account)
-			}
+			if (unmounted || read !== accountsRead) return
+			if (account) found.push(account)
 		}
 	}
+	accounts.value = found
+	listedAccounts.value = ids
 }
+
+const sameAccounts = (a, b) => JSON.stringify([...(a ?? [])].sort()) === JSON.stringify([...(b ?? [])].sort())
 
 const handleDropSession = () => {
 	if (!session.value) return
@@ -224,6 +233,7 @@ const setAuthorizations = async (on) => {
 	} catch {
 		openToast({ kind: "error", label: "Couldn't save this setting" })
 		await fetchSession()
+		if (session.value && !unmounted && !sameAccounts(session.value.accounts, listedAccounts.value)) await fetchAccounts()
 	} finally {
 		pendingAuthorizations.value = undefined
 		isSavingAuthorizations.value = false
@@ -237,10 +247,12 @@ const interactionService = new DappInteractionServiceClient()
 function onDappSessionUpdated(ds) {
 	if (ds.id !== session.value?.id) return
 	const prevBlob = session.value.dappMetadata?.logoBlobUrl
+	const accountsMoved = !sameAccounts(ds.accounts, session.value.accounts)
 	session.value = ds
 	if (prevBlob && session.value.dappMetadata) {
 		session.value.dappMetadata.logoBlobUrl = prevBlob
 	}
+	if (accountsMoved) void fetchAccounts()
 }
 function onDappSessionDeleted(ds) {
 	if (ds.id !== session.value?.id) return
