@@ -47,7 +47,7 @@ downloads every listed contract it can run (2026-12-15); the first answer, "Only
 `OWNER-ASKS.md` § Answered):
 - **O13** A, 8 classes of at most 16 MiB each, against the recommended B (D25).
 - **The public texts.** Chrome's declaration stays "No" with full disclosure; the fifteen sentences of § g
-  are approved as shown; the Privacy Policy goes 1.3.2 → 1.4, material (D26).
+  are approved as shown on page 218; the Privacy Policy goes 1.3.2 → 1.4, material (D26).
 - **The screens (O12, O2).** No refusal for a token whose contract is still downloading: the screen waits
   with a loading state. Picked texts for a failed download, a contract this version cannot run and one
   neither compiled in nor listed; Send's note dropped for listed classes; a new class's rows shown at once
@@ -250,7 +250,7 @@ the verification moves into a worker the host starts.
 **e. What the list key gains** is § Security R3, stated for the decision as taken.
 
 **g. The store declarations and the Privacy Policy** (signed by the owner on 2026-12-18, D26: the
-fifteen sentences below approved as shown on page 217; Phase 4.3 ships them word for word). Every public
+fifteen sentences below approved as shown on page 218, item 6; Phase 4.3 ships them word for word). Every public
 text that says the list cannot carry code changes together, so none contradicts another: `remote-code.md`
 (§ The token list, `:93-94` and its end), `store/listing.md` (Chrome `:150-153`, `unlimitedStorage`
 `:73-76`, the data table `:56`, Firefox `:264-268`) and `legal/privacy.md` (§ 2 `:43`, § 3's table `:77`,
@@ -771,7 +771,7 @@ the sentences (g) answered; O4, O6 withdrawn.
 | D23 | **O11 A, the owner** (2026-12-15): every wallet downloads every listed class it can run, superseding "Only when added" (2026-12-14) | owner | on add; per network used | his later words, quoted in § Status |
 | D24 | The owner's approval binds the class entries (`listSha256` covers them) and `prepare` compares each new file with its npm tarball | revision 3 | approval of the run alone | with no second key, the approval is the process bound; this makes it bind what is signed |
 | D25 | **O13 A, the owner** (chat, 2026-12-18): at most 8 classes of at most 16 MiB each, compiled in | owner | B, 4 × 8 MiB (the recommendation); C, B plus a 7-day wait | "A: 8 versions, 16 MiB each" |
-| D26 | **The public texts, the owner** (2026-12-18): Chrome's declaration stays "No" with the justification of § g; the fifteen sentences of § g as shown; the Privacy Policy 1.3.2 → 1.4, material | owner (chat; page 217, item 8, signed) | "Yes"; a patch, 1.3.3 | "No, with full disclosure (Recommended)"; "Minor, 1.3.2 to 1.4 (Recommended)"; the sentences approved by his signature |
+| D26 | **The public texts, the owner** (2026-12-18): Chrome's declaration stays "No" with the justification of § g; the fifteen sentences of § g as shown on page 218; the Privacy Policy 1.3.2 → 1.4, material | owner (chat; page 218, item 6, signed, after page 217's item 8 did not draw them) | "Yes"; a patch, 1.3.3 | "No, with full disclosure (Recommended)"; "Minor, 1.3.2 to 1.4 (Recommended)"; the sentences approved by his signature |
 | D27 | **The screens, the owner** (page 217, items 1–7, 2026-12-18): (h) 1 waits with a loading state, its design open (O14); (h) 2 A; (h) 3 A; (h) 4, O2, B; (h) 5 A, the note dropped; (h) 6 B, rows at once; (h) 7 A, nothing | owner | the three refusal texts for (h) 1; (h) 6's A (the recommendation) and C; the other options shown | his note on item 1: "Why not put a loading while it downloads? I feel the UX can be much better here, we can take care of the user in a much better way." |
 | D28 | **O3 B, the owner** (page 217, item 9, 2026-12-18): freeze today's three sample contracts and keep each later release's beside them | owner | A, follow each release (the recommendation); C, drop them | "This has a reason: The fee payer contract was deployed @ 6.0.0 and has not been updated, tokens for now I think will be mostly 6.0.0, etc." |
 | D29 | The frozen samples are byte-exact copies in `packages/aztec-runtime/src/pxe/frozen-samples/<version>/`, pinned like the account artifact | this record of the answers | holding `noir-contracts.js` at 6.0.0, or a second install under an alias; stripped copies | the package depends on `aztec.js` exactly, so holding it brings a second Aztec generation the single-generation gate refuses; byte-exact keeps the digest checkable against npm (D13's reason) |

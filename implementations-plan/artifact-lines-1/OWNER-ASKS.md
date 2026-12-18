@@ -44,7 +44,8 @@ repository for good.
   declaration stays "No", with the justification that states what the list delivers.
 - **The Privacy Policy version (2026-12-18, chat).** "Minor, 1.3.2 to 1.4 (Recommended)". 1.4 is live at
   `nulo.sh/privacy` before the release that downloads reaches users.
-- **The fifteen public sentences (page 217, item 8, 2026-12-18).** Approved by your signature, as shown;
+- **The fifteen public sentences (page 218, item 6, 2026-12-18).** Approved by your signature there. Page
+  217's item 8 asked first, and that page did not draw them, so its signature is not counted for them;
   they ship word for word.
 - **Adding a token whose contract is still downloading (page 217, item 1, 2026-12-18).** No option picked;
   your note: "Why not put a loading while it downloads? I feel the UX can be much better here, we can take
