@@ -4,3 +4,4 @@
 - 2026-12-18: plan drafted; Codex and Gemini plan audits both approve with changes; fixes adopted.
 - 2026-12-18: options drawn (12 scenes, light and dark); verification round: Codex approve with changes, Gemini approve; fixes adopted.
 - 2026-12-18: waiting for the owner's picks O1-O5 in OWNER-ASKS.md. Nothing is built.
+- 2026-12-18: decision page 219 recorded: O1 B (one-paragraph usage and shorter confirm text open), O2 open (more visual), O3 A, O4 A, O5 B; plan of record. Round-2 pictures for O1's copy and O2 next.

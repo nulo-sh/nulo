@@ -2,6 +2,19 @@
 
 Context: decision page 218, item 1 (signed 2026-12-18) keeps the 128 total per profile and network and lets a person raise one app's limit from that app's page in Connected apps. Every frame is drawn from the wallet's real components at 400 px, light and dark, on sample data; the frames are kept outside the repository with the picture page. The figures in the copy are the ones measured on #2076 (Chrome, local network, one account and one token, medians); the copy promises no speed.
 
+## Answers (decision page 219, signed 2026-12-18)
+
+| Ask | Page 219 | Answer | State |
+|---|---|---|---|
+| O1 | item 1 | No option pressed; note: "(B) but: Below "Registrations" title, change the copy so it's one paragraph, not two. Also reduce the copy on the pop-up for raising it, it's too verbose." | Design B. Open: the one-paragraph usage text and a shorter confirm text, to be picked from pictures (O1a, O1b) |
+| O2 | item 2 | No option pressed; note: "I think you can do something better than (B). Something more visual than a red text. Ask Gemini help if needed." | Open, to be picked from pictures (O2, redrawn) |
+| O3 | item 3 | A | Closed: a disconnect keeps the raised limit |
+| O4 | item 4 | A | Closed: "registrations" is a dotted term; glossary entry "Registration": "An address an app asks Nulo to watch, which adds work Nulo does after every new block." |
+| O5 | item 5 | B | Closed: with the network's 128 used, the raise is off with "No limit can be raised while this network's 128 are used."; lowering stays available |
+| Plan | item 6 | Approved | plan.md is the plan of record with these answers |
+
+The usage and confirm texts below are the first round's; the picked one-paragraph text and confirm text replace them.
+
 Sample data: an app at `app.example`, on Testnet, that has used 30 of its 32; all apps have used 41 of the network's 128.
 
 Text shared by the designs:
@@ -11,7 +24,7 @@ Text shared by the designs:
 
 What the copy rests on: an update after a block took 1.6 to 2.1 times as long at 32 as with none, and 4.9 to 6.5 times at 128. A raise gives a higher limit, not room: other apps may already use what is left of the 128. A network reset clears the work too, but Nulo offers it only for a stale network other than Mainnet, never on demand, so the copy does not offer it. Deleting a network clears its work and keeps its counts. Two apps that register the same address count twice and add the work once, hence "can add".
 
-## O1. The control on an app's page
+## O1. The control on an app's page (answered: B; its copy open)
 
 Where: Settings, Connected apps, one app's page, a new section "Registrations" below "Confirmation policy". Today the page shows no registrations.
 
@@ -23,7 +36,7 @@ Where: Settings, Connected apps, one app's page, a new section "Registrations" b
 
 **Strongest case against B:** an app that needs 128 makes the person confirm three times, and the same dialog each time trains them to press through it. A shows the whole scale once; C is one decision.
 
-## O2. Whether a person learns an app ran out
+## O2. Whether a person learns an app ran out (open: B sent back for something more visual)
 
 Where: the same page. Today nothing in the wallet says so; the app gets "This app has no registrations left on this network."
 
@@ -35,7 +48,7 @@ Where: the same page. Today nothing in the wallet says so; the app gets "This ap
 
 **Strongest case against B:** the person sees it only if they open the page; the app has to send them there, which C does not need.
 
-## O3. What a disconnect does to the limit
+## O3. What a disconnect does to the limit (closed: A)
 
 Where: no screen changes; a person notices it when they connect the app again.
 
@@ -46,7 +59,7 @@ Where: no screen changes; a person notices it when they connect the app again.
 
 **Strongest case against A:** a disconnected app keeps a raised limit that no page shows until it connects again, and the connect window does not mention it.
 
-## O4. The word "registrations"
+## O4. The word "registrations" (closed: A)
 
 Where: the Usage lines of every design.
 
@@ -57,7 +70,7 @@ Where: the Usage lines of every design.
 
 **Strongest case against A:** it is developer language a definition only half fixes, and it spends the page's last dotted term.
 
-## O5. The control once the network's 128 are used
+## O5. The control once the network's 128 are used (closed: B)
 
 Where: the same page, when all apps together have used 128 on this network. A raise then lets the app do nothing more.
 

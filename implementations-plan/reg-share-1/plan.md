@@ -1,7 +1,7 @@
 ---
 plan: reg-share-1
 tier: light
-status: awaiting the owner's picks O1-O5 (OWNER-ASKS.md); nothing is built
+status: plan of record (decision page 219, item 6); nothing is built; O1's copy and O2 open (OWNER-ASKS.md)
 base: dev @ 7f5d8a937
 trunk: dev
 driver: claude-code
@@ -18,9 +18,11 @@ post_implementation_standard: implementations-plan/README.md § Post-implementat
 
 ## Decision
 
-Decision page 218, item 1, signed 2026-12-18 (issues #2076, #2083): "Keep the 128 total, and let a person give one app more of it from that app's page in Connected apps. The slowdown is the one they chose, still bounded at 128." The owner also asked whether a dApp can unregister, to free a count: no (Fact F6). This run plans and draws options; nothing is built until the owner answers `OWNER-ASKS.md`.
+Decision page 218, item 1, signed 2026-12-18 (issues #2076, #2083): "Keep the 128 total, and let a person give one app more of it from that app's page in Connected apps. The slowdown is the one they chose, still bounded at 128." The owner also asked whether a dApp can unregister, to free a count: no (Fact F6).
 
-**UI impact**: Settings, Connected apps, one app's page gains a "Registrations" section (O1, O2, O4, O5) and its raise opens the existing confirm dialog with new text. Before: the page shows no registrations. After: as drawn for the picked options. Glossary gains one entry if O4 is A. No other screen changes; no dApp-visible change.
+Decision page 219, signed 2026-12-18, answered the asks (quoted in `OWNER-ASKS.md` § Answers): O1 design B, with the usage text as one paragraph and a shorter confirm text, both to be picked from pictures; O2 sent back for "something more visual than a red text", to be picked from pictures; O3 A; O4 A; O5 B; item 6 approved this plan as the plan of record.
+
+**UI impact**: Settings, Connected apps, one app's page gains a "Registrations" section: the one-paragraph usage text with "registrations" dotted (O4 A), "Raise limit by 32" and "Set back to 32" (O1 B), the O2 indicator, and with the network's 128 used the raise off under "No limit can be raised while this network's 128 are used." (O5 B). The raise opens the existing confirm dialog with the picked text. Before: the page shows no registrations. After: as drawn for the picked options. Settings, Glossary gains the entry "Registration" (O4 A). No other screen changes; no dApp-visible change.
 
 ## Outcome & Quality Bar
 
@@ -44,7 +46,7 @@ Decision page 218, item 1, signed 2026-12-18 (issues #2076, #2083): "Keep the 12
 - I1. Lane reg-refusal-1 lands first: running out answers `-32005`, `REGISTRATIONS_USED_UP`, "This app has no registrations left on this network.", and a repeat sender stops counting. If it adds a field to the counts row, this plan's post-seal guard covers that field too, and its stamp follows theirs.
 - I2. A limit that only bounds (a ceiling) is what the owner signed: his option read "up to the network's remaining total, only where the person allowed it".
 
-**Asks**: O1 the control, O2 whether the wallet says an app ran out, O3 what a disconnect does, O4 the dotted term, O5 the control once the network's 128 are used. The build waits for all five.
+**Asks** (page 219): O1 B, its one-paragraph usage text and shorter confirm text open; O2 open; O3 A (a disconnect keeps the limit); O4 A (dotted term, glossary "Registration"); O5 B (the raise off while the network's 128 are used, lowering available). Phase 1 depends on no open ask; Phase 2 waits for the O1 copy and the O2 pick.
 
 ## Architecture & Implementation
 
@@ -56,15 +58,15 @@ Decision page 218, item 1, signed 2026-12-18 (issues #2076, #2083): "Keep the 12
 **Check.** `admit` refuses when `apps[origin] >= limit(origin)` or `total >= 128`. The total stays first come, first served: limits may sum past 128 and reserve nothing (I2). The refusal is reg-refusal-1's, unchanged.
 
 **Writer.** `RegistrationAllowance.setShare(profileId, chainId, origin, share, assertLive)` under the same lock; it validates `share` itself, and 32 deletes the key (and an empty `shares`). `DappSessionService.setRegistrationShare(sessionId, share)`, in `rpcMethods` and the client, mirrors `setEverySite` (`service.ts:173-183`):
-- validates `sessionId` and `share` (an absolute value among the picked design's, never a step, so two presses cannot add twice);
+- validates `sessionId` and `share` (an absolute value, one of 32, 64, 96 and 128 under design B, never a step, so two presses cannot add twice);
 - `ensureInitialized`, then `captureExecutionFence` (refuses a locked wallet), reads the session through the MAC-checked store, refuses an expired one, refuses `session.profileId !== fence.profileId` (`SessionEndedError`), and refuses a session without a non-empty `url` or a canonical integer `chainId`;
 - passes `() => deletion.assertCurrent(fence.profileId, fence.epoch)` as `assertLive`, so a write a profile deletion overtook writes nothing;
 - takes origin, chain and profile from the session row, never from an argument.
-It returns `{ used, limit, networkUsed, networkTotal }`, which `getRegistrationUse(sessionId)` also returns after the same checks. A session deleted between its read and the write leaves a limit for a disconnected app: the end state O3 A keeps anyway; under O3 B this plan is amended first.
+It returns `{ used, limit, networkUsed, networkTotal }`, which `getRegistrationUse(sessionId)` also returns after the same checks. A session deleted between its read and the write leaves a limit for a disconnected app: the end state O3 A keeps anyway.
 
-**Page.** `popup/pages/settings/connected-apps/[id].vue` gains the section of the picked design; a raise goes through `useConfirm` without `irreversible` (a raise can be lowered; the dialog reads "Action required", as drawn); a lowering applies at once. Copy is the owner's pick, verbatim. A dotted term only if O4 is A.
+**Page.** `popup/pages/settings/connected-apps/[id].vue` gains design B's section: "Raise limit by 32" sets the next of 64, 96 and 128 through `useConfirm` without `irreversible` (a raise can be lowered; the dialog reads "Action required", as drawn); "Set back to 32" shows once raised and applies at once; at 128 the raise goes and "This app's limit is 128, the most a network allows." shows; with the network's 128 used the raise is disabled with O5 B's line and lowering stays. Copy is the owner's pick, verbatim; "registrations" is a dotted term (O4 A).
 
-**Files**: `registration-allowance.ts` (+test), `storage/sealed-entity-storage.ts` (+test, the `skip` text), `dapp-session/{service.ts,client.ts,spec.ts}` (+`service.test.ts`), `execution/register-counts.composition.test.ts`, `stored-shapes/{snapshot.json,goldens.json,pins.ts}`, `[id].vue` (+test), `utils/glossary.ts`, `utils/glossary.test.ts` and `popup/pages/settings/glossary.test.ts` (O4 A), `src/manifest.test.ts` (one line), `packages/wallet-bridge/README.md` (one sentence on the limit).
+**Files**: `registration-allowance.ts` (+test), `storage/sealed-entity-storage.ts` (+test, the `skip` text), `dapp-session/{service.ts,client.ts,spec.ts}` (+`service.test.ts`), `execution/register-counts.composition.test.ts`, `stored-shapes/{snapshot.json,goldens.json,pins.ts}`, `[id].vue` (+test), `utils/glossary.ts`, `utils/glossary.test.ts` and `popup/pages/settings/glossary.test.ts` (O4 A), the O2 pick's files (a new `@nulo/design` primitive with its tests if the pick needs one), `src/manifest.test.ts` (one line), `packages/wallet-bridge/README.md` (one sentence on the limit).
 
 **Alternative not taken**: reservations (limits summing to at most 128). It guarantees an app its limit, but needs a rule for what other apps' earlier use does to a reservation; the owner's text promises no guarantee.
 
@@ -88,29 +90,29 @@ It returns `{ used, limit, networkUsed, networkTotal }`, which `getRegistrationU
 
 ## Phases
 
-**Phase 1, storage and service** (after the owner's picks and after reg-refusal-1 merges). Tests, in `registration-allowance.test.ts` unless named:
-- T1. A raised limit (64, or 128 under design C): admits pass up to it and the next refuses; control: a row without `shares`, the 33rd refuses.
+**Phase 1, storage and service** (after reg-refusal-1 merges). Tests, in `registration-allowance.test.ts` unless named:
+- T1. A raised limit (64): admits pass up to it and the next refuses; control: a row without `shares`, the 33rd refuses.
 - T2. Two apps at limit 128: the total still refuses at 128.
 - T3. `admit` leaves `shares` byte-equal.
-- T4. `setShare` refuses each class (below 32, above 128, not an integer, not a value of the picked design) and writes nothing; 32 deletes the key; lowering below `used` refuses the next admit.
+- T4. `setShare` refuses each class (below 32, above 128, not an integer, not one of 32, 64, 96 and 128) and writes nothing; 32 deletes the key; lowering below `used` refuses the next admit.
 - T5. `clearChain` and `purgeProfile` remove the limits.
 - T6. A plaintext row's `shares` and `keyed` read as absent; a plaintext row that gains `shares` after the seal pass first read it is still skipped (`sealed-entity-storage` test); control: a sealed row's read.
 - T7. Stored 500 acts as 128, stored 1 as 32, an origin named `toString` as 32.
 - T8 (`service.test.ts`). The write lands on the session's own origin and chain only; an unknown id, an expired session, a locked wallet, another profile's session, a missing `url` and a non-integer `chainId` each refuse; a deletion that overtakes the write leaves no row.
-- T9 (`execution/register-counts.composition.test.ts`, real dispatcher, execution and session services, recording PXE). At 32 used, every dApp method and a crafted capability leave the limit unchanged and the 33rd keyed call refused; after the person raises it to the picked design's next value, it passes.
+- T9 (`execution/register-counts.composition.test.ts`, real dispatcher, execution and session services, recording PXE). At 32 used, every dApp method and a crafted capability leave the limit unchanged and the 33rd keyed call refused; after the person raises it to 64, it passes.
 - T10 (scan). `setRegistrationShare` has one production caller, `connected-apps/[id].vue`.
 - T11 (`src/manifest.test.ts`). `externally_connectable` is undefined.
 - T12. `admit` and `setShare` racing, in both orders, keep both writes.
 
 Validation gate: `bun run lint`, `bun run typecheck:all`, `bun run test`, `bun run test:all`, the storage snapshot test green with the new stamp. Pass: exit 0; each new test red without its change, proved once on the base, except T11, which pins a property already true.
 
-**Phase 2, the control.** The picked designs, copy verbatim, the drawn `data-testid`s, the confirm, `[id].test.ts` cases (render, raise through the confirm, lower, the O2 and O5 states, a refused write in `txt-danger` text), the glossary entry if O4 is A. Validation gate: Phase 1's commands; `bun run --cwd apps/extension build-storybook` if an import moved; the network spec that opens the page, `tests/e2e/network/connect-verify-mismatch.test.ts`, and the smoke specs that open the Connected apps list, `apps/extension/tests/e2e/{type-roles,update-replay}.test.ts`, on Chrome; on Firefox too if the design adds a radio group (focus). Screenshots in the PR. No e2e scenario is added: T9 proves the path at the composition layer.
+**Phase 2, the control** (after the O1 copy and O2 picks). Design B, the picked copy verbatim, the drawn `data-testid`s, the confirm, `[id].test.ts` cases (render, raise through the confirm, lower, the O2 and O5 states, a refused write in `txt-danger` text), the glossary entry. Validation gate: Phase 1's commands; `bun run --cwd apps/extension build-storybook` if an import moved; the network spec that opens the page, `tests/e2e/network/connect-verify-mismatch.test.ts`, and the smoke specs that open the Connected apps list, `apps/extension/tests/e2e/{type-roles,update-replay}.test.ts`, on Chrome; on Firefox too if the O2 pick adds a focusable element (focus). Screenshots in the PR. No e2e scenario is added: T9 proves the path at the composition layer.
 
 ## Post-implementation and delivery
 
 Per `implementations-plan/README.md` § Post-implementation standard at 7f5d8a937, bounded work: one Codex and one Gemini pass over this plan and the diff, then targeted verification. One arc, one PR to `dev`; `Closes #2083` only if reg-refusal-1 did not; #2076 is the owner's to close. Rebasing on reg-refusal-1 re-stamps storage after its stamp (lessons.md, "Two branches append storage stamp N").
 
-`/goal`: Build reg-share-1 as plan.md and the owner's picks in OWNER-ASKS.md say, Phase 1 then Phase 2, each gate green.
+`/goal`: Build reg-share-1 as plan.md and the owner's answers in OWNER-ASKS.md say, Phase 1 then Phase 2, each gate green.
 `/loop`: Check the PR's five required checks; on red, diagnose at the cause; on green, stop.
 
 ## Audit verdicts
