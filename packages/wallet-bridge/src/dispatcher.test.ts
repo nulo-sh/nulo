@@ -8,6 +8,7 @@ import {
 	OwnAccountIntentRefusalError,
 	InvalidWalletArgumentsError,
 	JobCancelledError,
+	PermissionsFullError,
 	PxeStaleAnchorError,
 	ScopeViolationError,
 	UserRejectedError,
@@ -20,6 +21,7 @@ import { applyCapabilityDecisionTo } from "./capability-decision"
 import { dataFieldsCovered, projectKnownCapability, ungrantedAccounts, unwrapOperationResult, WalletSdkDispatcher } from "./dispatcher"
 import type { Capability, DataCapability, GrantedCapabilityRecord, RejectedCapabilityRecord } from "./capabilities"
 import type { CapabilityParams, CapabilityResult } from "./dapp-interaction-protocol"
+import { GRANTS_CEILING_BYTES, grantsBytes } from "./grant-join"
 import { authorizationsEffective } from "./method-scope-checkers"
 import type { AztecGetContractMetadataOperation, Operation } from "./operation"
 import type { OperationResult } from "./operation-result"
@@ -43,7 +45,7 @@ function applyDecisionTo(session: IDappSessionRef, decision: CapabilityDecision)
 import type { IDappSessionRef, INetworkRef } from "./session-types"
 import { LogLevel, type ILogger } from "@nulo/wallet-core/logger"
 import { DAPP_SELF_PAY_FEATURE, WALLET_FEATURES } from "./wallet-features"
-import { onWire, selectAll, wireAddress, wireCall, wirePayload, withHeader } from "./testing/wire"
+import { onWire, selectAll, wireAddress, wireCall, wireInstance, wirePayload, withHeader } from "./testing/wire"
 
 type AccountFake = IAccountReader & IAccountProvisioner
 /** The wallet declining to provision (its no-op branch) — fixtures that list no accounts stay empty. */
@@ -2200,8 +2202,14 @@ describe("dispatcher — the data answer comes from the stored grant", () => {
 })
 
 /** A requestCapabilities round trip against the real merge fake: the popup approves exactly what
- *  the window was given unless `answer` says otherwise. */
-function capabilityHarness(session: IDappSessionRef, answer?: (params: CapabilityParams) => CapabilityResult | Promise<CapabilityResult>) {
+ *  the window was given unless `answer` says otherwise. `call` runs any later method against the
+ *  row the decisions left, as the profile's `accounts` and the app's `keyed` contracts allow: a
+ *  send or an authorization that asks answers `0xsent`, any other operation `0xran`. */
+function capabilityHarness(
+	session: IDappSessionRef,
+	answer?: (params: CapabilityParams) => CapabilityResult | Promise<CapabilityResult>,
+	opts: { accounts?: readonly string[]; keyed?: readonly string[] } = {},
+) {
 	let current = session
 	const seen: { params?: CapabilityParams; windows: number } = { windows: 0 }
 	const decisions: CapabilityDecision[] = []
@@ -2213,6 +2221,7 @@ function capabilityHarness(session: IDappSessionRef, answer?: (params: Capabilit
 			current = applyDecisionTo(current, decision)
 			return current
 		},
+		keyedRegistrationsOf: async () => [...(opts.keyed ?? [])],
 	}
 	const interaction: Partial<IDappInteractionRunner> = {
 		requestCapabilities: async (params: CapabilityParams) => {
@@ -2220,16 +2229,25 @@ function capabilityHarness(session: IDappSessionRef, answer?: (params: Capabilit
 			seen.params = params
 			return answer ? answer(params) : { granted: selectAll(params.delta) }
 		},
+		execute: async () => [{ status: "ok", result: "0xsent" }] as never,
 	}
-	const dispatcher = makeDispatcher({ interaction, sessionWriter: counted })
+	const execution: IExecutionRunner = {
+		executeOperations: async (ops) => ops.map(() => ({ status: "ok", result: "0xran" }) as OperationResult),
+	}
+	const account: AccountFake = {
+		provisionDefaultAccount: declineProvision,
+		getAccounts: async (_profileId, chainId) => (opts.accounts ?? []).map((address) => ({ address, name: "", chainId })),
+	}
+	const dispatcher = makeDispatcher({ account, execution, interaction, sessionWriter: counted })
 	const request = (capabilities: unknown[]) =>
 		dispatcher.dispatch("requestCapabilities", [withHeader({ capabilities })], ctx) as Promise<{ granted: unknown[] }>
+	const call = (method: string, args: unknown[]) => dispatcher.dispatch(method, args, ctx)
 	const row = async () => current
 	const setRow = (patch: Record<string, unknown>) => {
 		current = { ...current, ...patch } as IDappSessionRef
 	}
 	const stored = async () => current.capabilityGrants?.map((g) => g.capability) ?? []
-	return { request, row, setRow, stored, seen, decisions }
+	return { request, call, row, setRow, stored, seen, decisions }
 }
 
 describe("dispatcher — the answer is the stored grant", () => {
@@ -4284,5 +4302,329 @@ describe("dispatcher — the request's trace id and its session's end", () => {
 		const [method, args] = call(withHeader({ capabilities: [{ type: "data", addressBook: true }] }))
 		await expect(h.dispatcher.dispatch(method, [...args], traced, top)).rejects.toThrow("window closed")
 		expect(h.seen).toEqual([{ via: "window", hooks: { sessionEnded: ended } }])
+	})
+})
+
+describe("dispatcher.requestCapabilities adds to what the app holds", () => {
+	const ACCOUNT = wireAddress("01")
+	const SECOND = wireAddress("02")
+	const A = wireAddress("0a")
+	const B = wireAddress("0b")
+	const C = wireAddress("0c")
+	/** Contracts the app registered with their own secret key. */
+	const E1 = wireAddress("1e")
+	const E2 = wireAddress("2e")
+	const caip = (address: string) => `aztec:0:${address}`
+
+	type Harness = ReturnType<typeof capabilityHarness>
+	type Call = readonly [contract: string, fn: string]
+	const patterns = (calls: readonly Call[], additionalScopes?: string[]) =>
+		calls.map(([contract, fn]) => ({ contract, function: fn, ...(additionalScopes ? { additionalScopes } : {}) }))
+	const tx = (calls: readonly Call[], additionalScopes?: string[]) => ({ type: "transaction", scope: patterns(calls, additionalScopes) })
+	const simTx = (calls: readonly Call[], additionalScopes?: string[]) => ({
+		type: "simulation",
+		transactions: { scope: patterns(calls, additionalScopes) },
+	})
+	const intent = (to: string) => ({ caller: C, call: wireCall(to, "transfer") })
+
+	const connected = (...held: unknown[]) =>
+		makeSession({ accounts: [caip(ACCOUNT)], capabilityGrants: held.map((capability) => ({ capability, grantedAt: 1 })) as never })
+	const harness = (
+		session: IDappSessionRef = connected(),
+		answer?: (params: CapabilityParams) => CapabilityResult | Promise<CapabilityResult>,
+		accounts: readonly string[] = [ACCOUNT],
+	) => capabilityHarness(session, answer, { accounts, keyed: [E1, E2] })
+
+	const payload = (calls: readonly Call[]) => wirePayload(calls.map(([to, fn]) => wireCall(to, fn)))
+	const send = (h: Harness, calls: readonly Call[], additionalScopes?: string[]) =>
+		h.call("sendTx", [payload(calls), { from: ACCOUNT, ...(additionalScopes ? { additionalScopes } : {}) }])
+	const simulate = (h: Harness, calls: readonly Call[], additionalScopes?: string[]) =>
+		h.call("simulateTx", [payload(calls), { from: ACCOUNT, ...(additionalScopes ? { additionalScopes } : {}) }])
+	const utility = (h: Harness, [to, fn]: Call, scopes: string[]) => h.call("executeUtility", [wireCall(to, fn), { scopes }])
+
+	/** A row holding `held` and one transaction record whose function name pads its grants and
+	 *  marks to exactly `bytes`. */
+	const paddedTo = (bytes: number, ...held: unknown[]) => {
+		const row = (fn: string) => connected(...held, tx([[C, fn]]))
+		const empty = row("")
+		return row("f".repeat(bytes - grantsBytes(empty.capabilityGrants, empty.capabilityRejections)))
+	}
+
+	describe("a later approved request that names less leaves the held right usable", () => {
+		test.each<[string, unknown, unknown, (h: Harness) => Promise<unknown>, unknown]>([
+			["transaction", tx([[A, "bid"]]), tx([[B, "claim"]]), (h) => send(h, [[A, "bid"]]), "0xsent"],
+			[
+				"simulation",
+				{
+					type: "simulation",
+					transactions: { scope: patterns([[A, "bid"]]) },
+					utilities: { scope: patterns([[A, "balance_of"]]) },
+				},
+				simTx([[B, "claim"]]),
+				async (h) => [await simulate(h, [[A, "bid"]]), await utility(h, [A, "balance_of"], [ACCOUNT])],
+				["0xran", "0xran"],
+			],
+			[
+				"contracts",
+				{ type: "contracts", contracts: [A], canRegister: true },
+				{ type: "contracts", contracts: [B], canRegister: true },
+				(h) => h.call("registerContract", [wireInstance(A)]),
+				"0xran",
+			],
+			[
+				"accounts flags",
+				{ type: "accounts", canGet: true },
+				{ type: "accounts", canCreateAuthWit: true },
+				(h) => h.call("getAccounts", []),
+				[{ alias: "", item: ACCOUNT }],
+			],
+		])("%s", async (_type, held, later, use, result) => {
+			const h = harness()
+			await h.request([held])
+			await h.request([later])
+			expect(h.seen.windows).toBe(2)
+			await expect(use(h)).resolves.toEqual(result)
+		})
+	})
+
+	test("an address approved for metadata in one window is never registered under another window's right to register", async () => {
+		const h = harness()
+		await h.request([{ type: "contracts", contracts: [A], canRegister: true }])
+		await h.request([{ type: "contracts", contracts: [B], canGetMetadata: true }])
+		await expect(h.call("registerContract", [wireInstance(B)])).rejects.toBeInstanceOf(ScopeViolationError)
+		await expect(h.call("getContractMetadata", [A])).rejects.toBeInstanceOf(ScopeViolationError)
+		await expect(h.call("registerContract", [wireInstance(A)])).resolves.toBe("0xran")
+		await expect(h.call("getContractMetadata", [B])).resolves.toBe("0xran")
+	})
+
+	test("a send whose calls two windows approved apart, each listing one keyed contract, is refused", async () => {
+		const h = harness()
+		await h.request([tx([[A, "f"]], [E1])])
+		await h.request([tx([[B, "g"]], [E2])])
+		await expect(
+			send(
+				h,
+				[
+					[A, "f"],
+					[B, "g"],
+				],
+				[E1, E2],
+			),
+		).rejects.toBeInstanceOf(ScopeViolationError)
+		await expect(send(h, [[A, "f"]], [E1])).resolves.toBe("0xsent")
+		await expect(send(h, [[B, "g"]], [E2])).resolves.toBe("0xsent")
+	})
+
+	describe("one pattern approved in two windows, each listing another keyed contract", () => {
+		const approvedWith = (keyed: string) => [
+			tx([[A, "f"]], [keyed]),
+			{
+				type: "simulation",
+				transactions: { scope: patterns([[A, "f"]], [keyed]) },
+				utilities: { scope: patterns([[A, "balance_of"]], [keyed]) },
+			},
+		]
+
+		test.each<[string, (h: Harness, scopes: string[]) => Promise<unknown>, string]>([
+			["a send", (h, scopes) => send(h, [[A, "f"]], scopes), "0xsent"],
+			["a simulation", (h, scopes) => simulate(h, [[A, "f"]], scopes), "0xran"],
+			["a utility call", (h, scopes) => utility(h, [A, "balance_of"], scopes), "0xran"],
+		])("%s using both is refused; using either alone passes", async (_call, use, result) => {
+			const h = harness()
+			await h.request(approvedWith(E1))
+			await h.request(approvedWith(E2))
+			expect(h.seen.windows).toBe(2)
+			await expect(use(h, [E1, E2])).rejects.toBeInstanceOf(ScopeViolationError)
+			await expect(use(h, [E1])).resolves.toBe(result)
+			await expect(use(h, [E2])).resolves.toBe(result)
+		})
+	})
+
+	test("a keyed contract one pattern lists is refused on a call only an any-contract scope admits", async () => {
+		const h = harness()
+		await h.request([{ type: "transaction", scope: "*" }])
+		await h.request([tx([[A, "f"]], [E1])])
+		expect(h.seen.windows).toBe(2)
+		await expect(send(h, [[C, "h"]], [E1])).rejects.toBeInstanceOf(ScopeViolationError)
+		await expect(send(h, [[A, "f"]], [E1])).resolves.toBe("0xsent")
+		await expect(send(h, [[C, "h"]])).resolves.toBe("0xsent")
+	})
+
+	test("two simulation windows open at once and approved in turn never admit a simulation mixing their calls", async () => {
+		const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+		const h = harness(connected(), async (params) => {
+			await gates[h.seen.windows - 1].promise
+			return { granted: selectAll(params.delta) }
+		})
+		const first = h.request([simTx([[A, "f"]])])
+		const second = h.request([simTx([[B, "g"]])])
+		await expect.poll(() => h.seen.windows).toBe(2)
+		gates[0].resolve()
+		await first
+		gates[1].resolve()
+		await second
+		await expect(
+			simulate(h, [
+				[A, "f"],
+				[B, "g"],
+			]),
+		).rejects.toBeInstanceOf(ScopeViolationError)
+		await expect(simulate(h, [[A, "f"]])).resolves.toBe("0xran")
+		await expect(simulate(h, [[B, "g"]])).resolves.toBe("0xran")
+	})
+
+	test.each([
+		[
+			"a flag",
+			{ type: "accounts", canGet: true },
+			{ type: "accounts", canGet: true, canCreateAuthWit: true },
+			{ type: "accounts", canGet: true, canCreateAuthWit: true },
+		],
+		[
+			"the signer list",
+			{ type: "accounts", canGet: true, canCreateAuthWit: true, accounts: [{ item: ACCOUNT }] },
+			{ type: "accounts", canGet: true, canCreateAuthWit: true, accounts: [{ item: SECOND }] },
+			{ type: "accounts", canGet: true, canCreateAuthWit: true, accounts: [{ item: ACCOUNT }, { item: SECOND }] },
+		],
+	])("a request changing %s beside an account to share opens its window showing the change", async (_change, held, requested, joined) => {
+		const h = harness(connected(held), (params) => ({ granted: selectAll(params.delta), selectedAccounts: [caip(SECOND)] }), [
+			ACCOUNT,
+			SECOND,
+		])
+		await h.request([requested])
+		expect(h.seen.windows).toBe(1)
+		expect(h.seen.params?.accountsMembershipOnly).toBe(false)
+		expect(h.seen.params?.delta).toEqual([requested])
+		expect(await h.stored()).toEqual([joined])
+		expect((await h.row()).accounts).toEqual([caip(ACCOUNT), caip(SECOND)])
+	})
+
+	test("a window approved after its app was disconnected and connected again writes nothing to the new connection", async () => {
+		const before = { ...connected(), id: "connection-before" } as IDappSessionRef
+		const after = { ...connected(), id: "connection-after" } as IDappSessionRef
+		const rows = new Map([[before.id, before]])
+		let live = before.id
+		// As the session service: a decision names the row it was made against, and a deleted row
+		// takes none.
+		const writer: IDappSessionWriter = {
+			tryGetDappSessionByOriginAndChain: async () => rows.get(live) as IDappSessionRef,
+			applyCapabilityDecision: async (id, decision) => {
+				const row = rows.get(id)
+				if (!row) throw new Error("Invalid id")
+				rows.set(id, applyDecisionTo(row, decision))
+				return rows.get(id) as IDappSessionRef
+			},
+			keyedRegistrationsOf: async () => [],
+		}
+		const dispatcher = makeDispatcher({
+			sessionWriter: writer,
+			interaction: {
+				requestCapabilities: async (params) => {
+					rows.delete(before.id)
+					rows.set(after.id, after)
+					live = after.id
+					return { granted: selectAll(params.delta) }
+				},
+			},
+		})
+		const request = withHeader({ capabilities: [tx([[A, "bid"]])] })
+		await expect(dispatcher.dispatch("requestCapabilities", [request], ctx)).rejects.toThrow("Invalid id")
+		expect([...rows.values()]).toEqual([after])
+	})
+
+	test("an answer naming types and content outside the window's rows stores only what the rows asked", async () => {
+		const asked = [tx([[A, "f"]]), { type: "data", privateEvents: { contracts: [A] } }]
+		const h = harness(connected(), () => ({
+			granted: [
+				{ type: "transaction", scope: "*" },
+				{ type: "data", addressBook: true, privateEvents: true },
+				{ type: "contracts", contracts: "*", canRegister: true, canGetMetadata: true },
+				{ type: "accounts", canGet: true, canCreateAuthWit: true },
+			],
+		}))
+		await h.request(asked)
+		expect(h.decisions[0].additions).toEqual(asked)
+		expect(await h.stored()).toEqual([{ type: "data", privateEvents: { contracts: [A] } }, tx([[A, "f"]])])
+		await expect(send(h, [[C, "h"]])).rejects.toBeInstanceOf(ScopeViolationError)
+		await expect(h.call("registerContract", [wireInstance(C)])).rejects.toBeInstanceOf(CapabilityNotGrantedError)
+	})
+
+	test("near the ceiling, a request adding one pattern is refused before any window and writes nothing", async () => {
+		const h = harness(paddedTo(GRANTS_CEILING_BYTES - 50))
+		const before = await h.row()
+		const refusal = h.request([tx([[B, "claim"]])])
+		await expect(refusal).rejects.toBeInstanceOf(PermissionsFullError)
+		await expect(refusal).rejects.toMatchObject({ code: "PERMISSIONS_FULL" })
+		expect(h.seen.windows).toBe(0)
+		expect(h.decisions).toEqual([])
+		expect(await h.row()).toBe(before)
+
+		const roomy = harness(paddedTo(GRANTS_CEILING_BYTES - 1024))
+		await roomy.request([tx([[B, "claim"]])])
+		expect(roomy.seen.windows).toBe(1)
+		expect(await roomy.stored()).toContainEqual(tx([[B, "claim"]]))
+	})
+
+	test("over the ceiling, a request that only shares an account still opens its window and is stored", async () => {
+		const session = paddedTo(GRANTS_CEILING_BYTES + 100, { type: "accounts", canGet: true })
+		const h = harness(session, (params) => ({ granted: selectAll(params.delta), selectedAccounts: [caip(SECOND)] }), [ACCOUNT, SECOND])
+		await h.request([{ type: "accounts", canGet: true }])
+		expect(h.seen.windows).toBe(1)
+		expect(h.seen.params?.accountsMembershipOnly).toBe(true)
+		const row = await h.row()
+		expect(row.accounts).toEqual([caip(ACCOUNT), caip(SECOND)])
+		expect(await h.stored()).toEqual(session.capabilityGrants?.map((g) => g.capability))
+	})
+
+	test("an empty signer list beside the right to sign is kept: no account signs", async () => {
+		const h = harness()
+		await h.request([{ type: "accounts", canCreateAuthWit: true, accounts: [] }])
+		expect(await h.stored()).toEqual([{ type: "accounts", canCreateAuthWit: true, accounts: [] }])
+		await expect(h.call("createAuthWit", [ACCOUNT, intent(A)])).rejects.toThrow(
+			"Scope violation: createAuthWit account not permitted by granted accounts scope",
+		)
+	})
+
+	test("a signer list beside reading accounts never lets its account sign once another window allows signing", async () => {
+		const both = makeSession({ accounts: [caip(ACCOUNT), caip(SECOND)] })
+		const h = harness(both, undefined, [ACCOUNT, SECOND])
+		await h.request([{ type: "accounts", canGet: true, accounts: [{ item: ACCOUNT }] }])
+		await h.request([{ type: "accounts", canCreateAuthWit: true, accounts: [{ item: SECOND }] }])
+		expect(await h.stored()).toEqual([{ type: "accounts", canGet: true, canCreateAuthWit: true, accounts: [{ item: SECOND }] }])
+		await expect(h.call("createAuthWit", [ACCOUNT, intent(A)])).rejects.toThrow(
+			"Scope violation: createAuthWit account not permitted by granted accounts scope",
+		)
+		await expect(h.call("createAuthWit", [SECOND, intent(A)])).resolves.toBe("0xsent")
+	})
+
+	describe("the answer, as the SDK's capabilities schema reads it", () => {
+		const parses = async (answer: unknown) => {
+			const { WalletCapabilitiesSchema } = await import("@aztec-labs/aztec.js/wallet")
+			return WalletCapabilitiesSchema.safeParse(answer).success
+		}
+
+		test("two transaction records answer as two entries, the one admitting the request first", async () => {
+			const h = harness()
+			await h.request([tx([[A, "bid"]], [E1])])
+			const answer = await h.request([tx([[B, "claim"]])])
+			expect(await h.stored()).toEqual([tx([[A, "bid"]], [E1]), tx([[B, "claim"]])])
+			expect(answer.granted).toEqual([tx([[B, "claim"]]), tx([[A, "bid"]], [E1])])
+			expect(await parses(answer)).toBe(true)
+		})
+
+		test("a simulation held in several records answers with the admitting branches joined first, the rest after", async () => {
+			const both = {
+				type: "simulation",
+				transactions: { scope: patterns([[A, "bid"]]) },
+				utilities: { scope: patterns([[A, "balance_of"]]) },
+			}
+			const h = harness()
+			await h.request([both])
+			await h.request([simTx([[B, "claim"]])])
+			const answer = await h.request([both])
+			expect(h.seen.windows).toBe(2)
+			expect(answer.granted).toEqual([both, simTx([[B, "claim"]])])
+			expect(await parses(answer)).toBe(true)
+		})
 	})
 })
