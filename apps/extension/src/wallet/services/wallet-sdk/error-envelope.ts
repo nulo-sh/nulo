@@ -25,6 +25,7 @@ import {
 	InvalidWalletArgumentsError,
 	JobCancelledError,
 	OwnAccountIntentRefusalError,
+	PermissionsFullError,
 	PxeScopeUnregisteredError,
 	PxeStaleAnchorError,
 	RpcDisconnectedError,
@@ -67,6 +68,9 @@ export const WALLET_LOCKED_MESSAGE = "The wallet is locked. Unlock it to continu
  * - 4900, a request on a connected session while the wallet is locked: as with SESSION_ENDED, the
  *   dApp may retry once the person unlocks. It discloses one bit, locked or not, to an origin the
  *   person connected.
+ * - -32005 (JSON-RPC "Limit exceeded"), a capability request that would store more for the app than
+ *   the wallet keeps: unlike TOO_MANY_PENDING under the same code, a retry fails until the person
+ *   disconnects the app.
  */
 const CONSTANT_ENVELOPES = [
 	[PxeStaleAnchorError, -32603, "The wallet's view of the chain was behind the node. Retry the request."],
@@ -74,6 +78,7 @@ const CONSTANT_ENVELOPES = [
 	[ContractNotRegisteredError, -32602, "Contract not registered with the wallet. Register it and retry."],
 	[InvalidWalletArgumentsError, -32602, INVALID_PARAMS_MESSAGE],
 	[WalletLockedError, 4900, WALLET_LOCKED_MESSAGE],
+	[PermissionsFullError, -32005, PermissionsFullError.MESSAGE],
 ] as const
 
 export function toWalletResponseError(error: unknown): WalletErrorEnvelope {

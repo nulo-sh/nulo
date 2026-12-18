@@ -29,7 +29,7 @@ function params(overrides: Partial<CapabilityWindowParams>): CapabilityWindowPar
 }
 
 function grant(rows: WindowRow[], p: CapabilityWindowParams, accountsSelected = true) {
-	return buildGrant({ rows, delta: p.delta, existingGrants: p.existingGrants, heldGrants: p.heldGrants, accountsSelected })
+	return buildGrant({ rows, delta: p.delta, accountsSelected })
 }
 
 const fresh = (rows: WindowRow[]) => rows.filter((row) => row.isNew)
@@ -132,7 +132,7 @@ describe("the new rows", () => {
 		expect(line(row)).toBe("You confirm each authorization first. Off because it listed any contract.")
 	})
 
-	test("a widening to more listed contracts keeps a narrow consent: the authorizations row stays folded", () => {
+	test("a consent On that new listed calls would reach comes back among the new rows, On as left", () => {
 		const wider = cap({
 			type: "transaction",
 			scope: [
@@ -141,11 +141,22 @@ describe("the new rows", () => {
 			],
 		})
 		const rows = buildCapabilityItems(params({ delta: [wider], heldGrants: [accounts(true), txListed], consent: { broad: false } }))
-		expect(keys(fresh(rows))).toEqual(["transaction"])
-		expect(keys(held(rows))).toContain("authorizations")
+		expect(keys(fresh(rows))).toEqual(["authorizations", "transaction"])
+		const row = newRow(rows, "authorizations")
+		expect(row).toMatchObject({ capId: "accounts", selected: true })
+		expect(line(row)).toBe("Nulo signs its authorizations without asking.")
 	})
 
-	test("a membership-only widening: only the address row is new, the authorizations row folds with its stored line", () => {
+	test("a consent that is asking, or a request adding no call or signer, brings no row back", () => {
+		const wider = cap({ type: "transaction", scope: [{ contract: B, function: "bid" }] })
+		const asking = buildCapabilityItems(params({ delta: [wider], heldGrants: [accounts(true), txListed] }))
+		expect(keys(fresh(asking))).toEqual(["transaction"])
+		const book = cap({ type: "data", addressBook: true })
+		const noCall = buildCapabilityItems(params({ delta: [book], heldGrants: [accounts(true), txListed], consent: { broad: false } }))
+		expect(keys(fresh(noCall))).toEqual(["address-book"])
+	})
+
+	test("a membership-only widening shares an account the consent would sign for, so its row comes back On", () => {
 		const rows = buildCapabilityItems(
 			params({
 				delta: [accounts(true)],
@@ -154,10 +165,8 @@ describe("the new rows", () => {
 				consent: { broad: false },
 			}),
 		)
-		expect(keys(fresh(rows))).toEqual(["account-address"])
-		const folded = held(rows).find((row) => row.entry.key === "authorizations")!
-		expect(folded.entry.switchLabel).toBeUndefined()
-		expect(line(folded)).toBe("Nulo signs its authorizations without asking.")
+		expect(keys(fresh(rows))).toEqual(["account-address", "authorizations"])
+		expect(newRow(rows, "authorizations").selected).toBe(true)
 	})
 
 	test("adding an account while the scopes widen to any contract brings the narrow consent back, Off", () => {
@@ -174,7 +183,11 @@ describe("the new rows", () => {
 		const row = newRow(rows, "authorizations")
 		expect(row).toMatchObject({ selected: false })
 		expect(line(row)).toBe("You confirm each authorization first. Off because it listed any contract.")
-		expect(grant(rows, p)).toEqual({ granted: [txAny, accounts(true)], rejected: [], authorizationsWithoutAsking: false })
+		expect(grant(rows, p)).toEqual({
+			granted: [{ type: "transaction" }, { type: "accounts" }],
+			rejected: [],
+			authorizationsWithoutAsking: false,
+		})
 	})
 
 	test("data is two rows; private events on any contract start Off", () => {
@@ -309,30 +322,38 @@ describe("the held rows", () => {
 })
 
 describe("the grant", () => {
-	test("switchless rows go as requested, and existing grants of other types are echoed", () => {
-		const p = params({ delta: [txAny, contracts], existingGrants: [txListed, simListed] })
-		expect(grant(buildCapabilityItems(p), p)).toEqual({ granted: [txAny, contracts, simListed], rejected: [] })
+	test("the grant selects delta types only: no content, and no held grant echoed", () => {
+		const p = params({ delta: [txAny, contracts], existingGrants: [txListed, simListed], heldGrants: [txListed, simListed] })
+		expect(grant(buildCapabilityItems(p), p)).toEqual({ granted: [{ type: "transaction" }, { type: "contracts" }], rejected: [] })
 	})
 
 	test("canCreateAuthWit is granted as requested with the switch Off; the switch rides beside it", () => {
 		const p = params({ delta: [accounts(true), txListed] })
 		const rows = buildCapabilityItems(p)
 		setSwitch(rows, "authorizations", false)
-		expect(grant(rows, p)).toEqual({ granted: [accounts(true), txListed], rejected: [], authorizationsWithoutAsking: false })
+		expect(grant(rows, p)).toEqual({
+			granted: [{ type: "accounts" }, { type: "transaction" }],
+			rejected: [],
+			authorizationsWithoutAsking: false,
+		})
 		setSwitch(rows, "authorizations", true)
 		expect(grant(rows, p).authorizationsWithoutAsking).toBe(true)
 	})
 
-	test("no switch shown, no switch value sent: no scope, and a membership-only widening", () => {
+	test("no switch shown, no switch value sent: no scope, and a membership-only widening while asking", () => {
 		const noScope = params({ delta: [accounts(true), contracts] })
 		expect(grant(buildCapabilityItems(noScope), noScope)).not.toHaveProperty("authorizationsWithoutAsking")
 		const membership = params({ delta: [accounts(true)], heldGrants: [accounts(true), txListed], accountsMembershipOnly: true })
-		expect(grant(buildCapabilityItems(membership), membership)).toEqual({ granted: [accounts(true)], rejected: [] })
+		expect(grant(buildCapabilityItems(membership), membership)).toEqual({ granted: [{ type: "accounts" }], rejected: [] })
 	})
 
 	test("the widened consent's row sends its switch although accounts are not asked for", () => {
 		const p = params({ delta: [txAny], heldGrants: [accounts(true), txListed], consent: { broad: false } })
-		expect(grant(buildCapabilityItems(p), p)).toEqual({ granted: [txAny], rejected: [], authorizationsWithoutAsking: false })
+		expect(grant(buildCapabilityItems(p), p)).toEqual({
+			granted: [{ type: "transaction" }],
+			rejected: [],
+			authorizationsWithoutAsking: false,
+		})
 	})
 
 	test("accounts go only once the picker has a selection", () => {
@@ -345,7 +366,7 @@ describe("the grant", () => {
 		const rows = buildCapabilityItems(p)
 		expect(grant(rows, p)).toEqual({ granted: [], rejected: ["experimental_v2", "experimental_v3"] })
 		setSwitch(rows, "unknown", true)
-		expect(grant(rows, p)).toEqual({ granted: [unknownA, unknownB], rejected: [] })
+		expect(grant(rows, p)).toEqual({ granted: [{ type: "experimental_v2" }, { type: "experimental_v3" }], rejected: [] })
 	})
 
 	test("a first data grant with both rows Off is rejected; never a data grant with neither field", () => {
@@ -356,7 +377,7 @@ describe("the grant", () => {
 		expect(grant(rows, p)).toEqual({ granted: [], rejected: ["data"] })
 	})
 
-	test("a first data grant sends only the rows left On", () => {
+	test("a first data grant selects only the rows left On", () => {
 		const p = params({ delta: [cap({ type: "data", addressBook: true, privateEvents: { contracts: "*" } })] })
 		expect(grant(buildCapabilityItems(p), p)).toEqual({ granted: [{ type: "data", addressBook: true }], rejected: [] })
 	})
@@ -370,13 +391,10 @@ describe("the grant", () => {
 			expect(grant(buildCapabilityItems(p), p)).toEqual({ granted: [], rejected: ["data"] })
 		})
 
-		test("private events On: the address book kept, private events from any contract", () => {
+		test("private events On: only that field is selected; the held address book is not a new row", () => {
 			const rows = buildCapabilityItems(p)
 			setSwitch(rows, "private-events", true)
-			expect(grant(rows, p)).toEqual({
-				granted: [{ type: "data", addressBook: true, privateEvents: { contracts: "*" } }],
-				rejected: [],
-			})
+			expect(grant(rows, p)).toEqual({ granted: [{ type: "data", privateEvents: true }], rejected: [] })
 		})
 	})
 
@@ -395,11 +413,11 @@ describe("the grant", () => {
 		}
 
 		test.each([
-			[true, false, { type: "data", addressBook: true, privateEvents: { contracts: [A] } }],
-			[false, true, { type: "data", privateEvents: { contracts: [A, B] } }],
-			[true, true, { type: "data", addressBook: true, privateEvents: { contracts: [A, B] } }],
-		])("address book %s, private events %s", (book, events, stored) => {
-			expect(decide(book, events)).toEqual({ granted: [stored], rejected: [] })
+			[true, false, { type: "data", addressBook: true }],
+			[false, true, { type: "data", privateEvents: true }],
+			[true, true, { type: "data", addressBook: true, privateEvents: true }],
+		])("address book %s, private events %s", (book, events, selected) => {
+			expect(decide(book, events)).toEqual({ granted: [selected], rejected: [] })
 		})
 
 		test("both Off: the type is rejected", () => {

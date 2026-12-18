@@ -5,7 +5,6 @@ import {
 	addressBookRow,
 	authorizationsDefault,
 	authorizationsRow,
-	consentLostOnWidening,
 	contractClassesRow,
 	contractsRow,
 	holdsCallScope,
@@ -294,15 +293,6 @@ describe("defaults", () => {
 		expect(authorizationsDefault({ firstGrant: false, consent: { broad: true }, resulting: [tx("*")] })).toBe(true)
 		expect(authorizationsDefault({ firstGrant: false, consent: undefined, resulting: [tx(listed)] })).toBe(false)
 		expect(authorizationsDefault({ firstGrant: false, consent: "yes", resulting: [tx(listed)] })).toBe(false)
-	})
-
-	test("a narrow consent is asked about again only when the request widens to any contract", () => {
-		const held = [accounts(true), tx(listed)]
-		expect(consentLostOnWidening({ broad: false }, held, [accounts(true), tx("*")])).toBe(true)
-		expect(consentLostOnWidening({ broad: false }, held, [accounts(true), tx([...listed, { contract: B, function: "*" }])])).toBe(false)
-		expect(consentLostOnWidening({ broad: true }, held, [accounts(true), tx("*")])).toBe(false)
-		expect(consentLostOnWidening(undefined, held, [accounts(true), tx("*")])).toBe(false)
-		expect(consentLostOnWidening({ broad: false }, [accounts(false), tx(listed)], [accounts(false), tx("*")])).toBe(false)
 	})
 
 	test("a call scope is a transaction grant or simulated transactions, never utilities alone", () => {

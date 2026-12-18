@@ -42,7 +42,7 @@ import {
 } from "@/popup/windows/capabilities/permission-rows"
 import { buildDetailsTable, listsFunctionNames } from "@/popup/windows/capabilities/details-table"
 import { isKnownCapability } from "@/wallet/services/dapp-session/capability-meta"
-import { authorizationsEffective, coversAnyContract } from "@nulo/wallet-bridge"
+import { authorizationsEffective, consentFingerprint, coversAnyContract } from "@nulo/wallet-bridge"
 import { isObjectLike } from "@nulo/wallet-core/utils"
 
 /** Store */
@@ -78,8 +78,16 @@ const hasSessionAllowances = computed(() => methods.value.length > 0 || events.v
 const grantedCapabilities = computed(() => session.value?.capabilityGrants ?? [])
 
 const grantedCaps = computed(() => grantedCapabilities.value.map((g) => g.capability))
-// An On consents to the breadth the row shows, so the write carries it.
 const shownBroad = computed(() => coversAnyContract(grantedCaps.value))
+// An On consents to what the row shows, so the write carries the fingerprint of the row it was
+// read from, and a write that landed since refuses it.
+const shownFingerprint = computed(() =>
+	consentFingerprint({
+		grants: grantedCapabilities.value,
+		accounts: session.value?.accounts ?? [],
+		consent: session.value?.authorizationsWithoutAsking,
+	}),
+)
 // Absent without `canCreateAuthWit`: there is nothing for the app to sign.
 const authorizations = computed(() => {
 	const caps = grantedCaps.value
@@ -212,9 +220,10 @@ const setAuthorizations = async (on) => {
 	isSavingAuthorizations.value = true
 	pendingAuthorizations.value = on
 	try {
-		onDappSessionUpdated(await dappSessionService.setAuthorizationsWithoutAsking(session.value.id, on, shownBroad.value))
+		onDappSessionUpdated(await dappSessionService.setAuthorizationsWithoutAsking(session.value.id, on, shownFingerprint.value))
 	} catch {
 		openToast({ kind: "error", label: "Couldn't save this setting" })
+		await fetchSession()
 	} finally {
 		pendingAuthorizations.value = undefined
 		isSavingAuthorizations.value = false

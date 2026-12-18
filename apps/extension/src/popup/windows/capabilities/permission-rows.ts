@@ -306,12 +306,6 @@ export function authorizationsDefault(input: { firstGrant: boolean; consent: unk
 	return authorizationsEffective(input.consent, input.resulting)
 }
 
-/** A consent that signs silently today but would stop once the request widens the scopes to any
- *  contract, so the window asks about it again. */
-export function consentLostOnWidening(consent: unknown, held: readonly unknown[], resulting: readonly unknown[]): boolean {
-	return holdsCanCreateAuthWit(held) && authorizationsEffective(consent, held) && !authorizationsEffective(consent, resulting)
-}
-
 /**
  * The private-events switch's starting state: On only when every listed contract is inside a call
  * scope of the grants after Allow, where the app already reaches it. A contract or scope the window
