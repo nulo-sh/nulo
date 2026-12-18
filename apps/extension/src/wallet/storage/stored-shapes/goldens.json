@@ -2113,6 +2113,17 @@
 				"sealed": "AQfOuEYo0p6XWyT5o1UP4I9/JXg0RtwLL1/8X0hfILOWGhmNKtJ8y9vtomp6RCXoIVlIQwjez70wrxYX324QEHgp/WWiti6RM+ZFnXsQ6OxoJqpK/sEWfbkio2crsdUftBQqOBgAu8EuIjres/7OcB37np0iShBF6/BitF3klwbU3ynb6zoNsOQDICZIIKD2tqIVX/WrMfwrKploGjprch8ZsrX6EZi+ZCr5oM9ngk5S4+MfkSP9n8YCzKMc3I1w3JIuKVRgk9gsU7D2zU8t/+RgVDD1shvrN0GvZDrgX1HAHYsKdQG8SdHNlGcRBDc2Ac48dmm65aQA+YYlKKo9E8CG4M3nfB87GbIY6bOAnOLP3mF/A9eYfbwd4iJ8GvGEy7PMGTm2mjxmlSEuXw7jdC9SBK/cfIa0oXN+mOfyHnHBL9WWLhZTUa9/ws7qT3a6RmbRjU0rYVfIaYtRuXg2ERR2rBje9hZ/h5jVuRSiUOnl"
 			},
 			"sealed": true
+		},
+		{
+			"id": "dappRegistrations.shares",
+			"stamp": 9,
+			"shape": "dappRegistrations",
+			"key": "nulo:core:dappRegistrations@7b2e4c90",
+			"value": {
+				"profileId": "7b2e4c90",
+				"sealed": "AYvqrZcTgMshZQUHNPReYysg0qdnEv0cxFpAOgf28nozT+k80vKX7qtPfqUMaioQKFBTocvLOo2Zd9RiKKsqsHurLz1Pw47D94aNnCfzgvXM1jHt1SyczP3GpzVtLfWhqoXUCjcRwV50AS9M0Zwe+w9KQAXTA0N/1DyESHiz"
+			},
+			"sealed": true
 		}
 	]
 }

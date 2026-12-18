@@ -20,6 +20,7 @@ export const NULO_DESIGN_COMPONENTS = new Set([
 	"Spinner",
 	"Banner",
 	"LoadingState",
+	"Meter",
 	// host-DOM family
 	"Tooltip",
 	"Popover",

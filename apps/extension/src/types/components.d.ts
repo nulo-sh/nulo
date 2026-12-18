@@ -65,6 +65,7 @@ declare module 'vue' {
     LoadingState: typeof import('@nulo/design')['LoadingState']
     LogsToolbar: typeof import('./../components/JsonViewer/LogsToolbar.vue')['default']
     LogsViewer: typeof import('./../components/JsonViewer/LogsViewer.vue')['default']
+    Meter: typeof import('@nulo/design')['Meter']
     MigrationBarrier: typeof import('./../components/MigrationBarrier.vue')['default']
     NetworkArrival: typeof import('./../components/network-arrival/NetworkArrival.vue')['default']
     NewPasswordPair: typeof import('./../components/composite/NewPasswordPair.vue')['default']

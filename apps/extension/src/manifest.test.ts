@@ -10,6 +10,7 @@ import { RP_ID } from "@/wallet/services/passkey/spec"
 type ContentScript = { matches: string[]; exclude_matches?: string[] }
 const m = manifest as unknown as {
 	web_accessible_resources?: unknown
+	externally_connectable?: unknown
 	host_permissions: string[]
 	optional_host_permissions?: unknown
 	optional_permissions?: unknown
@@ -63,6 +64,12 @@ const injectsInto = (cs: ContentScript, href: string) => {
 describe("manifest surface", () => {
 	test("declares no web-accessible resources", () => {
 		expect(m.web_accessible_resources).toBeUndefined()
+	})
+
+	// A page or another extension reaches the wallet only through the content script's envelopes.
+	test("declares no external connection", () => {
+		const production = { command: "build", mode: "production" }
+		for (const built of [m, chromeFor(production), buildFirefox()]) expect(built).not.toHaveProperty("externally_connectable")
 	})
 
 	test("the discovery icon is a data URI, so no URL has to be exposed for it", () => {
