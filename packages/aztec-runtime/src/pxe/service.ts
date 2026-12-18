@@ -444,27 +444,25 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 	public async registerContractClass(network: NetworkInfo, artifact: ContractArtifact): Promise<void> {
 		const parsed = await ContractArtifactSchema.parseAsync(artifact)
 		const classId = this.listed ? await listedClassId(parsed) : undefined
-		const listedClass = classId ? await this.listedClassOf(classId) : undefined
+		if (classId) await this.awaitListed(classId)
 		return this.withPxeWrite("registerContractClass", network, async (pxe) => {
-			const signed = listedClass ?? (classId ? this.listedNow(classId) : undefined)
+			const signed = classId ? this.listedNow(classId) : undefined
 			return signed ? this.writeSignedCopy(pxe, signed) : pxe.registerContractClass(parsed)
 		})
 	}
 
-	/** A class the current list names: its verified file, once its pending attempt ends or at the
-	 *  deadline; refused with the case's typed error when there is none. Undefined for any other class.
-	 *  Awaited outside the write lock, where the wait would stall every other write to the chain. */
-	private async listedClassOf(classId: string): Promise<{ classId: Fr; signed: ContractArtifact } | undefined> {
+	/** For a class the current list names, waits until its pending attempt ends or the deadline, and
+	 *  refuses with the case's typed error when no verified file results. Awaited outside the write lock,
+	 *  where the wait would stall every other write to the chain. */
+	private async awaitListed(classId: string): Promise<void> {
 		const listed = this.listed
-		if (!listed || listed.state(classId) === "unlisted") return undefined
+		if (!listed || listed.state(classId) === "unlisted") return
 		const state = await listed.settled(classId, LISTED_REGISTRATION_DEADLINE_MS)
-		const signed = listed.artifact(classId)
-		if (signed) return { classId: Fr.fromHexString(classId), signed }
-		throw listedClassError(state)
+		if (!listed.artifact(classId)) throw listedClassError(state)
 	}
 
-	/** Inside the write lock: a class the list named since `listedClassOf` ran gets its signed copy or
-	 *  its refusal, never the supplied one. */
+	/** Inside the write lock, where the state is read again: a list that named the class, or moved it to
+	 *  another file, while the registration waited gets the current signed copy or its refusal. */
 	private listedNow(classId: string): { classId: Fr; signed: ContractArtifact } | undefined {
 		const state = this.listed?.state(classId) ?? "unlisted"
 		if (state === "unlisted") return undefined
@@ -498,9 +496,7 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 		// address PREIMAGE and returns the address it derived — asserting it against the supplied
 		// instance's address makes a malformed preimage/address pair fail loudly at registration
 		// instead of surfacing later as a wrong-contract identity.
-		const listedClass = await this.listedClassOf(
-			(await ContractInstanceWithAddressSchema.parseAsync(contract.instance)).originalContractClassId.toString(),
-		)
+		await this.awaitListed((await ContractInstanceWithAddressSchema.parseAsync(contract.instance)).originalContractClassId.toString())
 		return this.withPxeWrite("registerContract", network, async (pxe) => {
 			const instance = await ContractInstanceWithAddressSchema.parseAsync(contract.instance)
 			const artifact = await ContractArtifactSchema.optional().parseAsync(contract.artifact)
@@ -519,7 +515,7 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 					`registerContract address mismatch: PXE derived ${derived.toString()} from the preimage, expected ${instance.address.toString()}`,
 				)
 			}
-			const signed = listedClass ?? this.listedNow(instance.originalContractClassId.toString())
+			const signed = this.listedNow(instance.originalContractClassId.toString())
 			if (signed) await this.writeSignedCopy(pxe, signed)
 			else if (artifact) {
 				// A provided artifact serves only a class the wallet has no copy of: its own copy, compiled-in

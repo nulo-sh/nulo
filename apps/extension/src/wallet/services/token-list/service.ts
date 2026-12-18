@@ -158,9 +158,8 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		this.booted = this.refreshIfDue().catch((error) => this.log(LogLevel.Warn, "token list boot failed", { error }))
 	}
 
-	/** The record as stored, without the pairs of keys no longer pinned. After a failed read the record
-	 *  is empty, so no listed class is admitted, and nothing is recorded until a read succeeds: a write
-	 *  over the stored record would drop its pins. */
+	/** The record as stored, without the pairs of keys no longer pinned. Until a read succeeds no listed
+	 *  class is admitted and nothing is recorded: either could contradict a pin the stored record holds. */
 	private async loadRecord(): Promise<void> {
 		const source = await this.getSource()
 		let stored: ListedClassesRecord
@@ -181,7 +180,15 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	}
 
 	public async getListedClasses(): Promise<ListedClassSet | null> {
+		await this.ensureRecord()
 		return this.listedClassSet((await this.legal.getStatus()) === "current")
+	}
+
+	/** Retries a failed read of the record; on success the held list's classes are admitted anew. */
+	private async ensureRecord(): Promise<void> {
+		if (this.recordRead) return
+		await this.loadRecord()
+		if (this.recordRead && this.list) this.adopt(this.held(this.list))
 	}
 
 	/** Without current Terms the host reads the files it holds and downloads none. */
@@ -203,7 +210,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	/** A newly recorded class's tokens join the entries at once, as a list change. */
 	public reportListedClass(verified: VerifiedListedClass): Promise<boolean> {
 		const report = this.recording.then(async () => {
-			if (!this.recordRead) await this.loadRecord()
+			await this.ensureRecord()
 			if (!this.recordRead) throw new Error("listed class record unreadable")
 			const snapshot = this.snapshot
 			const next = snapshot && recordingOf(this.record, verified, this.classes, snapshot.keyId)
@@ -295,6 +302,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 
 	private async doRefresh(): Promise<RefreshResult> {
 		if ((await this.legal.getStatus()) !== "current") return "terms-not-current"
+		await this.ensureRecord()
 		const source = await this.getSource()
 		if (!source) return "off"
 		this.baseUrl = artifactsBase(source.url)
@@ -371,7 +379,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 
 	/** A class dropped for a recorded file it no longer names, or past the record's cap, skips its tokens. */
 	private held(verified: VerifiedTokenList): HeldTokenList {
-		const held = toSnapshot(verified, this.record)
+		const held = toSnapshot(verified, this.recordRead ? this.record : undefined)
 		const dropped = verified.classes.length - held.classes.length
 		if (dropped > 0) this.log(LogLevel.Warn, "listed classes not admitted", { dropped })
 		return held
@@ -383,11 +391,11 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 }
 
 /** The entries of the bundled classes and of the admitted classes the record holds, which this device
- *  verified: no token of a listed class is kept before its file is. */
-function toSnapshot(list: VerifiedTokenList, record: ListedClassesRecord): HeldTokenList {
+ *  verified: no token of a listed class is kept before its file is, nor any while the record is unread. */
+function toSnapshot(list: VerifiedTokenList, record: ListedClassesRecord | undefined): HeldTokenList {
 	const { sequence, keyId, entries, flagged, priceFeeds } = list
-	const classes = admittedClasses(list.classes, record)
-	const verified = new Set(classes.flatMap((entry) => (record.classes[entry.classId] ? [entry.classId] : [])))
+	const classes = record ? admittedClasses(list.classes, record) : []
+	const verified = new Set(classes.flatMap((entry) => (record?.classes[entry.classId] ? [entry.classId] : [])))
 	const kept = entries.filter((entry) => BUNDLED_TOKEN_CLASS_IDS.includes(entry.classId) || verified.has(entry.classId))
 	const priced = new Set(kept.flatMap((entry) => (entry.priceId === undefined ? [] : [entry.priceId])))
 	const snapshot = {
