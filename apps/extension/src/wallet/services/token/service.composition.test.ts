@@ -89,7 +89,10 @@ function fakeTokenInstance(contract = CONTRACT): ContractInstanceWithAddress {
 	} as unknown as ContractInstanceWithAddress
 }
 
-async function makeHarness(fakeConfig?: ShallowPxeFakeConfig) {
+async function makeHarness(
+	fakeConfig?: ShallowPxeFakeConfig,
+	opts: { listedPushed?: () => Promise<void>; onListChanged?: EventHandler<TokenListSnapshot>; seeder?: boolean } = {},
+) {
 	const fake = makeShallowPxeFake(
 		fakeConfig ?? {
 			instances: new Map([[AztecAddress.fromStringUnsafe(CONTRACT).toString(), fakeTokenInstance()]]),
@@ -128,8 +131,17 @@ async function makeHarness(fakeConfig?: ShallowPxeFakeConfig) {
 	const startNewTask = vi.fn(() => fakeTask)
 	collection.add(svc(TaskService.name, { startNewTask }))
 	collection.add(svc(OperationJournalService.name, {}))
-	collection.add(svc(TOKEN_LIST_SERVICE_NAME, { getSnapshot: () => undefined, onListChanged: new EventHandler() }))
-	const tokenService = new TokenService(logger, api, { pxeClientFactory: () => fake.client })
+	collection.add(
+		svc(TOKEN_LIST_SERVICE_NAME, {
+			getSnapshot: () => undefined,
+			onListChanged: opts.onListChanged ?? new EventHandler(),
+			listedPushed: opts.listedPushed ?? (async () => {}),
+		}),
+	)
+	const tokenService = new TokenService(logger, api, {
+		pxeClientFactory: () => fake.client,
+		seederOverrides: opts.seeder === false ? { enabled: false } : undefined,
+	})
 	collection.add(tokenService)
 	await collection.start()
 	return { tokenService, fake, api, fakeTask, startNewTask }
@@ -182,6 +194,36 @@ describe("TokenService composition — in-process, no sandbox", () => {
 			expect(fake.registerCalls).toHaveLength(0)
 		},
 	)
+
+	test("Send's signed set is read from the PXE only once the list's last push landed there", async () => {
+		let land!: () => void
+		const landed = new Promise<void>((resolve) => {
+			land = resolve
+		})
+		const { tokenService } = await makeHarness(
+			{ instances: new Map(), artifacts: new Map(), registered: [], signedListedClasses: [CLASS_ID] },
+			{ listedPushed: () => landed },
+		)
+		let answer: string[] | undefined
+		const read = tokenService.getSignedListedClasses(NETWORK.id).then((classes) => {
+			answer = classes
+		})
+		await new Promise((resolve) => setTimeout(resolve, 20))
+		expect(answer).toBeUndefined()
+		land()
+		await read
+		expect(answer).toEqual([CLASS_ID])
+	})
+
+	test("every list change reaches Send as an invalidation, with no seeder to announce it", async () => {
+		const onListChanged = new EventHandler<TokenListSnapshot>()
+		const { tokenService } = await makeHarness(undefined, { onListChanged, seeder: false })
+		const heard: number[] = []
+		tokenService.onSignedListChanged.add((sequence) => heard.push(sequence))
+		onListChanged.invoke({ sequence: 7 } as TokenListSnapshot)
+		onListChanged.invoke({ sequence: 7 } as TokenListSnapshot)
+		expect(heard).toEqual([7, 7])
+	})
 
 	test("parseTokenInterface skips registration when already registered (dedup)", async () => {
 		const { tokenService, fake } = await makeHarness({

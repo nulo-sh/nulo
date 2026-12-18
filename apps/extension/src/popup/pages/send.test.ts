@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
 	cancelEstimate: vi.fn(async () => {}),
 	executionDisconnect: vi.fn(),
 	getTokens: vi.fn(),
+	getSignedListedClasses: vi.fn(async (): Promise<string[]> => []),
 	getTokenBalances: vi.fn(),
 	getContacts: vi.fn(async (): Promise<unknown[]> => []),
 	openToast: vi.fn(),
@@ -72,7 +73,9 @@ vi.mock("@/wallet/services/token/client", () => ({
 			onTokenAdded: liveBus(),
 			onTokenUpdated: liveBus(),
 			onTokenDeleted: liveBus(),
+			onSignedListChanged: liveBus(),
 			getTokens: mocks.getTokens,
+			getSignedListedClasses: mocks.getSignedListedClasses,
 		}
 	}),
 }))

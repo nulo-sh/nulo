@@ -39,7 +39,7 @@ import type { BrowserApi } from "@nulo/wallet-core/ports"
 import { feeJuiceAddress, feeJuiceName, feeJuiceSymbol } from "@/wallet/utils/fee-juice"
 import { buildViewCall, type ViewFn } from "@/wallet/utils/fn"
 import type { TokenListService } from "@/wallet/services/token-list/service"
-import { TOKEN_LIST_SERVICE_NAME } from "@/wallet/services/token-list/spec"
+import { TOKEN_LIST_SERVICE_NAME, type TokenListSnapshot } from "@/wallet/services/token-list/spec"
 import { sanitizeWireString } from "@/wallet/services/dapp-session/capability-meta"
 import { type DefaultTokenSeed, seedsFromList } from "./default-tokens"
 import { NAME_MAX_LENGTH, PinMismatchError, SYMBOL_MAX_LENGTH, TokenSeeder } from "./seeder"
@@ -145,6 +145,7 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 		"ensureSeeding",
 		"retrySeed",
 		"refreshRestoredTokens",
+		"getSignedListedClasses",
 	)
 	public static name = TOKEN_SERVICE_NAME
 
@@ -155,6 +156,7 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 	public readonly onTokenDeleted = new EventHandler<TokenDeleted>()
 	public readonly onTokenUpdated = new EventHandler<TokenUpdated>()
 	public readonly onSeedStatusChanged = new EventHandler<SeedScope>()
+	public readonly onSignedListChanged = new EventHandler<number>()
 
 	private readonly tokens: SealedEntityStorage<Token>
 	private readonly lock = new Lock()
@@ -232,6 +234,7 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 			this.seederOverrides?.getVersion ??
 				(() => `${chrome.runtime.getManifest().version}+${this.tokenList.getSnapshot()?.sequence ?? 0}`),
 		)
+		this.tokenList.onListChanged.add(this.onListChangedSend)
 		if (this.seederOverrides?.enabled !== false) {
 			this.tokenList.onListChanged.add(this.onListChangedSeed)
 			this.profiles.onActiveProfileChanged.add(this.onActiveProfileChangedSeed)
@@ -267,6 +270,10 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 
 	private readonly onListChangedSeed = (): void => {
 		void this.seeder.listChanged()
+	}
+
+	private readonly onListChangedSend = (list: TokenListSnapshot): void => {
+		this.emit("onSignedListChanged", list.sequence)
 	}
 
 	/**
@@ -757,6 +764,13 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 		// Owned or not: this runs in the turn the delete lands, before a successor that drains it.
 		if (emit) this.emit("onTokenDeleted", { ...getTokenInfo(token), profileId: token.profileId })
 		return getTokenInfo(token)
+	}
+
+	public async getSignedListedClasses(networkId: string): Promise<string[]> {
+		await this.ensureInitialized()
+		await this.tokenList.listedPushed()
+		const network = await this.networks.getNetwork(networkId)
+		return network ? this.pxeService.getSignedListedClasses(networkInfoFrom(network)) : []
 	}
 
 	/**

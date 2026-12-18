@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
 	getGasBalances: vi.fn(),
 	getFpcs: vi.fn(),
 	getTokens: vi.fn(),
+	getSignedListedClasses: vi.fn(async (): Promise<string[]> => []),
 	getTokenBalances: vi.fn(),
 	getContacts: vi.fn(async () => []),
 	getOperations: vi.fn(async (_filter: unknown): Promise<unknown[]> => []),
@@ -86,7 +87,9 @@ vi.mock("@/wallet/services/token/client", () => ({
 			onTokenAdded: new EventHandler(),
 			onTokenUpdated: new EventHandler(),
 			onTokenDeleted: new EventHandler(),
+			onSignedListChanged: new EventHandler(),
 			getTokens: mocks.getTokens,
+			getSignedListedClasses: mocks.getSignedListedClasses,
 		}
 	}),
 }))
@@ -428,6 +431,7 @@ const submittedFigures = () => mocks.executeTransfer.mock.calls[0]?.slice(8)
 beforeEach(() => {
 	document.body.innerHTML = '<div id="popup"></div>'
 	mocks.getTokens.mockResolvedValue([TOKEN])
+	mocks.getSignedListedClasses.mockResolvedValue([])
 	mocks.getTokenBalances.mockResolvedValue([BALANCE])
 	mocks.getContacts.mockResolvedValue([])
 	mocks.getOperations.mockResolvedValue([])
@@ -545,6 +549,74 @@ describe("send page — the caveat under the token row for a token outside the v
 		expect(caveat(w).text()).toBe("Nulo can't check this token's contract. What a send publishes depends on its code.")
 		expect(caveat(w).element.previousElementSibling?.getAttribute("data-testid")).toBe("stub-token-card")
 		w.unmount()
+	})
+
+	test.each([
+		["runs from its signed file carries none", [`0x${"2".repeat(64)}`], false],
+		["is held in another copy by the active store keeps it", [], true],
+	])("a token of a listed class the store %s", async (_case, signed, caveated) => {
+		const LISTED = `0x${"2".repeat(64)}`
+		mocks.getSignedListedClasses.mockResolvedValue(signed)
+		mocks.getTokens.mockResolvedValue([{ ...TOKEN, classId: LISTED }])
+		const { w } = await mountSend(FUNDING["public Fee Juice only"])
+		await toForm(w)
+		expect(mocks.getSignedListedClasses).toHaveBeenCalledWith("n1")
+		expect(caveat(w).exists()).toBe(caveated)
+		w.unmount()
+	})
+
+	describe("the signed set Send drops the caveat by", () => {
+		const LISTED = `0x${"2".repeat(64)}`
+		const tokenEvents = () =>
+			vi.mocked(TokenServiceClient).mock.results.at(-1)?.value as unknown as { onSignedListChanged: EventHandler<unknown> }
+
+		test("a failed read keeps the caveat", async () => {
+			mocks.getSignedListedClasses.mockRejectedValue(new Error("offscreen gone"))
+			mocks.getTokens.mockResolvedValue([{ ...TOKEN, classId: LISTED }])
+			const { w } = await mountSend(FUNDING["public Fee Juice only"])
+			await toForm(w)
+			expect(caveat(w).exists()).toBe(true)
+			w.unmount()
+		})
+
+		test("a network switch shows the caveat until the new network's own set is read", async () => {
+			mocks.getSignedListedClasses.mockResolvedValue([LISTED])
+			mocks.getTokens.mockResolvedValue([{ ...TOKEN, classId: LISTED }])
+			const { w, appStore } = await mountSend(FUNDING["public Fee Juice only"])
+			await toForm(w)
+			expect(caveat(w).exists()).toBe(false)
+
+			const read = deferred<string[]>()
+			mocks.getSignedListedClasses.mockReturnValueOnce(read.promise)
+			appStore.network = { id: "n2", chainId: TOKEN.chainId } as never
+			await flushPromises()
+			expect(mocks.getSignedListedClasses).toHaveBeenLastCalledWith("n2")
+			expect(caveat(w).exists()).toBe(true)
+
+			read.resolve([])
+			await flushPromises()
+			expect(caveat(w).exists()).toBe(true)
+			w.unmount()
+		})
+
+		test("a list change while Send is open is read again, and an earlier read landing late is dropped", async () => {
+			mocks.getTokens.mockResolvedValue([{ ...TOKEN, classId: LISTED }])
+			const { w } = await mountSend(FUNDING["public Fee Juice only"])
+			await toForm(w)
+			expect(caveat(w).exists()).toBe(true)
+
+			const late = deferred<string[]>()
+			mocks.getSignedListedClasses.mockReturnValueOnce(late.promise).mockResolvedValueOnce([LISTED])
+			tokenEvents().onSignedListChanged.invoke(2)
+			tokenEvents().onSignedListChanged.invoke(3)
+			await flushPromises()
+			expect(caveat(w).exists()).toBe(false)
+
+			late.resolve([])
+			await flushPromises()
+			expect(caveat(w).exists()).toBe(false)
+			w.unmount()
+		})
 	})
 
 	test("a token of a validated class carries none (control)", async () => {

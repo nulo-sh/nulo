@@ -121,6 +121,8 @@ const openFeeJuiceBridge = () => {
 }
 
 const awaitingNewToken = ref(false)
+/** Listed classes the active store runs from their signed files: Send checks them as the compiled-in one. */
+const signedListedClasses = ref([])
 
 const tokenService = new TokenServiceClient()
 const tokenBalances = ref([])
@@ -162,6 +164,7 @@ const {
 })
 tokenService.onTokenAdded.add(onTokensChanged)
 tokenService.onTokenUpdated.add(onTokensChanged)
+tokenService.onSignedListChanged.add(readSignedListedClasses)
 tokenService.onTokenDeleted.add(onTokenDeleted)
 contactService.onContactAdded.add(contactEvents.onAdded)
 contactService.onContactUpdated.add(contactEvents.onUpdated)
@@ -181,6 +184,14 @@ function onTokenDeleted(token) {
 	openToast({ kind: "success", label: "The last token has just been deleted" })
 
 	leaveSend()
+}
+let signedReads = 0
+/** Only the latest read lands: one begun for an earlier scope or list is dropped. */
+async function readSignedListedClasses() {
+	const read = ++signedReads
+	const networkId = appStore.network?.id
+	const classes = networkId ? await tokenService.getSignedListedClasses(networkId).catch(() => []) : []
+	if (read === signedReads) signedListedClasses.value = classes
 }
 
 const activeToken = computed(() => tokens.value?.find((t) => t.id === cacheStore.activeTokenIdx))
@@ -448,7 +459,9 @@ const facts = computed(() =>
 )
 /** The warning whole, for the Fee sheet; the page shows its short form. */
 const feeWarningText = computed(() => feeWarning(facts.value, payeeSentenceName.value))
-const showsTokenCaveat = computed(() => !isBlockedTransfer.value && !isValidatedTokenClass(activeToken.value?.classId))
+const showsTokenCaveat = computed(
+	() => !isBlockedTransfer.value && !isValidatedTokenClass(activeToken.value?.classId, signedListedClasses.value),
+)
 
 /** The review sheet lives on the popup stack under this key, so it stacks and closes like any other popup. */
 const REVIEW_KEY = "send_review"
@@ -864,6 +877,16 @@ watch(
 		refetch().catch(onReadFailed)
 	},
 	{ immediate: false },
+)
+
+// A new scope shows the note until its own set is read, and a failed read keeps it.
+watch(
+	() => [appStore.profile?.id, appStore.network?.id, appStore.network?.chainId],
+	() => {
+		signedListedClasses.value = []
+		readSignedListedClasses()
+	},
+	{ immediate: true },
 )
 
 onMounted(async () => {

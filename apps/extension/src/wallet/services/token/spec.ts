@@ -227,6 +227,10 @@ export type Methods = {
 	 */
 	deleteToken(id: number): TokenInfo
 
+	/** The listed classes the network's store runs from their signed files, which Send checks as it
+	 *  checks the compiled-in class; a store holding another copy of one leaves it out. */
+	getSignedListedClasses(networkId: string): string[]
+
 	/**
 	 * Parses contract and returns token interface.
 	 * @param networkId Network id.
@@ -313,4 +317,7 @@ export type Events = {
 	onTokenUpdated: TokenUpdated
 	/** A default's status changed in this scope. An invalidation: consumers refetch `getSeedStatus`. */
 	onSeedStatusChanged: SeedScope
+	/** The signed list changed, carrying its sequence. An invalidation: Send refetches
+	 *  `getSignedListedClasses`. */
+	onSignedListChanged: number
 }

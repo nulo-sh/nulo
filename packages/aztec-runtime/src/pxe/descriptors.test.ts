@@ -16,12 +16,13 @@ const SW_ONLY = [
 	"pickSendEndpoint",
 	"getRouteSnapshot",
 	"rebuildRoute",
+	"getSignedListedClasses",
 ] as const
 
 describe("PXE_METHOD_DESCRIPTORS", () => {
-	test("covers the full 31-method surface with every flag explicit", () => {
+	test("covers the full 32-method surface with every flag explicit", () => {
 		const names = Object.keys(PXE_METHOD_DESCRIPTORS)
-		expect(names).toHaveLength(31)
+		expect(names).toHaveLength(32)
 		for (const name of names) {
 			const d = PXE_METHOD_DESCRIPTORS[name as keyof typeof PXE_METHOD_DESCRIPTORS]
 			expect(typeof d.rpc).toBe("boolean")

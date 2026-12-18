@@ -152,6 +152,7 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 		"provisionChainStoreKey",
 		"setListedClasses",
 		"getListedClassState",
+		"getSignedListedClasses",
 	)
 
 	private readonly profiles: IProfileReader
@@ -485,6 +486,21 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 
 	public async getListedClassState(classId: string): Promise<ListedClassState> {
 		return this.listed?.state(await z.string().parseAsync(classId)) ?? "unlisted"
+	}
+
+	/** The verified listed classes this store runs from their signed files: it holds no other copy. */
+	public async getSignedListedClasses(network: NetworkInfo): Promise<string[]> {
+		const verified = this.listed?.verifiedArtifacts() ?? []
+		if (verified.length === 0) return []
+		return this.withPxeRead("getSignedListedClasses", network, async (pxe) => {
+			const signed: [string, ContractArtifact][] = []
+			for (const [classId, artifact] of verified) {
+				const stored = await pxe.getContractArtifact(Fr.fromHexString(classId))
+				if (!stored || sameExecutedCode(stored, artifact)) signed.push([classId, artifact])
+			}
+			// A list change during the reads drops a class it removed or moved to another file.
+			return signed.flatMap(([classId, artifact]) => (this.listed?.artifact(classId) === artifact ? [classId] : []))
+		})
 	}
 
 	public async registerContract(

@@ -157,4 +157,5 @@ export type Methods = {
 	 *  them itself when it starts. */
 	setListedClasses(set: ListedClassSet): void
 	getListedClassState(classId: string): ListedClassState
+	getSignedListedClasses(network: NetworkInfo): string[]
 }

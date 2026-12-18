@@ -32,6 +32,8 @@ export interface ShallowPxeFakeConfig {
 	registered?: AztecAddress[]
 	/** Listed states by class id; any other class is unlisted. */
 	listedStates?: Map<string, ListedClassState>
+	/** What `getSignedListedClasses` answers for every network. */
+	signedListedClasses?: string[]
 }
 
 export interface ShallowPxeFake {
@@ -76,6 +78,7 @@ export function makeShallowPxeFake(config: ShallowPxeFakeConfig = {}): ShallowPx
 		client: {
 			getPXE: () => pxe as unknown as IPXE,
 			getListedClassState: async (classId) => config.listedStates?.get(classId) ?? "unlisted",
+			getSignedListedClasses: async () => config.signedListedClasses ?? [],
 		},
 		pxe,
 		registerCalls,

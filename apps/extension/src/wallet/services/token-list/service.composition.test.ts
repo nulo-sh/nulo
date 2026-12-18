@@ -79,7 +79,13 @@ function scriptedFetch(answers: Served[]) {
 	return { fetchFn, calls }
 }
 
-async function makeHarness(opts: { keys: PinnedKey[]; answers?: Served[]; api?: FakeBrowserApi; accepted?: boolean }) {
+async function makeHarness(opts: {
+	keys: PinnedKey[]
+	answers?: Served[]
+	api?: FakeBrowserApi
+	accepted?: boolean
+	push?: (set: ListedClassSet) => Promise<void>
+}) {
 	const pushed: ListedClassSet[] = []
 	const api = opts.api ?? new FakeBrowserApi()
 	if (!opts.api) api.reset()
@@ -97,7 +103,10 @@ async function makeHarness(opts: { keys: PinnedKey[]; answers?: Served[]; api?: 
 		fetchFn: net.fetchFn,
 		now: () => clock.now,
 		random: () => 0.5,
-		pushListedClasses: async (set) => void pushed.push(set),
+		pushListedClasses: async (set) => {
+			pushed.push(set)
+			await opts.push?.(set)
+		},
 	})
 	const changes: TokenListSnapshot[] = []
 	service.onListChanged.add((snapshot) => changes.push(snapshot))
@@ -303,6 +312,7 @@ describe("TokenListService listed classes", () => {
 		const symbols = () => h.service.getSnapshot()?.entries.map((e) => e.symbol)
 		const changes: string[][] = []
 		h.service.onListChanged.add((list) => changes.push(list.entries.map((e) => e.symbol)))
+		await h.service.listedPushed()
 		expect(h.pushed).toEqual([set])
 		expect(await h.service.getListedClasses()).toEqual(set)
 		expect(symbols()).toEqual(["USDC"])
@@ -315,6 +325,39 @@ describe("TokenListService listed classes", () => {
 		expect(changes).toEqual([["USDC", "NEW"]])
 		const record = (await h.api.storage.local.get("nulo:core:listed-classes"))["nulo:core:listed-classes"]
 		expect(JSON.parse(record as string)).toEqual({ classes: { [CLASS]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "nulo-ci-1" } } })
+	})
+
+	test("listedPushed settles once the host took the set of the change a listener hears, and rejects when that push failed", async () => {
+		const { pinned, sign } = await signer()
+		let land: (failure?: Error) => void = () => {}
+		const h = await makeHarness({
+			keys: [pinned],
+			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
+			accepted: true,
+			push: () =>
+				new Promise<void>((resolve, reject) => {
+					land = (failure) => (failure ? reject(failure) : resolve())
+				}),
+		})
+		await vi.waitFor(() => expect(h.pushed.length).toBe(1))
+		land()
+		await h.service.listedPushed()
+		const heard: Promise<void>[] = []
+		h.service.onListChanged.add(() => heard.push(h.service.listedPushed()))
+		let settled: string | undefined
+		expect(await h.service.reportListedClass(pair("ab".repeat(32)))).toBe(true)
+		heard[0]?.then(
+			() => {
+				settled = "landed"
+			},
+			() => {
+				settled = "failed"
+			},
+		)
+		await new Promise((resolve) => setTimeout(resolve, 20))
+		expect(settled).toBeUndefined()
+		land(new Error("host gone"))
+		await vi.waitFor(() => expect(settled).toBe("failed"))
 	})
 
 	test("without current Terms the host is told to download nothing, and to download once they are accepted", async () => {
