@@ -91,7 +91,7 @@ describe("the class id, computed a function at a time", () => {
 
 test("a set over a ceiling never reaches the host: a file over 16 MiB, or a ninth class", () => {
 	const entry = {
-		classId: `0x${"9".repeat(64)}`,
+		classId: `0x${"9".padStart(64, "0")}`,
 		sha256: "0".repeat(64),
 		bytes: MAX_CLASS_BYTES,
 		oracleMajor: PXE_ORACLE_MAJOR,
