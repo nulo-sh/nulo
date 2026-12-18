@@ -21,6 +21,7 @@ import type {
 import type { EndpointState } from "../routing/endpoint-health"
 import type { TransportFailure } from "../utils/fetch"
 import type { NetworkInfo, ProvePhaseEvent } from "./chain-runtime"
+import type { ListedClassSet, ListedClassState } from "./listed-artifacts"
 import type { PublicScanTips, PublicTokenClassStatus, PublicTransferFetchArgs, PublicTransferPage } from "./public-events"
 export type {
 	PublicEventCursor,
@@ -152,4 +153,8 @@ export type Methods = {
 	 *  send time; the offscreen lifecycle fence rejects it for deleting/erased
 	 *  incarnations. */
 	provisionChainStoreKey(profileId: string, storeKeyBase64: string, generation: string): void
+	/** The current list's classes, pushed by the service worker on every list change; the host pulls
+	 *  them itself when it starts. */
+	setListedClasses(set: ListedClassSet): void
+	getListedClassState(classId: string): ListedClassState
 }
