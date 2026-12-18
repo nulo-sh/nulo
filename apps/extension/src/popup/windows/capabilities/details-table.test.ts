@@ -178,6 +178,24 @@ describe("the Details table", () => {
 		expect(table.unknown.map((r) => r.address)).toEqual([A])
 	})
 
+	test("after Allow it lists the union: held contracts, the request's, and one row for a contract both name", () => {
+		const held = [tx([{ contract: A, function: "transfer" }]), register([TOKEN])]
+		const delta = [
+			tx([
+				{ contract: A, function: "burn" },
+				{ contract: B, function: "bid" },
+			]),
+			sim([{ contract: FEE_JUICE, function: "claim" }]),
+		]
+		const table = buildDetailsTable(grantsAfterAllow(held as Capability[], delta as Capability[]), KNOWN)
+		expect(table.known).toEqual([
+			row({ address: TOKEN, name: "Test USDC", add: true }),
+			row({ address: FEE_JUICE, name: "Fee Juice", simulate: ["claim"] }),
+		])
+		expect(table.unknown).toEqual([row({ address: A, transact: ["burn", "transfer"] }), row({ address: B, transact: ["bid"] })])
+		expect(table.label).toBe("4 contracts")
+	})
+
 	test("a type whose widening was declined keeps its held contracts listed", () => {
 		// Held grants keep a type with a stored rejection; the echo list drops it, the table must not.
 		const heldTx = tx([{ contract: B, function: "burn_private" }])

@@ -1,14 +1,16 @@
 import { describe, expect, test } from "vitest"
-import type { Capability } from "@nulo/wallet-bridge"
+import { type Capability, GRANTS_CEILING_BYTES, grantsBytes, joinGrants } from "@nulo/wallet-bridge"
 import { buildCapabilityItems, buildGrant, type CapabilityWindowParams, currentLine, type WindowRow } from "./build-items"
 import { plainText } from "./permission-rows"
 
 const A = `0x${"0a".repeat(32)}`
 const B = `0x${"0b".repeat(32)}`
+const C = `0x${"0c".repeat(32)}`
 const cap = (value: object) => value as Capability
 const accounts = (canCreateAuthWit: boolean) => cap({ type: "accounts", canGet: true, canCreateAuthWit })
 const txAny = cap({ type: "transaction", scope: "*" })
 const txListed = cap({ type: "transaction", scope: [{ contract: A, function: "transfer" }] })
+const txKeyed = cap({ type: "transaction", scope: [{ contract: B, function: "claim", additionalScopes: [C] }] })
 const simListed = cap({ type: "simulation", transactions: { scope: [{ contract: A, function: "transfer" }] } })
 const contracts = cap({ type: "contracts", contracts: "*", canRegister: true, canGetMetadata: true })
 const unknownA = cap({ type: "experimental_v2" })
@@ -156,6 +158,35 @@ describe("the new rows", () => {
 		expect(keys(fresh(noCall))).toEqual(["address-book"])
 	})
 
+	describe("a narrow new call pattern asked beside account listing, the authorizations held", () => {
+		const heldGrants = [cap({ type: "accounts", canGet: false, canCreateAuthWit: true }), txListed]
+		const listing = cap({ type: "accounts", canGet: true })
+		const toB = [{ contract: B, function: "bid" }]
+
+		test.each([
+			["transaction", cap({ type: "transaction", scope: toB }), ["account-address", "authorizations", "transaction"]],
+			["simulation", cap({ type: "simulation", transactions: { scope: toB } }), ["account-address", "simulation", "authorizations"]],
+		])(
+			"a %s pattern under a consent On: the authorizations row is among the new rows, On, its switch sent",
+			(_type, pattern, expected) => {
+				const p = params({ delta: [listing, pattern], heldGrants, existingGrants: heldGrants, consent: { broad: false } })
+				const rows = buildCapabilityItems(p)
+				expect(keys(fresh(rows))).toEqual(expected)
+				const row = newRow(rows, "authorizations")
+				expect(row).toMatchObject({ capId: "accounts", selected: true })
+				expect(line(row)).toBe("Nulo signs its authorizations without asking.")
+				expect(grant(rows, p).authorizationsWithoutAsking).toBe(true)
+			},
+		)
+
+		test("under a consent that is asking: no authorizations row, and no switch sent", () => {
+			const p = params({ delta: [listing, cap({ type: "transaction", scope: toB })], heldGrants, existingGrants: heldGrants })
+			const rows = buildCapabilityItems(p)
+			expect(keys(fresh(rows))).toEqual(["account-address", "transaction"])
+			expect(grant(rows, p)).toEqual({ granted: [{ type: "accounts" }, { type: "transaction" }], rejected: [] })
+		})
+	})
+
 	test("a membership-only widening shares an account the consent would sign for, so its row comes back On", () => {
 		const rows = buildCapabilityItems(
 			params({
@@ -283,6 +314,23 @@ describe("the held rows", () => {
 		expect(held(rows).every((row) => row.entry.switchLabel === undefined && row.selected && !row.reRequested)).toBe(true)
 	})
 
+	test.each([
+		["the first", [txKeyed, txListed]],
+		["the second", [txListed, txKeyed]],
+	])(
+		"two held transaction records fold into one row, with the keyed-funds line when %s lists additional scopes",
+		(_which, heldGrants) => {
+			const rows = buildCapabilityItems(params({ heldGrants }))
+			expect(held(rows).map((row) => [row.entry.key, row.entry.title, line(row)])).toEqual([
+				[
+					"transaction",
+					"Every transaction, on 2 contracts",
+					"Can also use funds held in contracts this app added with their own keys.",
+				],
+			])
+		},
+	)
+
 	test("a held accounts grant without canGet folds no address row", () => {
 		const rows = buildCapabilityItems(params({ heldGrants: [cap({ ...accounts(true), canGet: false }), txListed] }))
 		expect(keys(held(rows))).toEqual(["authorizations", "transaction"])
@@ -325,6 +373,34 @@ describe("the grant", () => {
 	test("the grant selects delta types only: no content, and no held grant echoed", () => {
 		const p = params({ delta: [txAny, contracts], existingGrants: [txListed, simListed], heldGrants: [txListed, simListed] })
 		expect(grant(buildCapabilityItems(p), p)).toEqual({ granted: [{ type: "transaction" }, { type: "contracts" }], rejected: [] })
+	})
+
+	test("the selection names types and data fields only, though the delta carries accounts, contracts, functions and scopes", () => {
+		const delta = [
+			cap({ type: "accounts", canGet: true, canCreateAuthWit: true, accounts: [{ alias: "Alice", item: A }] }),
+			cap({ type: "contracts", contracts: [A, B], canRegister: true, canGetMetadata: true }),
+			cap({ type: "contractClasses", classes: [C], canGetMetadata: true }),
+			cap({
+				type: "simulation",
+				transactions: { scope: [{ contract: A, function: "transfer" }] },
+				utilities: { scope: [{ contract: B, function: "balance_of_private" }] },
+			}),
+			txKeyed,
+			cap({ type: "data", addressBook: true, privateEvents: { contracts: [A] } }),
+		]
+		const p = params({ delta })
+		expect(grant(buildCapabilityItems(p), p)).toEqual({
+			granted: [
+				{ type: "accounts" },
+				{ type: "contracts" },
+				{ type: "contractClasses" },
+				{ type: "simulation" },
+				{ type: "transaction" },
+				{ type: "data", addressBook: true, privateEvents: true },
+			],
+			rejected: [],
+			authorizationsWithoutAsking: true,
+		})
 	})
 
 	test("canCreateAuthWit is granted as requested with the switch Off; the switch rides beside it", () => {
@@ -423,5 +499,39 @@ describe("the grant", () => {
 		test("both Off: the type is rejected", () => {
 			expect(decide(false, false)).toEqual({ granted: [], rejected: ["data"] })
 		})
+	})
+})
+
+describe("the stored size", () => {
+	// Copied from apps/playground/src/lib/bundles.ts: its two largest once stored.
+	const TOKEN = `0x${"1b".repeat(32)}`
+	const listed = [{ contract: TOKEN, function: "transfer_public_to_public" }]
+	const BUNDLES: Array<[string, unknown[]]> = [
+		[
+			"full",
+			[
+				{ type: "accounts", canGet: true, canCreateAuthWit: true },
+				{ type: "contracts", contracts: "*", canRegister: true, canGetMetadata: true },
+				{ type: "contractClasses", classes: "*", canGetMetadata: true },
+				{ type: "simulation", transactions: { scope: "*" }, utilities: { scope: "*" } },
+				{ type: "transaction", scope: "*" },
+				{ type: "data", addressBook: true, privateEvents: { contracts: "*" } },
+			],
+		],
+		[
+			"transaction-listed",
+			[
+				{ type: "accounts", canGet: true, canCreateAuthWit: true },
+				{ type: "transaction", scope: listed },
+				{ type: "simulation", transactions: { scope: listed } },
+				{ type: "contracts", contracts: [TOKEN], canRegister: true, canGetMetadata: true },
+			],
+		],
+	]
+
+	test.each(BUNDLES)("the playground's %s bundle, approved on a fresh row, stores well under the ceiling", (_id, capabilities) => {
+		const stored = joinGrants([], capabilities, 1_765_000_000_000)
+		expect(stored.length).toBeGreaterThanOrEqual(capabilities.length)
+		expect(grantsBytes(stored, [])).toBeLessThan(GRANTS_CEILING_BYTES)
 	})
 })
