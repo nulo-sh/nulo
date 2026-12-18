@@ -28,4 +28,5 @@
 - 2026-12-18T20:21:39Z arc 4: review closed after round 3 (codex reject x3, each round's findings fixed with failing-first tests; gemini answered round 1, quota-limited rounds 2-3); gate G green but the publish-packages timing tests
 - 2026-12-18T21:24:09Z arc 4: listed-class e2e red on both CI lanes at its first run; cause the fixture's rename (getters lost their ABI), fixed in 88b9a5a5e; green locally on Chrome and Firefox against a private aztec 6.0.0
 - 2026-12-18T21:24:30Z arc 5: phase 5a committed (owner's three refusal texts, Send's note for signed listed classes); gates G, B, Storybook and smoke send/token-list/rows on Chrome green; arc 5 review next
+- 2026-12-18T22:00:51Z arc 5: review converged (round 3: codex approve, gemini approve); fixes 42ee740c4, e02327428; gate G green; smoke send/token-list and listed-class e2e on Chrome green
 - 2026-12-21T13:24:30Z stack synced onto dev 201abe898 (#2085, #2087); listed-class stamp re-cut as 9 after #2085's 8; gate G and network listed-class, contracts-register, data-registerSender on Chrome green
