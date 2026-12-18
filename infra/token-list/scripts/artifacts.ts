@@ -53,7 +53,7 @@ export function tarballUrl(release: string): string {
 }
 
 const BLOCK = 512
-/** Above any npm release that ships an artifact under the 16 MiB ceiling, unpacked. */
+/** The unpacked archive's budget, set by no package rule: a release over it is refused. */
 const MAX_TAR_BYTES = 512 * 1024 * 1024
 
 function cstring(bytes: Uint8Array): string {
@@ -85,13 +85,14 @@ function paxRecords(body: Uint8Array): Map<string, string> {
 	return records
 }
 
-/** The next entry's name from a pax or GNU long-name entry. A record that would move an entry's
- *  bytes away from where its ustar size puts them, or name every later entry, is refused: another
- *  reader could then see other files than this one does. */
+/** The next entry's name from a pax or GNU long-name entry. A record that would move or rebuild an
+ *  entry's bytes away from where its ustar size puts them, or name every later entry, is refused:
+ *  another reader could then see other files than this one does. */
 function longName(type: string, body: Uint8Array): string | undefined {
 	if (type === "L") return cstring(body)
 	const records = paxRecords(body)
-	if (records.has("size") || (type === "g" && records.has("path"))) throw new Error("unsupported pax header")
+	const moves = records.has("size") || [...records.keys()].some((key) => key.startsWith("GNU.sparse."))
+	if (moves || (type === "g" && records.has("path"))) throw new Error("unsupported pax header")
 	return type === "x" ? records.get("path") : undefined
 }
 
@@ -103,11 +104,19 @@ function ustarName(header: Uint8Array): string {
 const ENTRY_TYPES = ["0", "5", "x", "g", "L"]
 type Entry = { type: string; header: Uint8Array; body: Uint8Array; next: number }
 
+/** The header's checksum: its bytes summed, the checksum field read as spaces. */
+function checksum(header: Uint8Array): number {
+	let sum = 0
+	for (let i = 0; i < BLOCK; i++) sum += i >= 148 && i < 156 ? 0x20 : header[i]
+	return sum
+}
+
 /** The entry at `at`, or none at the all-zero end block. */
 function entryAt(tar: Uint8Array, at: number): Entry | undefined {
 	if (at + BLOCK > tar.length) throw new Error("truncated tarball")
 	const header = tar.subarray(at, at + BLOCK)
 	if (header.every((byte) => byte === 0)) return undefined
+	if (octal(header.subarray(148, 156)) !== checksum(header)) throw new Error("malformed tarball")
 	const size = octal(header.subarray(124, 136))
 	const next = at + BLOCK + Math.ceil(size / BLOCK) * BLOCK
 	if (next > tar.length) throw new Error("truncated tarball")
@@ -116,21 +125,33 @@ function entryAt(tar: Uint8Array, at: number): Entry | undefined {
 	return { type, header, body: tar.subarray(at + BLOCK, at + BLOCK + size), next }
 }
 
+function addFile(files: Map<string, Uint8Array>, name: string, body: Uint8Array): void {
+	if (name.split("/").some((part) => part === "" || part === "." || part === "..") || name.includes("\\"))
+		throw new Error("a path in the tarball is not in canonical form")
+	if (files.has(name)) throw new Error("a path appears twice in the tarball")
+	files.set(name, body)
+}
+
 /**
  * The regular files of a gzipped tar, by path. Reads the ustar name and prefix, a pax `path` and a GNU
- * long name; refuses a malformed or truncated archive, a link, and a path that appears twice, rather
- * than return files another reader would not.
+ * long name; refuses a malformed or truncated archive, a link, a chain of extension headers, and a
+ * path that is not canonical or appears twice, rather than return files another reader would not.
  */
 export function untarGz(tgz: Uint8Array): Map<string, Uint8Array> {
 	const tar = gunzipSync(tgz, { maxOutputLength: MAX_TAR_BYTES })
 	const files = new Map<string, Uint8Array>()
-	let pending: string | undefined
+	// Set by a pax or GNU long-name entry until the entry it describes; readers disagree on chains.
+	let pending: { name?: string } | undefined
 	for (let entry = entryAt(tar, 0); entry; entry = entryAt(tar, entry.next)) {
-		const name = pending ?? ustarName(entry.header)
-		pending = entry.type === "0" || entry.type === "5" ? undefined : longName(entry.type, entry.body)
-		if (entry.type !== "0") continue
-		if (files.has(name)) throw new Error("a path appears twice in the tarball")
-		files.set(name, entry.body)
+		if (entry.type === "x" || entry.type === "g" || entry.type === "L") {
+			if (pending) throw new Error("unsupported chain of extension headers")
+			const name = longName(entry.type, entry.body)
+			if (entry.type !== "g") pending = { name }
+			continue
+		}
+		const name = pending?.name ?? ustarName(entry.header)
+		pending = undefined
+		if (entry.type === "0") addFile(files, name, entry.body)
 	}
 	if (pending !== undefined) throw new Error("truncated tarball")
 	return files

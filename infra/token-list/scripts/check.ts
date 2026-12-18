@@ -185,7 +185,11 @@ function classFindings(
 	for (const was of served) {
 		const now = classes.find((entry) => entry.classId === was.classId)
 		const row = rows.find((r) => r.sha256 === was.sha256)
-		const kept = (now === undefined || sameClass(now, was)) && row?.classId === was.classId && files.has(was.sha256)
+		const kept =
+			(now === undefined || sameClass(now, was)) &&
+			row?.classId === was.classId &&
+			row.release === was.release &&
+			files.has(was.sha256)
 		if (!kept) findings.push(`${SOURCE}: class ${was.classId} loses or changes the file, row or release the served list names`)
 	}
 	return findings
