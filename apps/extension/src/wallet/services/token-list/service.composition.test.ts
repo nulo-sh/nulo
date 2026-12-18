@@ -312,6 +312,26 @@ describe("TokenListService listed classes", () => {
 		expect(JSON.parse(record as string)).toEqual({ classes: { [CLASS]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "nulo-ci-1" } } })
 	})
 
+	test("without current Terms the host is handed only the classes this device verified, and the rest on acceptance", async () => {
+		const { pinned, sign } = await signer()
+		const h = await makeHarness({
+			keys: [pinned],
+			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
+			accepted: true,
+		})
+		const status = vi.spyOn(h.legal, "getStatus").mockResolvedValue("stale")
+		expect((await h.service.getListedClasses())?.classes).toEqual([])
+		status.mockResolvedValue("current")
+		expect(await h.service.reportListedClass(pair("ab".repeat(32)))).toBe(true)
+		status.mockResolvedValue("stale")
+		expect((await h.service.getListedClasses())?.classes.map((c) => c.classId)).toEqual([CLASS])
+		status.mockRestore()
+		const pushes = h.pushed.length
+		await h.legal.accept("onboarding")
+		await vi.waitFor(() => expect(h.pushed.length).toBeGreaterThan(pushes))
+		expect(h.pushed.at(-1)?.classes.map((c) => c.classId)).toEqual([CLASS])
+	})
+
 	test("a later list naming another file for a recorded class drops the class, after a delisting and a restart too", async () => {
 		const { pinned, sign } = await signer()
 		const h = await makeHarness({

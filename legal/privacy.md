@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Version 1.3.2 — effective 19 November 2026**
+**Version 1.4 — effective 18 December 2026**
 
 This policy explains what happens to information when you use Nulo. The published source shows the
 extension's implemented data handling. Hosting, correspondence, authenticator and store processing
@@ -41,8 +41,9 @@ Contact: **hello@nulo.sh**
 ## 2. No wallet telemetry; limited website and correspondence processing
 
 I do not operate a backend that stores wallet data. Two services of mine are contacted by the wallet
-by itself: `tokens.nulo.sh`, which serves the same signed file to every wallet and receives no wallet
-data (§ 5.11), and Nulo's relay, which passes a network's node requests to a provider while the
+by itself: `tokens.nulo.sh`, which serves the same signed list, and the contract files it names, to
+every wallet of a version and receives no wallet data (§ 5.11), and Nulo's relay, which passes a
+network's node requests to a provider while the
 endpoints before it fail and recover; its application writes no log of them, and the hosting
 records of § 5.5 apply (§ 5.12).
 Nulo requires no Developer-hosted account or sign-up. It
@@ -75,6 +76,7 @@ described in § 5.
 | Tracked tokens and cached balances | Extension local storage | Encrypted as above |
 | Cached prices | Extension local storage | Public data, stored without application-level encryption |
 | The token list (default tokens and their price identifiers) | Extension local storage, shared by every profile; not included in backups | Public data, checked against its signature; stored without application-level encryption |
+| Contract files the token list names, and a record of which file each contract version had | Browser Origin Private File System (the files) and extension local storage (the record), shared by every profile; the device's copy is in no backup, a copy a profile registered travels in its backup with the private execution database | Public data, checked against the list's signature; stored without application-level encryption |
 | Transaction history, activity records, networks, granted app permissions | Extension local storage | Encrypted as above |
 | Private execution database (notes, proving state) | Browser Origin Private File System, using SQLite | Encrypted with a profile-specific database key |
 | Public proving-parameter cache | Browser cache / IndexedDB | Public parameters; not wallet-secret storage |
@@ -299,7 +301,14 @@ within minutes, then less often, at most a day apart. Once you have accepted the
 ask for it in Settings → Tokens. It keeps a list only if the signature checks out against a key built
 into the extension and the list is newer than the one it holds; otherwise it keeps what it had.
 
-**What it reveals:** every wallet requests the same file. The request carries no account address,
+The list can also name contract files: the code of token contracts the extension does not ship,
+signed with the same key. Soon after a list naming a new one arrives, the extension downloads each
+such file it can run and does not already hold from `tokens.nulo.sh`, keeps it on your device for
+every profile, and uses it only if its size and fingerprint match the list. Reading the tokens the
+list names runs that code in the wallet's contract sandbox, without a prompt (§ 13).
+
+**What it reveals:** every wallet of the same version requests the same files: the list, and each
+contract file it names that this version can run. The request carries no account address,
 balance, network, token or other wallet data, no cookies and no referrer. The request bypasses the
 browser's HTTP cache, so it carries no cached copy's validator. Cloudflare, Inc., which hosts
 the file, receives your IP address, the time and ordinary browser headers such as the user agent, and
@@ -308,14 +317,14 @@ can infer from them that you use Nulo. Depending on the browser, the request may
 requests of §§ 5.1 and 5.2 may carry it too.
 
 **What the Developer can see:** what § 5.5 describes for its hosts: aggregate statistics and, for up to
-the past 30 days, a sample of individual requests, which can include requests for this file.
+the past 30 days, a sample of individual requests, which can include requests for these files.
 
 **Your control:** no request is made until you accept the Terms. While the extension is installed and
 the Terms accepted, the regular download cannot be turned off; the default tokens depend on it, and a
 token you remove stays removed.
 
-**Legal basis (GDPR):** legitimate interests — delivering a verified list of default tokens and keeping
-its host available and secure — under Article 6(1)(f).
+**Legal basis (GDPR):** legitimate interests — delivering a verified list of default tokens and the
+contract code they need, and keeping its host available and secure — under Article 6(1)(f).
 
 ### 5.12 `rpc.nulo.sh` and `testnet.rpc.nulo.sh` — Nulo's relay
 
@@ -449,8 +458,12 @@ notices. The provider behind Nulo's relay receives its requests without your IP 
 
 Wallet secrets are encrypted at rest with modern authenticated encryption, derived from your
 password or passkey. The private execution database is encrypted with a profile-specific key. The
-extension loads no remote code. The token list it downloads is data, used only after its signature
-is checked (§ 5.11).
+extension loads no remote code: no JavaScript or WebAssembly comes from the network. Contract code
+does arrive, from applications you connect and from the token list (§ 5.11), whose files are used
+only when they match its signature. The wallet's bundled contract sandbox runs that code, for a
+listed token without a prompt. It cannot reach the extension's storage, web pages or any host but
+your Aztec node, but it can read what any contract can read about your account in it and carry that
+in the queries it makes to that node.
 
 The Developer's passkey-host application response contains no scripts; hosting-provider responses and
 their limitations are described in § 5.4. Keeping that domain and its eligible subdomains secure is
@@ -488,7 +501,7 @@ actual build.**
 | Application connection metadata | Used for discovery, connection security and permission management |
 | Proving inputs | Processed in-browser, or sent to the optional local proving application on `127.0.0.1` |
 | Public proving parameters | Downloaded from the hosts named in § 5.9 |
-| Token list | Downloaded from `tokens.nulo.sh` (§ 5.11); the request carries no wallet data |
+| Token list and the contract files it names | Downloaded from `tokens.nulo.sh` (§ 5.11); the requests carry no wallet data |
 | Website requests and voluntary reports | Processed by the identified hosting and correspondence providers and, where described, by the Developer |
 | Analytics and advertising data | No wallet analytics or advertising collection is implemented |
 
@@ -520,3 +533,4 @@ described in § 5.
 | 1.3 | 19 November 2026 | Nulo's relay, which the Developer operates, is the second default endpoint of Alpha and Testnet and receives the requests the endpoint before it fails to answer (§§ 1, 2, 5.1, 5.5, 5.12, 12). |
 | 1.3.1 | 19 November 2026 | After the primary endpoint fails, the others are used until it has answered two checks at least 30 seconds apart, up to 30 minutes apart after repeated failures (§ 5.1). |
 | 1.3.2 | 19 November 2026 | On Alpha, the "Get Fee Juice" and "Get private Fee Juice" links open Shield, which human.tech, a third party, operates; on every other network, the bridge application the Developer operates (§ 5.10). |
+| 1.4 | 18 December 2026 | The token list can name contract files: the code of token contracts the extension does not ship. The extension downloads each from `tokens.nulo.sh`, keeps it for every profile, and runs it, without a prompt, to read the tokens the list names (§§ 2, 3, 5.11, 13). |

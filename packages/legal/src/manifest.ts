@@ -189,6 +189,16 @@ export const LEGAL_MANIFEST: Readonly<Record<LegalDocument, readonly LegalVersio
 				"A click still carries no wallet data: the site and its host receive your IP address and browser headers.",
 			],
 		},
+		{
+			version: "1.4",
+			effective: "18 December 2026",
+			material: true,
+			changes: [
+				"The token list can also name contract files: the code of token contracts the extension does not ship, signed with the same key (§ 5.11).",
+				"Soon after a list naming a new one arrives, the extension downloads each such file it can run and does not already hold from tokens.nulo.sh, keeps it on your device for every profile, and uses it only if its size and fingerprint match the list.",
+				"Reading the tokens the list names runs that code in the wallet's contract sandbox, without a prompt (§ 13).",
+			],
+		},
 	],
 }
 

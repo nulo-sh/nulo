@@ -63,7 +63,7 @@ anything but the typed query the oracle made on its behalf.
 **What it cannot reach:** extension APIs (`chrome.*`), the DOM of any page, the popup, storage
 outside the PXE database, the network by any path other than the oracle above, and any host other
 than the configured node. The host document itself talks to the service worker over
-`chrome.runtime` messaging (`apps/extension/src/offscreen/index.ts:109`) and exposes no page-facing
+`chrome.runtime` messaging (`apps/extension/src/offscreen/index.ts:28`) and exposes no page-facing
 surface.
 
 ## When it runs without a click
@@ -81,36 +81,50 @@ levels run silently for a session the user already approved
 therefore execute application-supplied bytecode and, through the oracle, cause node reads, with no
 per-request window. What it cannot do is any of the things listed above.
 
+The token list adds the tokens it names to every profile, so reading their name, symbol, decimals
+and balance runs their contract's private and utility functions under the person's account with no
+window, whether the package ships that contract or the list named it.
+
 ## The token list
 
 One other document arrives from outside: the list of default tokens, fetched from
 `https://tokens.nulo.sh/v1/list.json` without credentials or a referrer
-(`apps/extension/src/wallet/services/token-list/service.ts:192-210`). It is data too: a signed
+(`apps/extension/src/wallet/services/token-list/service.ts:330-342`). It is data too: a signed
 JSON payload naming, per network, a token's address, contract class, symbol, decimals, label and an
 optional price id. The wallet verifies its Ed25519 signature against keys compiled into the package
 before it parses the payload, and keeps it only when its sequence is above the kept one
-(`packages/token-list/src/index.ts:30-58`,
-`apps/extension/src/wallet/services/token-list/service.ts:186-189`). Of its entries it keeps only
-those whose class is one the package bundles an artifact for
-(`packages/token-list/src/class-ids.ts:13-18`, `packages/token-list/src/parse.ts:198-202`), and the
+(`packages/token-list/src/index.ts:67-86`,
+`apps/extension/src/wallet/services/token-list/service.ts:325-327`). Of its entries it keeps those
+whose class the package bundles, or whose class the list names with a file the wallet verified
+(`packages/token-list/src/class-ids.ts:13-19`, `packages/token-list/src/parse.ts:318-331`,
+`apps/extension/src/wallet/services/token-list/service.ts:372-376`), and the
 wallet refuses a contract whose class on chain differs from the entry's before it asks the PXE for
-that bundled artifact (`apps/extension/src/wallet/services/token/service.ts:715-722`). A list can
+that class's artifact (`apps/extension/src/wallet/services/token/service.ts:800-810`). A list can
 also flag a token by network and address, whoever added it, and the wallet then marks that token as
 a scam on its token rows, in the token picker, on its page and on Send
-(`packages/token-list/src/parse.ts:148-168`, `packages/token-list/src/index.ts:41`,
-`apps/extension/src/utils/token-flag.ts:1-17`, `apps/extension/tests/e2e/token-list.test.ts:144`);
+(`packages/token-list/src/parse.ts:259-262`, `packages/token-list/src/index.ts:58-59`,
+`apps/extension/src/utils/token-flag.ts:1-17`, `apps/extension/tests/e2e/token-list.test.ts:184`);
 as with every list, the wallet takes no list below the one it keeps or below the sequence compiled
-into the build (`apps/extension/src/wallet/services/token-list/service.ts:186-189`,
-`packages/token-list/src/index.ts:30-58`). So a list can name which bundled token contract to track
-at which address, and which tokens to warn about; it cannot supply bytecode, a script, or a host to
-call.
+into the build (`apps/extension/src/wallet/services/token-list/service.ts:325-327`,
+`packages/token-list/src/index.ts:67-86`). So a list can name which token contract to track at which
+address, which tokens to warn about, and which contract versions every wallet downloads and runs.
+The same key that signs the rest of the list signs those entries; no second key is involved. A
+contract file is data of the kind an application registers (§ What arrives): the wallet fetches it
+only from `https://tokens.nulo.sh/v1/artifacts/<sha256>.json`, keeps it only when its size and
+SHA-256 equal the signed entry's and the class id it computes equals the entry's, and the bundled
+virtual machine above interprets it, with the reach § What the bytecode can reach describes. A list
+cannot supply JavaScript, WebAssembly, or a host to call.
+(The download and its checks: `packages/aztec-runtime/src/pxe/listed-artifacts.ts:151-174`,
+`packages/aztec-runtime/src/pxe/listed-artifacts.ts:397`; the base URL:
+`apps/extension/src/wallet/services/token-list/service.ts:388-389`.)
 
 ## What this bears on
 
-`legal/privacy.md` says in § 13 "The extension loads no remote code" (`legal/privacy.md:401-402`).
+`legal/privacy.md` says in § 13 "The extension loads no remote code: no JavaScript or WebAssembly
+comes from the network" (`legal/privacy.md:460-461`), and names the contract code that does arrive.
 That sentence is true under the reading above — code is what the browser executes as script or
 WASM, and the package bundles all of it. § 2 credits the content security policy only with what it
-delivers, "forbids loading remote scripts" (`legal/privacy.md:51-52`): `script-src 'self'` forbids
+delivers, "forbids loading remote scripts" (`legal/privacy.md:55-56`): `script-src 'self'` forbids
 remote *scripts*, while `'wasm-unsafe-eval'` permits compiling WASM bytes from any source, and it is
 the bundled loaders above, not the policy, that keep the WASM local. The Firefox reviewer notes and
 the Chrome remote-code justification in `store/listing.md` summarise this note and rest on the § 13

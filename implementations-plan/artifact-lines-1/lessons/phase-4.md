@@ -74,3 +74,42 @@ is added. The stripped artifact's round trip is bounded by the transport measure
 - Smoke `token-list.test.ts` and `rows.test.ts` (the specs the list fixture reaches): 12/12 on Chrome
   (118 s) and Firefox (183 s). `network/register-token.test.ts` also signs through the fixture; a list
   with no `classes` signs the same source text as before, so it was not rerun.
+
+## Phase 4.2 — consumers and the listed-class network e2e (`cc6d7fc0d`)
+
+- The token-list snapshot keeps bundled-class entries and entries of admitted classes the device's record
+  holds, so the seeder sees a listed class's tokens only once this device verified its file; a report
+  that records a new class re-adopts the list and fires `onListChanged`, which reseeds.
+- The public-transfer class gate follows the plan literally: bundled → standard; a listed class still
+  `pending` → `unresolved` (retried when the tips move); `verified` with a `Token::Transfer` whose fields
+  equal the bundled token's → standard; anything else, `failed` included, → non-standard until the tips
+  move. Covered by four unit tests in `public-events.test.ts`.
+- **Deviation from the plan's e2e design.** The plan sketched an e2e-only define plus a bundle grep to make
+  a class the build does not bundle. Upstream's artifact metadata hash covers `name`, so the 6.0.0 Token
+  file with `name` changed to `ListedToken` is a distinct, runnable class with the same functions and
+  Transfer event. `tests/e2e/fixtures/listed-token.ts` deploys it, serves it through the loopback list
+  host, and `network/listed-class.test.ts` waits for the seeded row's balance and sends a public transfer.
+  No production seam, no define, nothing for the bundle grep to catch.
+- **Could not run locally.** `bun run e2e:agent tests/e2e/network/listed-class.test.ts` exits 86: the
+  runner requires the pinned aztec 6.0.0 under the toolchain directory, and this host has only
+  `6.0.0-rc.3`. Installing would move the host's shared `current` toolchain, so it was not done here.
+  The CI network lanes, Chrome and Firefox, run the spec and the plan's proverless set
+  (`public-events-capability`, `receive-unregistered`, `incoming-public-transfers`) and prover-ON
+  `transfers.test.ts` on the `-wallet` PR; their result is this phase's e2e evidence.
+
+## Phase 4.3 — declarations
+
+- The fifteen sentences of plan § g ship word for word in `remote-code.md`, `store/listing.md` and
+  `legal/privacy.md` (1.4, material, archive copy `legal/archive/privacy-1.3.2.md`, history row, manifest
+  entry). The manifest's `changes` reuse § 5.11's signed sentences, so the About notice says nothing the
+  owner did not sign.
+- **The plan missed AMO's cap.** The signed Firefox sentences take the reviewer notes from 2,975 to 3,286
+  code points; AMO takes 3,000 (`store-listing.test.ts`). The linter-warnings paragraph moved, verbatim,
+  to `SOURCE-BUILD.md` § Linter warnings (inside the source archive the reviewer rebuilds), and the notes
+  keep a one-line pointer naming the three warnings: 2,880. Which text gives way is the owner's call
+  before the next AMO submission; nothing was submitted.
+- Two texts the plan did not list also said the list carries no code and were corrected so none
+  contradicts another: `SECURITY.md` § Token list signing (the bounds bullet, and the approver's digest,
+  which covers the class entries since Arc 3) and `remote-code.md` § What this bears on (the § 13 quote).
+  `ARCHITECTURE.md` had no listed-class paragraph; one now sits beside the token-list bullet.
+- `remote-code.md`'s drifted citations were refreshed against the code, not only the ones the plan named.
