@@ -70,20 +70,25 @@ function withoutLists(counts: RegistrationCounts): RegistrationCounts {
 	return Object.fromEntries(Object.entries(counts).map(([chainId, { keyed: _keyed, senders: _senders, ...chain }]) => [chainId, chain]))
 }
 
-/** `chain` with `address` taken off every app's sender list, each app that listed it a count back. */
+/** `chain` with `address` off every app's sender list and each such app's count back. Every count
+ *  stays at or above zero, since a negative one fails the schema and the chain's entry reads as empty;
+ *  the total drops only by what the apps gave back. */
 function returningSender(chain: RegistrationCounts[string], address: string): RegistrationCounts[string] | undefined {
 	const payers = Object.entries(chain.senders ?? {}).filter(([, listed]) => listed.includes(address))
 	if (payers.length === 0) return undefined
 	const apps = { ...chain.apps }
 	const senders: AppLists = { ...chain.senders }
+	let returned = 0
 	for (const [origin, listed] of payers) {
 		const left = listed.filter((entry) => entry !== address)
 		if (left.length > 0) senders[origin] = left
 		else delete senders[origin]
-		apps[origin] = Math.max(0, (Object.hasOwn(apps, origin) ? apps[origin] : 0) - 1)
+		const used = Object.hasOwn(apps, origin) ? apps[origin] : 0
+		apps[origin] = Math.max(0, used - 1)
+		returned += used - apps[origin]
 	}
 	const { senders: _before, ...rest } = chain
-	return { ...rest, total: Math.max(0, chain.total - payers.length), apps, ...(Object.keys(senders).length ? { senders } : {}) }
+	return { ...rest, total: Math.max(0, chain.total - returned), apps, ...(Object.keys(senders).length ? { senders } : {}) }
 }
 
 /**

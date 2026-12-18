@@ -51,7 +51,6 @@ const APP_B = "https://b.example"
 const SCOPE_ENVELOPE = toWalletResponseError(
 	new ScopeViolationError("Scope violation: requested account not authorized for this dApp session"),
 )
-/** What a dApp reads once its app's registrations, or all apps', are used up on the network. */
 const USED_UP_ENVELOPE = {
 	code: -32005,
 	message: "This app has no registrations left on this network.",

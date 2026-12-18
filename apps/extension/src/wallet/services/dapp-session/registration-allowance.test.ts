@@ -167,13 +167,13 @@ describe("RegistrationAllowance", () => {
 		expect(await stored()).toEqual(before)
 	})
 
-	test("a return never takes a count below zero", async () => {
+	test("a return never takes a count below zero, and the total drops only by what an app gave back", async () => {
 		const { area, allowance, stored } = setup()
 		await sealedEntityStorage("dappRegistrations", area, ROW_KEYS.rowKeys).set("p1", {
-			"1": { total: 0, apps: {}, senders: { [APP]: [SENDER] } },
+			"1": { total: 5, apps: { [OTHER]: 5 }, senders: { [APP]: [SENDER] } },
 		})
 		await allowance.returnSender("p1", 1, SENDER)
-		expect(await stored()).toEqual({ "1": { total: 0, apps: { [APP]: 0 } } })
+		expect(await stored()).toEqual({ "1": { total: 5, apps: { [OTHER]: 5, [APP]: 0 } } })
 	})
 
 	test("a plaintext row's lists are never read nor sealed; its counts are, and a write drops them", async () => {
