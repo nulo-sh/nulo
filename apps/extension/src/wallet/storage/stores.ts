@@ -56,6 +56,7 @@ import { PROFILE_STORAGE_ROOT } from "@/wallet/services/profile/spec"
 import { SeedMarkerRowSchema, TOKEN_SEEDED_STORAGE_ROOT, TOKEN_STORAGE_ROOT, TokenSchema } from "@/wallet/services/token/spec"
 import { TOKEN_BALANCE_STORAGE_ROOT, TokenBalanceRawSchema } from "@/wallet/services/token-balance/spec"
 import { TOKEN_LIST_STORAGE_KEY } from "@/wallet/services/token-list/spec"
+import { LISTED_CLASSES_STORAGE_KEY } from "@/wallet/services/token-list/listed-classes"
 import { TRANSACTION_STORAGE_ROOT, TxSchema } from "@/wallet/services/transaction/spec"
 import { PreferenceRowSchema, SELECTED_ACCOUNT_ROOT, SelectedAccountRowSchema } from "@/wallet/services/ui-preference/spec"
 import { type RowKeysSource, SealedEntityStorage, type SealedRootOptions } from "./sealed-entity-storage"
@@ -228,6 +229,7 @@ export const STORES = {
 	config: value(CONFIG_STORAGE_KEY),
 	tokenPrices: value(TOKEN_PRICES_STORAGE_KEY),
 	tokenList: value(TOKEN_LIST_STORAGE_KEY),
+	listedClasses: value(LISTED_CLASSES_STORAGE_KEY),
 } as const satisfies Record<string, Store>
 
 type Stores = typeof STORES

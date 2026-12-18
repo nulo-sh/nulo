@@ -55,6 +55,7 @@ import {
 import { decodeSeedMarkers } from "@/wallet/services/token/seeder"
 import { decodeTokenIdHighWater, TOKEN_ID_HIGH_WATER_KEY } from "@/wallet/services/token/spec"
 import { decodeTokenListState } from "@/wallet/services/token-list/service"
+import { decodeListedClassesRecord } from "@/wallet/services/token-list/listed-classes"
 import { LEGACY_SELECTED_ACCOUNT_KEY } from "@/wallet/services/ui-preference/spec"
 import { SCHEMA_BLOCKED_KEY, SCHEMA_DEGRADED_KEY, SCHEMA_RETRY_REQUESTED_KEY } from "./migrations"
 import type { SealedRootOptions } from "./sealed-entity-storage"
@@ -139,6 +140,10 @@ export const TokenListStateSchema = z.object({
 	lastSuccessAt: z.number().optional(),
 	nextAttemptAt: z.number().optional(),
 	failures: z.number(),
+})
+
+export const ListedClassesRecordSchema = z.object({
+	classes: z.record(z.string(), z.object({ sha256: z.string(), bytes: z.number(), keyId: z.string() })),
 })
 
 export const SeedMarkersSchema = z.record(
@@ -242,6 +247,7 @@ export const STORED_SHAPES = {
 	config: described("config", ConfigSchema, (v) => decodeStoredConfig(v)),
 	tokenPrices: described("tokenPrices", PriceStateSchema, freshQuotes),
 	tokenList: described("tokenList", TokenListStateSchema, decodeTokenListState),
+	listedClasses: described("listedClasses", ListedClassesRecordSchema, decodeListedClassesRecord),
 	tokenSeeded: sealedDescribed("tokenSeeded", SeedMarkersSchema, decodeSeedMarkers),
 	dappRegistrations: sealedDescribed("dappRegistrations", RegistrationCountsSchema, decodeRegistrationCounts),
 	// The policy also reads a row as off unless it is sealed: the root never held plaintext rows.
