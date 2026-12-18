@@ -174,12 +174,15 @@ describe("PxeService.registerContract writes a listed class's signed copy or ref
 		const signed = withoutDebugInfo(await ContractArtifactSchema.parseAsync(WIRE_ARTIFACT))
 		const classId = (await genuineInstance()).originalContractClassId as string
 		let reads = 0
-		const stateNow = () => states[Math.min(reads++, states.length - 1)]
-		const state = states[states.length - 1]
+		let current = states[0]
+		const read = () => {
+			current = states[Math.min(reads++, states.length - 1)]
+			return current
+		}
 		const listed = {
-			state: (id: string) => (id === classId ? stateNow() : "unlisted"),
-			settled: async (id: string) => (id === classId ? state : "unlisted"),
-			artifact: (id: string) => (id === classId && state === "verified" ? signed : undefined),
+			state: (id: string) => (id === classId ? read() : "unlisted"),
+			settled: async (id: string) => (id === classId ? read() : "unlisted"),
+			artifact: (id: string) => (id === classId && current === "verified" ? signed : undefined),
 		} as unknown as ListedArtifacts
 		return { listed, signed, classId }
 	}
@@ -240,17 +243,19 @@ describe("PxeService.registerContract writes a listed class's signed copy or ref
 		expect(writes).toEqual(["registerContract"])
 	})
 
-	test.each(["registerContract", "registerContractClass"] as const)(
-		"%s: a class the list names by the time the write lock is held refuses the supplied copy",
-		async (entry) => {
-			const { listed } = await listedAs("unlisted", "failed")
-			const { service, writes } = makeHarness(new Map(), listed)
-			const register =
-				entry === "registerContract"
-					? service.registerContract(network, { instance: (await genuineInstance()) as never, artifact: WIRE_ARTIFACT })
-					: service.registerContractClass(network, WIRE_ARTIFACT as never)
-			await expect(register).rejects.toBeInstanceOf(ListedClassDownloadError)
-			expect(writes).toEqual([])
-		},
-	)
+	test.each([
+		["registerContract", "a class the list names", ["unlisted", "failed"], ListedClassDownloadError],
+		["registerContractClass", "a class the list names", ["unlisted", "failed"], ListedClassDownloadError],
+		["registerContract", "a class the list moves to another file", ["verified", "verified", "pending"], ListedClassPendingError],
+		["registerContractClass", "a class the list moves to another file", ["verified", "verified", "pending"], ListedClassPendingError],
+	] as const)("%s: %s while the registration waits for the write lock writes nothing", async (entry, _case, states, error) => {
+		const { listed } = await listedAs(...states)
+		const { service, writes } = makeHarness(new Map(), listed)
+		const register =
+			entry === "registerContract"
+				? service.registerContract(network, { instance: (await genuineInstance()) as never, artifact: WIRE_ARTIFACT })
+				: service.registerContractClass(network, WIRE_ARTIFACT as never)
+		await expect(register).rejects.toBeInstanceOf(error)
+		expect(writes).toEqual([])
+	})
 })

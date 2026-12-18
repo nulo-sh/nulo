@@ -353,16 +353,19 @@ export class ListedArtifacts {
 		})
 	}
 
+	/** With downloads off, a pending slot's waiters are released when the passes end: nothing else will. */
 	private async passes(): Promise<void> {
 		do {
 			this.dirty = false
 			await this.pass()
 		} while (this.dirty)
+		if (!this.download) for (const slot of this.slots.values()) if (slot.state === "pending") this.release(slot)
 	}
 
-	/** A failed download, and a verified file whose report failed, wait for their backoff. */
+	/** A failed download, and a verified file whose report failed, wait for their backoff; with downloads
+	 *  off a failed one waits for a set that allows them. */
 	private retrying(slot: Slot): boolean {
-		return slot.state === "failed" || (slot.state === "verified" && !slot.reported)
+		return (slot.state === "failed" && this.download) || (slot.state === "verified" && !slot.reported)
 	}
 
 	private schedule(): void {
@@ -376,7 +379,8 @@ export class ListedArtifacts {
 		await this.prune()
 		for (const slot of [...this.slots.values()]) {
 			if (this.slots.get(slot.entry.classId) !== slot) continue
-			if (slot.state === "pending" || (slot.state === "failed" && slot.nextAttemptAt <= this.now())) await this.attempt(slot)
+			if (slot.state === "pending" || (this.retrying(slot) && slot.state === "failed" && slot.nextAttemptAt <= this.now()))
+				await this.attempt(slot)
 			else if (slot.state === "verified" && !slot.reported && slot.nextAttemptAt <= this.now()) await this.report(slot)
 		}
 	}

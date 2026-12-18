@@ -362,6 +362,34 @@ describe("TokenListService listed classes", () => {
 		expect(Object.keys(record.classes).sort()).toEqual([CLASS, OTHER].sort())
 	})
 
+	test("while the record is unread no listed class is admitted, so a list moving a pinned class gets nowhere", async () => {
+		const { pinned, sign } = await signer()
+		const api = new FakeBrowserApi()
+		api.reset()
+		const KEY = "nulo:core:listed-classes"
+		await api.storage.local.set({
+			[KEY]: JSON.stringify({ classes: { [CLASS]: { sha256: "cd".repeat(32), bytes: 1000, keyId: "nulo-ci-1" } } }),
+		})
+		const area = api.storage.local
+		const realGet = area.get.bind(area)
+		let failing = true
+		vi.spyOn(area, "get").mockImplementation(async (...args: Parameters<typeof area.get>) => {
+			if (args[0] === KEY && failing) throw new Error("IO error")
+			return realGet(...args)
+		})
+		const h = await makeHarness({
+			keys: [pinned],
+			api,
+			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
+			accepted: true,
+		})
+		expect((await h.service.getListedClasses())?.classes).toEqual([])
+		expect(h.service.getSnapshot()?.entries.map((e) => e.symbol)).toEqual(["USDC"])
+		failing = false
+		expect((await h.service.getListedClasses())?.classes).toEqual([])
+		expect(await h.service.reportListedClass(pair("ab".repeat(32)))).toBe(false)
+	})
+
 	test("a class recorded while a refresh writes its state is kept in the list that refresh adopts", async () => {
 		const { pinned, sign } = await signer()
 		const h = await makeHarness({

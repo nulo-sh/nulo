@@ -266,6 +266,43 @@ describe("the host's downloads", () => {
 		expect(requests).toHaveLength(1)
 	})
 
+	test("a failed download is not retried while downloads are off, and resumes when they are allowed", async () => {
+		vi.useFakeTimers()
+		const bytes = fakeFile()
+		let calls = 0
+		const { listed, store, requests } = host(() => (calls++ === 0 ? new Response("", { status: 503 }) : new Response(bytes)))
+		const reads = vi.spyOn(store, "read")
+		listed.setClasses({ baseUrl: BASE, download: true, classes: [entryOf(bytes)] })
+		await vi.waitFor(() => expect(listed.state(FAKE_CLASS)).toBe("failed"))
+		listed.setClasses({ baseUrl: BASE, download: false, classes: [entryOf(bytes)] })
+		await vi.advanceTimersByTimeAsync(180_000)
+		expect([requests.length, reads.mock.calls.length]).toEqual([1, 1])
+		listed.setClasses({ baseUrl: BASE, download: true, classes: [entryOf(bytes)] })
+		await vi.waitFor(() => expect(listed.state(FAKE_CLASS)).toBe("verified"))
+	})
+
+	test("with downloads off, a registration that starts waiting mid-pass is answered when the pass ends", async () => {
+		const held = fakeFile()
+		const MISSING = `0x${"0".repeat(63)}8`
+		let release = () => {}
+		const gate = new Promise<void>((resolve) => (release = resolve))
+		let verifying = false
+		const { listed, store } = host(() => new Response(""), {
+			classIdOf: async () => {
+				verifying = true
+				await gate
+				return FAKE_CLASS
+			},
+		})
+		store.files.set(sha256(held), held)
+		const missing = entryOf(fakeFile(PXE_ORACLE_MAJOR, " "), { classId: MISSING })
+		listed.setClasses({ baseUrl: BASE, download: false, classes: [missing, entryOf(held)] })
+		await vi.waitFor(() => expect(verifying).toBe(true))
+		const waiting = listed.settled(MISSING, 60_000)
+		release()
+		expect(await waiting).toBe("pending")
+	})
+
 	test("a report that fails is retried after the backoff with no second download, and a new signing key reports again", async () => {
 		vi.useFakeTimers()
 		const bytes = fakeFile()
