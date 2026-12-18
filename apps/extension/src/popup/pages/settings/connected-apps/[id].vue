@@ -18,6 +18,7 @@ import { getNetworkName } from "@/components/ui/utils.js"
 /** Services */
 import { AccountServiceClient } from "@/wallet/services/account/client"
 import { DappSessionServiceClient } from "@/wallet/services/dapp-session/client"
+import { APP_REGISTRATIONS_PER_CHAIN } from "@/wallet/services/dapp-session/spec"
 import { DappInteractionServiceClient } from "@/wallet/services/dapp-interaction/client"
 import { NetworkServiceClient } from "@/wallet/services/network/client"
 import { formatCaipAccount, parseCaipAccount } from "@/wallet/utils/caip"
@@ -26,10 +27,14 @@ import { formatCaipAccount, parseCaipAccount } from "@/wallet/utils/caip"
 import { useToast } from "@/composables/toast.js"
 import { useConfirm } from "@/composables/useConfirm"
 const { openToast } = useToast()
-const { requestConfirm } = useConfirm()
+const { requestConfirm, askConfirm } = useConfirm()
 
 /** Helpers */
-import { formatSessionExpiry, parseSessionParams } from "@/popup/components/modules/settings/connected-apps/connected-app-helpers"
+import {
+	formatSessionExpiry,
+	parseSessionParams,
+	registrationMeters,
+} from "@/popup/components/modules/settings/connected-apps/connected-app-helpers"
 import {
 	accountAddressRow,
 	addressBookRow,
@@ -111,6 +116,15 @@ const kindRows = computed(() => {
 	]
 })
 
+// Unset while unread, or when the session names no app or chain to count for: the section then stays away.
+const registrationUse = ref()
+const isSavingLimit = ref(false)
+const registrationMeterProps = computed(() => registrationUse.value && registrationMeters(registrationUse.value))
+const canRaiseLimit = computed(() => registrationUse.value.limit < registrationUse.value.networkTotal)
+const networkRegistrationsUsed = computed(() => registrationUse.value.networkUsed >= registrationUse.value.networkTotal)
+const RAISE_COST =
+	"Balances take about twice as long to update at 32 registrations as with none, and 5 to 7 times as long at 128. Lowering the limit later removes no registrations."
+
 // Unset until the names read settles, so a contract Nulo knows never shows first among those it doesn't.
 const knownNames = ref()
 const detailsTable = computed(() => {
@@ -146,6 +160,39 @@ const fetchSession = async () => {
 	if (session.value.dappMetadata.logo) {
 		session.value.dappMetadata.logoBlobUrl = session.value.dappMetadata.logo
 	}
+}
+
+async function fetchRegistrationUse() {
+	let use
+	try {
+		use = await dappSessionService.getRegistrationUse(route.params.id)
+	} catch {
+		// A session with no app address or chain id counts nothing, so it shows no section.
+	}
+	if (!unmounted) registrationUse.value = use
+}
+
+async function writeLimit(limit) {
+	if (isSavingLimit.value) return
+	isSavingLimit.value = true
+	try {
+		const use = await dappSessionService.setRegistrationShare(session.value.id, limit)
+		if (!unmounted) registrationUse.value = use
+	} catch {
+		if (!unmounted) openToast({ kind: "error", label: "Couldn't save this setting" })
+	} finally {
+		isSavingLimit.value = false
+	}
+}
+
+async function raiseLimit() {
+	const limit = registrationUse.value.limit + APP_REGISTRATIONS_PER_CHAIN
+	const raised = await askConfirm({
+		title: `Raise this app's limit to ${limit}?`,
+		description: RAISE_COST,
+		confirm_text: `Raise to ${limit}`,
+	})
+	if (raised && !unmounted) await writeLimit(limit)
 }
 
 /** Own keys, not a Map, so the chains are read, and their rows listed, in ascending id order. */
@@ -245,6 +292,7 @@ onMounted(async () => {
 	void fetchKnownNames()
 	await fetchSession()
 	if (!session.value || unmounted) return
+	void fetchRegistrationUse()
 	await fetchAccounts()
 })
 
@@ -381,6 +429,54 @@ onBeforeUnmount(() => {
 			</Text>
 		</Flex>
 
+		<!-- Registrations -->
+		<Flex v-if="registrationUse" direction="column" gap="10" wide data-testid="connected-app-registrations">
+			<SectionLabel label="Registrations" />
+			<Text variant="body" color="secondary" :style="{ lineHeight: '1.4' }" data-testid="connected-app-registrations-used">
+				This app has used {{ registrationUse.used }} of its {{ registrationUse.limit }}
+				<DottedTerm term="registration" testid="connected-app-registrations-term">registrations</DottedTerm>
+				on this network, and all your apps have used {{ registrationUse.networkUsed }} of the
+				{{ registrationUse.networkTotal }} they share.
+			</Text>
+			<div :class="$style.meters">
+				<Meter label="This app" v-bind="registrationMeterProps.app" testid="connected-app-registrations-app" />
+				<Meter label="All your apps" v-bind="registrationMeterProps.network" testid="connected-app-registrations-network" />
+			</div>
+			<Flex v-if="canRaiseLimit || registrationUse.limit > APP_REGISTRATIONS_PER_CHAIN" gap="16" align="center">
+				<Button
+					v-if="canRaiseLimit"
+					variant="primary_outline"
+					size="compact"
+					:disabled="networkRegistrationsUsed || isSavingLimit"
+					@click="raiseLimit"
+					data-testid="connected-app-registrations-raise"
+				>
+					Raise limit by 32
+				</Button>
+				<Button
+					v-if="registrationUse.limit > APP_REGISTRATIONS_PER_CHAIN"
+					variant="text"
+					size="compact"
+					:disabled="isSavingLimit"
+					@click="writeLimit(APP_REGISTRATIONS_PER_CHAIN)"
+					data-testid="connected-app-registrations-lower"
+				>
+					Set back to 32
+				</Button>
+			</Flex>
+			<Text
+				v-if="canRaiseLimit && networkRegistrationsUsed"
+				variant="caption"
+				color="tertiary"
+				data-testid="connected-app-registrations-network-full"
+			>
+				No limit can be raised while this network's 128 are used.
+			</Text>
+			<Text v-if="!canRaiseLimit" variant="caption" color="tertiary" data-testid="connected-app-registrations-most">
+				This app's limit is 128, the most a network allows.
+			</Text>
+		</Flex>
+
 		<Flex v-if="kindRows.length || detailsTable" direction="column" gap="10" wide data-testid="connected-app-permissions">
 			<SectionLabel :label="permissionsLabel" />
 			<Flex direction="column" gap="24" wide>
@@ -453,6 +549,13 @@ onBeforeUnmount(() => {
 
 .icon_btn {
 	composes: icon_btn from "../../toolbar-button.module.css";
+}
+
+.meters {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 2px 0 4px;
 }
 
 .action_icon {

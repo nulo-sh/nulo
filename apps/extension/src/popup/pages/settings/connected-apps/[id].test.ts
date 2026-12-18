@@ -1,5 +1,5 @@
 import { createTestingPinia } from "@pinia/testing"
-import { Icon, RowAction, Toggle, Tooltip } from "@nulo/design"
+import { Icon, Meter, RowAction, Toggle, Tooltip } from "@nulo/design"
 import { flushPromises, mount } from "@vue/test-utils"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { isClientDisconnectRejection } from "@nulo/extension-messaging/errors"
@@ -7,6 +7,7 @@ import { installChromeStorage } from "../../../../../tests/helpers/chrome-storag
 import DetailsTable from "@/components/composite/capabilities/DetailsTable.vue"
 import PermissionRow from "@/components/composite/capabilities/PermissionRow.vue"
 import { useAppStore } from "@/stores/app.store"
+import { useCacheStore } from "@/stores/cache.store"
 import { CHAIN_IDS } from "@/utils/chain-ids"
 import { declarationsOf, parseSource } from "../../../../../scripts/type-roles/source-scan"
 import ConnectedApp from "./[id].vue"
@@ -16,6 +17,8 @@ const mocks = vi.hoisted(() => ({
 	getDappSession: vi.fn(),
 	getKnownContracts: vi.fn(),
 	setAuthorizationsWithoutAsking: vi.fn(),
+	getRegistrationUse: vi.fn(),
+	setRegistrationShare: vi.fn(),
 	getNetworks: vi.fn(),
 	getAccount: vi.fn(),
 	updated: [] as Array<(session: unknown) => void>,
@@ -88,7 +91,12 @@ vi.mock("@/wallet/services/dapp-session/client", () => ({
 	DappSessionServiceClient: vi.fn(function () {
 		return clients.build(
 			"session",
-			{ getDappSession: mocks.getDappSession, setAuthorizationsWithoutAsking: mocks.setAuthorizationsWithoutAsking },
+			{
+				getDappSession: mocks.getDappSession,
+				setAuthorizationsWithoutAsking: mocks.setAuthorizationsWithoutAsking,
+				getRegistrationUse: mocks.getRegistrationUse,
+				setRegistrationShare: mocks.setRegistrationShare,
+			},
 			{
 				onDappSessionUpdated: { add: (fn: (session: unknown) => void) => mocks.updated.push(fn) },
 				onDappSessionDeleted: { add: (fn: (session: unknown) => void) => mocks.deleted.push(fn) },
@@ -142,7 +150,7 @@ async function mountPage(initial: StoredSession, errorHandler?: (error: unknown)
 		global: {
 			plugins: [createTestingPinia({ createSpy: vi.fn, initialState: { app: { profile: { id: "p1" } } } })],
 			config: errorHandler ? { errorHandler } : {},
-			components: { Icon, RowAction, Toggle, Tooltip },
+			components: { Icon, Meter, RowAction, Toggle, Tooltip },
 			mocks: { confirmationPolicies: [] },
 			stubs: {
 				SettingsPageShell: { template: "<div><slot /></div>" },
@@ -151,6 +159,11 @@ async function mountPage(initial: StoredSession, errorHandler?: (error: unknown)
 				Text: { template: "<span><slot /></span>" },
 				SectionLabel: { props: ["label"], template: "<h2>{{ label }}</h2>" },
 				ItemsContainer: { template: "<div><slot /></div>" },
+				Button: {
+					props: ["disabled", "variant", "size"],
+					emits: ["click"],
+					template: `<button type="button" :disabled="disabled" @click="$emit('click')"><slot /></button>`,
+				},
 			},
 		},
 	})
@@ -546,5 +559,119 @@ describe("Settings › Connected app › leaving the page", () => {
 		expect(clients.calls.slice(callsAtUnmount)).toEqual([])
 		expect(errors).toHaveLength(disconnectErrors)
 		expect(errors.every(isClientDisconnectRejection)).toBe(true)
+	})
+})
+
+describe("Settings › Connected app › Registrations", () => {
+	const SECTION = '[data-testid="connected-app-registrations"]'
+	const RAISE = '[data-testid="connected-app-registrations-raise"]'
+	const LOWER = '[data-testid="connected-app-registrations-lower"]'
+	const COST =
+		"Balances take about twice as long to update at 32 registrations as with none, and 5 to 7 times as long at 128. Lowering the limit later removes no registrations."
+	const use = (used: number, limit: number, networkUsed: number) => ({ used, limit, networkUsed, networkTotal: 128 })
+	type Page = Awaited<ReturnType<typeof mountPage>>
+	/** The section's sentence as read: the dotted term's always-mounted definition copy is `hidden`. */
+	const sentence = (w: Page) => {
+		const copy = w.find('[data-testid="connected-app-registrations-used"]').element.cloneNode(true) as HTMLElement
+		for (const hidden of copy.querySelectorAll("[hidden]")) hidden.remove()
+		return copy.textContent?.replace(/\s+/g, " ").trim()
+	}
+	const status = (w: Page, meter: "app" | "network") => w.find(`[data-testid="connected-app-registrations-${meter}-status"]`).text()
+	const shows = (w: Page, testid: string) => w.find(`[data-testid="connected-app-registrations-${testid}"]`).exists()
+	const mountWith = async (registrations: ReturnType<typeof use>) => {
+		mocks.getRegistrationUse.mockResolvedValue(registrations)
+		const w = await mountPage(session([accounts(true), txListed]))
+		expect(mocks.getRegistrationUse).toHaveBeenCalledWith("s1")
+		return w
+	}
+
+	test("with room: the one-paragraph sentence with its dotted term, both meters and the raise", async () => {
+		const w = await mountWith(use(30, 32, 41))
+		expect(sentence(w)).toBe(
+			"This app has used 30 of its 32 registrations on this network, and all your apps have used 41 of the 128 they share.",
+		)
+		expect(w.find('[data-testid="connected-app-registrations-term"]').text()).toBe("registrations")
+		expect([status(w, "app"), status(w, "network")]).toEqual(["2 left", "87 left"])
+		expect(w.find('[data-testid="connected-app-registrations-app-meter"]').attributes("aria-valuetext")).toBe("30 of 32 used, 2 left")
+		expect(w.find(RAISE).text()).toBe("Raise limit by 32")
+		expect(w.find(RAISE).attributes("disabled")).toBeUndefined()
+		expect([shows(w, "lower"), shows(w, "network-full"), shows(w, "most")]).toEqual([false, false, false])
+		expect(w.findAll(".dotted, [data-testid$='-term']").length).toBeLessThanOrEqual(2)
+	})
+
+	test("the raise asks first with the cost, and writes the next limit only on Raise", async () => {
+		const w = await mountWith(use(32, 32, 43))
+		expect(status(w, "app")).toBe("Used up")
+		await w.find(RAISE).trigger("click")
+		const cache = useCacheStore()
+		expect(cache.confirm).toMatchObject({ title: "Raise this app's limit to 64?", description: COST, confirm_text: "Raise to 64" })
+		expect(cache.confirm).not.toHaveProperty("irreversible")
+		expect(mocks.setRegistrationShare).not.toHaveBeenCalled()
+
+		mocks.setRegistrationShare.mockResolvedValueOnce(use(32, 64, 43))
+		cache.confirm.callback?.()
+		await flushPromises()
+		expect(mocks.setRegistrationShare).toHaveBeenCalledWith("s1", 64)
+		expect(sentence(w)).toMatch(/^This app has used 32 of its 64 registrations/)
+		expect(status(w, "app")).toBe("32 left")
+		expect(w.find(LOWER).text()).toBe("Set back to 32")
+	})
+
+	test("a raise the person cancels writes nothing", async () => {
+		const w = await mountWith(use(30, 32, 41))
+		await w.find(RAISE).trigger("click")
+		useCacheStore().confirm = {}
+		await flushPromises()
+		expect(mocks.setRegistrationShare).not.toHaveBeenCalled()
+	})
+
+	test("setting back applies at once; past the lowered limit the sentence keeps the true figures and the meter reads used up", async () => {
+		const w = await mountWith(use(45, 64, 60))
+		const cache = useCacheStore()
+		const before = cache.confirm
+		mocks.setRegistrationShare.mockResolvedValueOnce(use(45, 32, 60))
+		await w.find(LOWER).trigger("click")
+		await flushPromises()
+		expect(cache.confirm).toBe(before)
+		expect(mocks.setRegistrationShare).toHaveBeenCalledWith("s1", 32)
+		expect(sentence(w)).toMatch(/^This app has used 45 of its 32 registrations/)
+		expect(status(w, "app")).toBe("Used up")
+		expect(w.find('[data-testid="connected-app-registrations-app-meter"]').attributes("aria-valuenow")).toBe("32")
+		expect(shows(w, "lower")).toBe(false)
+	})
+
+	test("with the network's 128 used: the raise is off with its line, the app's rest is locked, setting back stays", async () => {
+		const w = await mountWith(use(30, 64, 128))
+		expect(w.find(RAISE).attributes("disabled")).toBeDefined()
+		expect(w.find('[data-testid="connected-app-registrations-network-full"]').text()).toBe(
+			"No limit can be raised while this network's 128 are used.",
+		)
+		expect([status(w, "app"), status(w, "network")]).toEqual(["0 left", "Used up"])
+		expect(w.find(LOWER).attributes("disabled")).toBeUndefined()
+	})
+
+	test("at 128 the raise goes and the line says it is the most a network allows", async () => {
+		const w = await mountWith(use(100, 128, 110))
+		expect(shows(w, "raise")).toBe(false)
+		expect(shows(w, "network-full")).toBe(false)
+		expect(w.find('[data-testid="connected-app-registrations-most"]').text()).toBe(
+			"This app's limit is 128, the most a network allows.",
+		)
+		expect(shows(w, "lower")).toBe(true)
+	})
+
+	test("a refused write keeps the shown limit and says so", async () => {
+		const w = await mountWith(use(40, 64, 60))
+		mocks.setRegistrationShare.mockRejectedValueOnce(new Error("Session expired"))
+		await w.find(LOWER).trigger("click")
+		await flushPromises()
+		expect(mocks.openToast).toHaveBeenCalledWith({ kind: "error", label: "Couldn't save this setting" })
+		expect(sentence(w)).toMatch(/of its 64 registrations/)
+	})
+
+	test("a session the service counts nothing for shows no section", async () => {
+		mocks.getRegistrationUse.mockRejectedValue(new Error("This session names no app or chain to count registrations for"))
+		const w = await mountPage(session([accounts(true), txListed]))
+		expect(w.find(SECTION).exists()).toBe(false)
 	})
 })

@@ -56,6 +56,7 @@ describe("settings/glossary", () => {
 				"glossary-entry-interface",
 				"glossary-entry-discover",
 				"glossary-entry-connection-check",
+				"glossary-entry-registration",
 			],
 			["glossary-entry-nulo-verified", "glossary-entry-aztecscan-verified", "glossary-entry-unverified"],
 			["glossary-entry-proof", "glossary-entry-proving"],
@@ -128,6 +129,12 @@ describe("settings/glossary", () => {
 			"Connection check",
 			"Emojis you compare with the site's, so no one can sit between Nulo and the site.",
 			"Connect window",
+		],
+		[
+			"registration",
+			"Registration",
+			"An address an app asks Nulo to watch, which adds work Nulo does after every new block.",
+			"Connected apps",
 		],
 		[
 			"nulo-verified",

@@ -11,6 +11,7 @@ import Button from "./ui/Button.vue"
 import Checkbox from "./ui/Checkbox.vue"
 import Input from "./ui/Input.vue"
 import LoadingState from "./ui/LoadingState.vue"
+import Meter from "./ui/Meter.vue"
 import Popover from "./ui/Popover.vue"
 import SectionLabel from "./ui/SectionLabel.vue"
 import Skeleton from "./ui/Skeleton.vue"
@@ -40,6 +41,8 @@ const cases: Array<[string, Component, Record<string, unknown>]> = [
 	// isLoading:true exercises Banner's <Spinner> branch — the missing-import trap mount-all guards.
 	["Banner", Banner, { isLoading: true }],
 	["LoadingState", LoadingState, { label: "Loading" }],
+	// A full bar renders its glyph, exercising the explicit Icon import.
+	["Meter", Meter, { label: "X", value: 2, max: 2, status: "Used up", valueText: "2 of 2 used" }],
 	// No toast open → renders the empty Transition; still exercises the explicit Flex/Icon/useToast imports.
 	["ToastManagerBase", ToastManagerBase, {}],
 	["Button", Button, {}],
