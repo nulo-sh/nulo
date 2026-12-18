@@ -1,18 +1,18 @@
 /**
  * The `prepare` job's step summary: what the owner approves when the `sign` job asks. It shows the
- * token, flag and price feed diffs against the served envelope, the digest of all three `sign` will
- * refuse to differ from, and every signing-relevant change since the list before the current one was first published, because the
- * environment approves a run and does not vet the code that run executes.
+ * token, flag, price feed and class diffs against the served envelope, the digest of all four `sign`
+ * will refuse to differ from, and every signing-relevant change since the list before the current one
+ * was first published, because the environment approves a run and does not vet the code that run executes.
  *
  *   bun infra/token-list/scripts/summary.ts   (writes `tokens_sha256` to $GITHUB_OUTPUT when set)
  */
 import { spawnSync } from "node:child_process"
 import { appendFileSync, existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import type { PriceFeed, PriceFeeds, TokenListEntry, TokenListPair } from "@nulo/token-list"
+import type { ListedClass, PriceFeed, PriceFeeds, TokenListEntry, TokenListPair } from "@nulo/token-list"
 import { decodeBase64Url } from "@nulo/token-list/envelope"
 import { bridgeIconBytes, iconBytes } from "@nulo/token-list/icon"
-import { checkFlagged, checkPriceFeeds, checkSource, checkTokens } from "@nulo/token-list/parse"
+import { checkClasses, checkFlagged, checkPriceFeeds, checkSource, checkTokens } from "@nulo/token-list/parse"
 import { listSha256 } from "@nulo/token-list/sign"
 import { ENVELOPE, HOST_ROOT, SOURCE, sha256Hex } from "./check"
 import { FLOOR_PATH, raisesFloor } from "./floor"
@@ -27,11 +27,15 @@ export const SIGNING_PATHS = [
 	"infra/token-list/list.source.json",
 	"infra/token-list/package.json",
 	"infra/token-list/scripts",
+	"infra/token-list/public/v1/artifacts",
+	"infra/token-list/README.md",
 ]
 
 export type TokenDiff = { added: TokenListEntry[]; removed: TokenListEntry[]; changed: { from: TokenListEntry; to: TokenListEntry }[] }
 
 export type FlagDiff = { added: TokenListPair[]; removed: TokenListPair[] }
+
+export type ClassDiff = { added: ListedClass[]; removed: ListedClass[]; changed: { from: ListedClass; to: ListedClass }[] }
 
 export type FeedDiff = {
 	added: [string, PriceFeed][]
@@ -73,18 +77,39 @@ export function feedDiff(published: PriceFeeds, next: PriceFeeds): FeedDiff {
 	}
 }
 
-type PublishedList = { tokens: TokenListEntry[]; flagged: TokenListPair[]; priceFeeds: PriceFeeds }
+/** A class's identity is its id; any other field that moves is a change, which the tree check refuses. */
+export function classDiff(published: readonly ListedClass[], next: readonly ListedClass[]): ClassDiff {
+	const before = new Map(published.map((c) => [c.classId, c]))
+	const after = new Map(next.map((c) => [c.classId, c]))
+	const fileOf = ({ sha256, bytes, oracleMajor }: ListedClass) => JSON.stringify([sha256, bytes, oracleMajor])
+	return {
+		added: next.filter((c) => !before.has(c.classId)),
+		removed: published.filter((c) => !after.has(c.classId)),
+		changed: next.flatMap((to) => {
+			const from = before.get(to.classId)
+			return from && fileOf(from) !== fileOf(to) ? [{ from, to }] : []
+		}),
+	}
+}
 
-/** The served envelope's tokens, flags and feeds, decoded without verification: this is a display of what changes. */
+type PublishedList = { tokens: TokenListEntry[]; flagged: TokenListPair[]; priceFeeds: PriceFeeds; classes: ListedClass[] }
+
+/** The served envelope's tokens, flags, feeds and classes, decoded without verification: this is a display of what changes. */
 export function publishedList(envelopeText: string | undefined): PublishedList {
-	if (envelopeText === undefined) return { tokens: [], flagged: [], priceFeeds: {} }
+	if (envelopeText === undefined) return { tokens: [], flagged: [], priceFeeds: {}, classes: [] }
 	const payload = decodeBase64Url((JSON.parse(envelopeText) as { payload: string }).payload)
 	if (!payload) throw new Error(`${ENVELOPE}: undecodable payload`)
-	const fields = JSON.parse(new TextDecoder().decode(payload)) as { tokens: unknown; flagged?: unknown; priceFeeds?: unknown }
+	const fields = JSON.parse(new TextDecoder().decode(payload)) as {
+		tokens: unknown
+		flagged?: unknown
+		priceFeeds?: unknown
+		classes?: unknown
+	}
 	const tokens = checkTokens(fields.tokens, "published.tokens", "wallet")
 	const flagged = checkFlagged(fields.flagged, "published.flagged", "wallet", tokens)
 	const priceFeeds = fields.priceFeeds === undefined ? {} : checkPriceFeeds(fields.priceFeeds, "published.priceFeeds", "wallet")
-	return { tokens, flagged, priceFeeds }
+	const classes = fields.classes === undefined ? [] : checkClasses(fields.classes, "published.classes", "wallet")
+	return { tokens, flagged, priceFeeds, classes }
 }
 
 // Backslash-escaping every ASCII punctuation mark shows the signed text verbatim: no `<!-- -->` hides
@@ -116,6 +141,30 @@ export function renderFeedDiff(diff: FeedDiff): string {
 	]
 	if (rows.length === 0) return "No price feed changes against the served list.\n"
 	return ["| | price id | min | max | ticker |", "|---|---|---|---|---|", ...rows, ""].join("\n")
+}
+
+const classRow = (sign: string, c: ListedClass) =>
+	`| ${sign} | \`${c.classId}\` | ${c.release === undefined ? "" : cell(c.release)} | \`${c.sha256}\` | ${c.bytes} | ${c.oracleMajor} |`
+
+/** Each new class is named with what approving it does: no second key and no person's click stands between the list and that code. */
+export function renderClassDiff(diff: ClassDiff): string {
+	const rows = [
+		...diff.added.map((c) => classRow("+", c)),
+		...diff.removed.map((c) => classRow("−", c)),
+		...diff.changed.flatMap(({ from, to }) => [classRow("was", from), classRow("now", to)]),
+	]
+	if (rows.length === 0) return "No class changes against the served list.\n"
+	const warnings = diff.added.map(
+		(c) =>
+			`- \`${c.classId}\`: every wallet will download this file and run its code, for every listed token of the class, with no click.`,
+	)
+	return [
+		"| | class | release | sha256 | bytes | oracle |",
+		"|---|---|---|---|---|---|",
+		...rows,
+		"",
+		...(warnings.length === 0 ? [] : [...warnings, ""]),
+	].join("\n")
 }
 
 export function renderDiff(diff: TokenDiff): string {
@@ -183,15 +232,15 @@ export function signingChanges(root: string = REPO_ROOT): string {
 }
 
 if (import.meta.main) {
-	const { tokens, flagged = [], priceFeeds } = checkSource(JSON.parse(readFileSync(join(HOST_ROOT, SOURCE), "utf8")))
+	const { tokens, flagged = [], priceFeeds, classes } = checkSource(JSON.parse(readFileSync(join(HOST_ROOT, SOURCE), "utf8")))
 	const envelope = join(HOST_ROOT, ENVELOPE)
 	const published = publishedList(existsSync(envelope) ? readFileSync(envelope, "utf8") : undefined)
-	const digest = await listSha256({ tokens, flagged, priceFeeds })
+	const digest = await listSha256({ tokens, flagged, priceFeeds, classes })
 	process.stdout.write(
 		[
 			"## Token list: review before approving `sign`",
 			"",
-			`Tokens, flags and price feeds sha256 (\`sign\` refuses any other set): \`${digest}\``,
+			`Tokens, flags, price feeds and classes sha256 (\`sign\` refuses any other set): \`${digest}\``,
 			"",
 			"### Token changes",
 			"",
@@ -202,6 +251,9 @@ if (import.meta.main) {
 			"### Price feed changes",
 			"",
 			renderFeedDiff(feedDiff(published.priceFeeds, priceFeeds ?? {})),
+			"### Class changes",
+			"",
+			renderClassDiff(classDiff(published.classes, classes ?? [])),
 			`Raises the compiled floor against the served list: ${raisesFloor(published, { tokens, flagged }) ? `yes. The publish PR sets \`${FLOOR_PATH}\` to the signed sequence, and every wallet built after it refuses an older list.` : "no."} The publish PR also compares the lists at publish PR and branch heads, and its body names every reason the floor rises.`,
 			"",
 			"### Signing-relevant changes",

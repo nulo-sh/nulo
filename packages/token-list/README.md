@@ -14,6 +14,7 @@ and no `node_modules`.
 |---|---|
 | `src/envelope.ts` | Envelope encode, sign and verify (Ed25519, domain prefix `nulo-token-list/1\n`), canonical base64url, seed import. |
 | `src/parse.ts` | Payload and source validation in `wallet` and `strict` modes, the `flagged` set and the `classes` entries included (`MAX_LISTED_CLASSES`, `MAX_CLASS_BYTES`); `selectEntries` (a bundled or listed class, first 16 per chain, a price id only with its list's accepted feed). |
+| `src/artifact-facts.ts` | What a raw contract artifact says of itself with no Aztec hashing: the oracle major in its `file_map`, the storage slots of its own contract. |
 | `src/icon.ts` | An entry's picture or bridge picture: an SVG `data:` URL within its budget (`MAX_ICON_CHARS`, `MAX_BRIDGE_ICON_CHARS`) whose text passes the drawing allowlist (`isTokenIcon`, `iconBytes`). |
 | `src/index.ts` | `readTokenList(text, keys, floor)`: verify, then parse, then refuse a sequence below the floor, then select the entries of bundled and listed classes and the class entries they name. The wallet's one entry point. |
 | `src/floor.json` | The compiled sequence floor, `SEQUENCE_FLOOR`: the last list that delisted or flagged a token. Raised by that list's publish PR. |
