@@ -9,3 +9,4 @@
 - 2026-12-18 approval gate: plan staged, check:plans green; awaiting the owner's approval and O1–O4.
 - 2026-12-18 draft PR #2087 opened; § Stored shape added after round 4 (not panel-reviewed; Arc 1's loop reviews it).
 - 2026-12-18 decision page 221 signed: plan approved, O1-B, O2-A, O3-A, O4-A; recorded in OWNER-ASKS.md and plan.md.
+- 2026-12-18 round 5 on § Stored shape: Codex and Gemini approve with fixes, all inside the section; fixed.

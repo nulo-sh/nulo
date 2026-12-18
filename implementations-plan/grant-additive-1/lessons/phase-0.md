@@ -59,3 +59,14 @@
 
 - A scratch Vite kit copied into `apps/extension/capture/ga1` for the run and removed after it renders
   today's window and scratch copies of it. Nothing under `apps/extension/src` was changed.
+
+## Round 5: § Stored shape (after decision page 221)
+
+- Codex resumed (gpt-6.1-sol; the resume ran at the session's recorded effort, `xhigh`, not `high`),
+  session `01a289e7-c2ca-76d2-882c-38e89b5246af`: `approve-with-fixes`, every fix inside the section.
+- Gemini resumed: `GEMINI: answered (neon high rev=dffde03 in=336196 out=8401 cached=1236167 tools=14 1m17s)`,
+  `approve-with-fixes`, every fix inside the section. No `tree=` or `conf=` mark.
+- Neither reading forced another mechanism: no migration (a sealed, authenticated shape takes none), no
+  unlock conversion, no new field. Fixed: "structured" was wrong (the row is json-encoded, recon F6
+  too); old rows are valid inputs, not normal form; the fingerprint reads the in-memory normal form;
+  the golden's content; an older build fails open on S3, filed as known limit K3.

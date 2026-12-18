@@ -1,7 +1,7 @@
 ---
 plan: grant-additive-1
 tier: mid
-status: revision 3, approved by the owner (decision page 221, 2026-12-18), O1–O4 answered
+status: revision 3 with § Stored shape reviewed (round 5), approved by the owner (decision page 221, 2026-12-18), O1–O4 answered
 base: dev @ 7f5d8a937
 trunk: dev
 driver: claude-code
@@ -192,14 +192,28 @@ only its rejection marks, within the ceiling. No wallet method is added.
 
 ### Stored shape (CLAUDE.md § Persisted-storage shape changes)
 
-The schema does not change: `dappSessions` is sealed, MAC-checked and structured, and its
-`capabilityGrants` items are `z.custom(isObjectLike)` (F6), so no rule fires on content. What the key may
-hold does change (several records of one type, per-flag contracts records, a split simulation), so it
-ships a reviewed additive mark: Phase 2 adds a `dappSessions` golden holding those records, then `bun run
-baseline:storage -- --additive "rows stored before hold at most one record per type, which the join and
-every checker read as any set of records"` appends the stamp, and the pin it prints is added. No
-migration and no unlock conversion: an old row is a valid joined state, read as it is, and normalised
-only when a decision next joins into it. Sessions are in no backup slice, so nothing imports one.
+The schema does not change: `dappSessions` is json-encoded, sealed and MAC-checked (`authenticated`),
+and its `capabilityGrants` items are `z.custom(isObjectLike)` (F6), so R1 does not see a change inside
+an item; the rule still asks for a reviewed mark. What the key may hold does change (several records of
+one type, per-flag contracts records, a split simulation), so it ships one: Phase 2 adds a sealed
+(`sealed: true`) `dappSessions` golden at the next stamp index holding two transaction records (one with
+`additionalScopes`), per-flag contracts records, per-branch simulation records and an accounts record
+with an `item`-only and an empty signer list; then `bun run baseline:storage -- --additive "<reason>"`
+appends a stamp with `names: []` and the pin it prints is added. The golden is what makes the stamp:
+without it `propose` returns `unchanged`. The reason: "rows stored before hold at most one record per
+type, which every checker, the join and `admits` read as they read any set of records; they are
+normalised only when a decision next writes the row".
+
+No migration (a sealed, authenticated shape takes none) and no unlock conversion: nothing changes on
+read. An old row (a combined simulation, an aliased accounts list, upper-case addresses, `[{*, *}]`) is
+a valid input to every checker, the join and `admits`, not yet in normal form; the writer normalises it
+through `storage.set`, which re-MACs and re-seals. The fingerprint and `admits` read the in-memory
+normal form (`joinGrants(held, [])`), so a write that only normalises a row moves no fingerprint.
+Enforcement reads an old row as today (with one record per type, same-record and per-address keyed
+admission coincide); coverage changes as settled (a held `[{*, *}]` covers `'*'`, D4's containment).
+Sessions are in no backup slice (`backup-migration-registry.ts`), so nothing imports one. Downgrades
+are unsupported; an older build reading a joined row would admit S3's mix (per-address keyed admission
+across records): known limit K3.
 
 ### Answer to the app (`enrichGrantedCapabilities`)
 
@@ -339,7 +353,8 @@ Two arcs on one `gh stack`, then the close-out: Arc 1 `grant-additive-1` (Phases
 Known limits to file at close-out (closed `known-limit` issues): K1 the ceiling bounds one session, not
 the sum over connected apps that every call reads (reopen: a profile with enough apps to slow calls, or
 an index on origin); K2 an account shared in one window and a call scope approved in a concurrent one
-combine (D14; reopen: permissions per account).
+combine (D14; reopen: permissions per account); K3 an older build reading a joined row admits S3's mix
+(reopen: a supported downgrade path).
 
 ## Post-implementation
 
@@ -409,6 +424,13 @@ Round 3, both legs resumed on revision 3:
 Round 4, both legs resumed on revision 3 with the round 3 fixes: Codex `approve` (every round 3 finding
 closed; D14 closed as a known limit, its reason holds; `admits` timing left to T1); Gemini `approve`
 (every finding closed, D14's reason checked against the session model, no new path).
+
+Round 5, both legs resumed on § Stored shape only (written after round 4), the owner's page 221 item 5:
+
+| Leg | Verdict | Findings and disposition |
+|---|---|---|
+| Codex | approve with fixes | Mechanism right (`names: []` valid; the golden is what makes the stamp); "structured" wrong: fixed, json-encoded; "no rule fires" overstated: R1 only; "valid joined state" wrong for a combined simulation: valid input, normalised on write; an older build admits S3's mix: K3. All inside the section. |
+| Gemini | approve with fixes | Same mechanism and wording fixes; the golden `sealed: true` with multi-record content: done; the fingerprint and `admits` over the in-memory normal form so a normalising write moves no fingerprint: done; backup claim checked true; downgrade fails open on S3: K3. All inside the section. |
 
 ## Seeds
 
