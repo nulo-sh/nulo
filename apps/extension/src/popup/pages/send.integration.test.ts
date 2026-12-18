@@ -87,7 +87,7 @@ vi.mock("@/wallet/services/token/client", () => ({
 			onTokenAdded: new EventHandler(),
 			onTokenUpdated: new EventHandler(),
 			onTokenDeleted: new EventHandler(),
-			onSeedStatusChanged: new EventHandler(),
+			onSignedListChanged: new EventHandler(),
 			getTokens: mocks.getTokens,
 			getSignedListedClasses: mocks.getSignedListedClasses,
 		}
@@ -568,7 +568,7 @@ describe("send page — the caveat under the token row for a token outside the v
 	describe("the signed set Send drops the caveat by", () => {
 		const LISTED = `0x${"2".repeat(64)}`
 		const tokenEvents = () =>
-			vi.mocked(TokenServiceClient).mock.results.at(-1)?.value as unknown as { onSeedStatusChanged: EventHandler<unknown> }
+			vi.mocked(TokenServiceClient).mock.results.at(-1)?.value as unknown as { onSignedListChanged: EventHandler<unknown> }
 
 		test("a failed read keeps the caveat", async () => {
 			mocks.getSignedListedClasses.mockRejectedValue(new Error("offscreen gone"))
@@ -607,8 +607,8 @@ describe("send page — the caveat under the token row for a token outside the v
 
 			const late = deferred<string[]>()
 			mocks.getSignedListedClasses.mockReturnValueOnce(late.promise).mockResolvedValueOnce([LISTED])
-			tokenEvents().onSeedStatusChanged.invoke({})
-			tokenEvents().onSeedStatusChanged.invoke({})
+			tokenEvents().onSignedListChanged.invoke(2)
+			tokenEvents().onSignedListChanged.invoke(3)
 			await flushPromises()
 			expect(caveat(w).exists()).toBe(false)
 

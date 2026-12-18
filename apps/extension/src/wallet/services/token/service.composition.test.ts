@@ -89,7 +89,10 @@ function fakeTokenInstance(contract = CONTRACT): ContractInstanceWithAddress {
 	} as unknown as ContractInstanceWithAddress
 }
 
-async function makeHarness(fakeConfig?: ShallowPxeFakeConfig, opts: { listedPushed?: () => Promise<void> } = {}) {
+async function makeHarness(
+	fakeConfig?: ShallowPxeFakeConfig,
+	opts: { listedPushed?: () => Promise<void>; onListChanged?: EventHandler<TokenListSnapshot>; seeder?: boolean } = {},
+) {
 	const fake = makeShallowPxeFake(
 		fakeConfig ?? {
 			instances: new Map([[AztecAddress.fromStringUnsafe(CONTRACT).toString(), fakeTokenInstance()]]),
@@ -131,11 +134,14 @@ async function makeHarness(fakeConfig?: ShallowPxeFakeConfig, opts: { listedPush
 	collection.add(
 		svc(TOKEN_LIST_SERVICE_NAME, {
 			getSnapshot: () => undefined,
-			onListChanged: new EventHandler(),
+			onListChanged: opts.onListChanged ?? new EventHandler(),
 			listedPushed: opts.listedPushed ?? (async () => {}),
 		}),
 	)
-	const tokenService = new TokenService(logger, api, { pxeClientFactory: () => fake.client })
+	const tokenService = new TokenService(logger, api, {
+		pxeClientFactory: () => fake.client,
+		seederOverrides: opts.seeder === false ? { enabled: false } : undefined,
+	})
 	collection.add(tokenService)
 	await collection.start()
 	return { tokenService, fake, api, fakeTask, startNewTask }
@@ -207,6 +213,16 @@ describe("TokenService composition — in-process, no sandbox", () => {
 		land()
 		await read
 		expect(answer).toEqual([CLASS_ID])
+	})
+
+	test("every list change reaches Send as an invalidation, with no seeder to announce it", async () => {
+		const onListChanged = new EventHandler<TokenListSnapshot>()
+		const { tokenService } = await makeHarness(undefined, { onListChanged, seeder: false })
+		const heard: number[] = []
+		tokenService.onSignedListChanged.add((sequence) => heard.push(sequence))
+		onListChanged.invoke({ sequence: 7 } as TokenListSnapshot)
+		onListChanged.invoke({ sequence: 7 } as TokenListSnapshot)
+		expect(heard).toEqual([7, 7])
 	})
 
 	test("parseTokenInterface skips registration when already registered (dedup)", async () => {
