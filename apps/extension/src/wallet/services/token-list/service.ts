@@ -1,5 +1,12 @@
 import { Service, defineRpcMethods } from "@nulo/extension-messaging/background"
-import { EnvelopeError, MAX_ENVELOPE_BYTES, PINNED_KEYS, readTokenList, type VerifiedTokenList } from "@nulo/token-list"
+import {
+	BUNDLED_TOKEN_CLASS_IDS,
+	EnvelopeError,
+	MAX_ENVELOPE_BYTES,
+	PINNED_KEYS,
+	readTokenList,
+	type VerifiedTokenList,
+} from "@nulo/token-list"
 import type { BrowserApi } from "@nulo/wallet-core/ports"
 import { ValueDecodeError } from "@nulo/wallet-core/storage"
 import {
@@ -282,8 +289,17 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	}
 }
 
+/** This build downloads no class file, so it acts only on the entries of the classes it bundles. */
 function toSnapshot({ sequence, keyId, entries, flagged, priceFeeds }: VerifiedTokenList): TokenListSnapshot {
-	return { sequence, keyId, entries, flagged, priceFeeds }
+	const bundled = entries.filter((entry) => BUNDLED_TOKEN_CLASS_IDS.includes(entry.classId))
+	const priced = new Set(bundled.flatMap((entry) => (entry.priceId === undefined ? [] : [entry.priceId])))
+	return {
+		sequence,
+		keyId,
+		entries: bundled,
+		flagged,
+		priceFeeds: Object.fromEntries(Object.entries(priceFeeds).filter(([id]) => priced.has(id))),
+	}
 }
 
 function refusalOutcome(error: unknown): RefreshOutcome {

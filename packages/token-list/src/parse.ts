@@ -7,13 +7,14 @@
  * so `selectEntries` leaves that record's entries unpriced and the rest of the list, flags included,
  * still reads; a feed map that is not an object or holds over `MAX_PRICE_FEEDS` keys refuses the
  * list, as an over-long `tokens` does. `strict` is what the signer and the tree tests demand: known
- * keys only, a bundled class, at most `MAX_ENTRIES_PER_CHAIN` entries per chain, and, when the list
- * carries `priceFeeds`, a record for every price id and an entry for every record. Both refuse a
- * value they would have to normalize: upper-case hex, a field element at or above the modulus, an
- * out-of-range number.
+ * keys only, a bundled or listed class, at most `MAX_ENTRIES_PER_CHAIN` entries per chain, when the
+ * list carries `priceFeeds`, a record for every price id and an entry for every record, and, when it
+ * carries `classes`, a class entry for every class no release bundles and a token for every class entry.
+ * Both refuse a value they would have to normalize: upper-case hex, a field element at or above the
+ * modulus, an out-of-range number.
  */
 
-import { BUNDLED_TOKEN_CLASS_IDS } from "./class-ids"
+import { BUNDLED_TOKEN_CLASS_IDS, type TokenMetadataSlots } from "./class-ids"
 import { PAYLOAD_FORMAT } from "./envelope"
 import { isBridgeIcon, isTokenIcon } from "./icon"
 import {
@@ -32,17 +33,28 @@ import {
  *  extension pins this constant to `Fr.MODULUS`. */
 export const BN254_FR_MODULUS = 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001n
 export const MAX_ENTRIES_PER_CHAIN = 16
+/** At most this many class entries a list, each naming a file of at most `MAX_CLASS_BYTES`: what one
+ *  list can make every wallet download and keep is bounded by their product. */
+export const MAX_LISTED_CLASSES = 8
+export const MAX_CLASS_BYTES = 16 * 1024 * 1024
 const MAX_TOKENS = 1024
 const MAX_UINT32 = 0xffff_ffff
+const MAX_ORACLE_MAJOR = 0xffff
 
 const FIELD_HEX = /^0x[0-9a-f]{64}$/
+const SHA256_HEX = /^[0-9a-f]{64}$/
+/** An npm package and its exact version, as `npm pack` names the tarball the file is copied from. */
+const RELEASE = /^(?:@[a-z0-9][a-z0-9._-]{0,213}\/)?[a-z0-9][a-z0-9._-]{0,213}@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]{1,64})?$/
 const TICKER = /^[A-Za-z0-9]{1,12}$/
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/
 /** Control, format (bidi overrides, zero-width joiners) and line/paragraph separators. */
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
 
 const ENTRY_KEYS = ["chainId", "address", "classId", "symbol", "decimals", "name", "priceId", "bridgeIcon", "icon"] as const
-const PAYLOAD_KEYS = ["format", "sequence", "issuedAt", "tokens", "flagged", "priceFeeds"] as const
+const PAYLOAD_KEYS = ["format", "sequence", "issuedAt", "tokens", "flagged", "priceFeeds", "classes"] as const
+const SOURCE_KEYS = ["tokens", "flagged", "priceFeeds", "classes"] as const
+const CLASS_KEYS = ["classId", "release", "sha256", "bytes", "oracleMajor", "metadataSlots"] as const
+const SLOT_KEYS = ["symbol", "decimals"] as const
 const PAIR_KEYS = ["chainId", "address"] as const
 const FEED_KEYS = ["min", "max", "ticker"] as const
 
@@ -66,6 +78,23 @@ export type TokenListEntry = {
 
 export type TokenListPair = { chainId: number; address: string }
 
+/**
+ * A token contract class no release bundles, whose artifact every wallet that runs `oracleMajor`
+ * downloads from `/v1/artifacts/<sha256>.json` and keeps only when its size, digest and recomputed
+ * class id equal this entry's. The wallet reads `classId`, `sha256`, `bytes` and `oracleMajor`;
+ * `release` and `metadataSlots` serve the publisher, and only strict mode reads them.
+ */
+export type ListedClass = {
+	classId: string
+	/** Lower-case hex SHA-256 of the file's exact bytes, with no `0x`. */
+	sha256: string
+	bytes: number
+	oracleMajor: number
+	/** The npm release whose tarball ships the file byte for byte, as `name@version`. */
+	release?: string
+	metadataSlots?: TokenMetadataSlots
+}
+
 export type TokenListPayload = {
 	format: typeof PAYLOAD_FORMAT
 	sequence: number
@@ -75,6 +104,8 @@ export type TokenListPayload = {
 	flagged: TokenListPair[]
 	/** Each price id's feed; absent in a list that prices no entry this way. */
 	priceFeeds?: PriceFeeds
+	/** The classes the list names a file for; absent in a list that names none. */
+	classes?: ListedClass[]
 }
 
 /** A refused payload. `path` names the field (`tokens[3].address`) and never echoes its value. */
@@ -187,7 +218,6 @@ function checkEntry(value: unknown, path: string, mode: ParseMode): TokenListEnt
 	const f = record(value, path, ENTRY_KEYS, mode)
 	const { chainId, address } = checkPair(f, path)
 	ensure(isFieldHex(f.classId), `${path}.classId`)
-	ensure(mode === "wallet" || BUNDLED_TOKEN_CLASS_IDS.includes(f.classId as string), `${path}.classId`)
 	ensure(isText(f.symbol, 32), `${path}.symbol`)
 	ensure(isIntIn(f.decimals, 0, 18), `${path}.decimals`)
 	ensure(isText(f.name, 80), `${path}.name`)
@@ -209,7 +239,7 @@ function checkEntry(value: unknown, path: string, mode: ParseMode): TokenListEnt
 }
 
 /** Validates the token array: every entry, (chainId, address) unique, and in `strict` mode the
- *  per-chain cap. */
+ *  per-chain cap. Whether each class is bundled or listed is `checkClassCoverage`'s. */
 export function checkTokens(value: unknown, path: string, mode: ParseMode): TokenListEntry[] {
 	ensure(Array.isArray(value) && value.length <= MAX_TOKENS, path)
 	const tokens = (value as unknown[]).map((entry, i) => checkEntry(entry, `${path}[${i}]`, mode))
@@ -239,6 +269,69 @@ export function checkFlagged(value: unknown, path: string, mode: ParseMode, toke
 	})
 }
 
+function checkSlots(value: unknown, path: string): TokenMetadataSlots {
+	const f = record(value, path, SLOT_KEYS, "strict")
+	ensure(isIntIn(f.symbol, 0, MAX_UINT32), `${path}.symbol`)
+	ensure(isIntIn(f.decimals, 0, MAX_UINT32), `${path}.decimals`)
+	return { symbol: f.symbol as number, decimals: f.decimals as number }
+}
+
+function checkClass(value: unknown, path: string, mode: ParseMode): ListedClass {
+	const f = record(value, path, CLASS_KEYS, mode)
+	ensure(isFieldHex(f.classId) && !BUNDLED_TOKEN_CLASS_IDS.includes(f.classId), `${path}.classId`)
+	ensure(typeof f.sha256 === "string" && SHA256_HEX.test(f.sha256), `${path}.sha256`)
+	ensure(isIntIn(f.bytes, 1, MAX_CLASS_BYTES), `${path}.bytes`)
+	ensure(isIntIn(f.oracleMajor, 0, MAX_ORACLE_MAJOR), `${path}.oracleMajor`)
+	const [classId, sha256, bytes, oracleMajor] = [f.classId as string, f.sha256 as string, f.bytes as number, f.oracleMajor as number]
+	if (mode === "wallet") return { classId, sha256, bytes, oracleMajor }
+	ensure(typeof f.release === "string" && RELEASE.test(f.release), `${path}.release`)
+	const metadataSlots = checkSlots(f.metadataSlots, `${path}.metadataSlots`)
+	return { classId, release: f.release as string, sha256, bytes, oracleMajor, metadataSlots }
+}
+
+/**
+ * Validates the class entries. Both modes refuse a value that is not an array or holds over
+ * `MAX_LISTED_CLASSES` entries. Strict refuses an entry it cannot accept, a bundled class and a class
+ * named twice; wallet mode drops each such entry, every entry of a class named twice included, so the
+ * tokens of that class are skipped.
+ */
+export function checkClasses(value: unknown, path: string, mode: ParseMode): ListedClass[] {
+	ensure(Array.isArray(value) && value.length <= MAX_LISTED_CLASSES, path)
+	const entries = (value as unknown[]).map((item, i) => {
+		try {
+			return checkClass(item, `${path}[${i}]`, mode)
+		} catch (error) {
+			if (mode === "strict" || !(error instanceof PayloadError)) throw error
+			return undefined
+		}
+	})
+	const seen = new Set<string>()
+	const repeated = new Set<string>()
+	entries.forEach((entry, i) => {
+		if (entry === undefined) return
+		ensure(mode === "wallet" || !seen.has(entry.classId), `${path}[${i}].classId`)
+		;(seen.has(entry.classId) ? repeated : seen).add(entry.classId)
+	})
+	return entries.filter((entry): entry is ListedClass => entry !== undefined && !repeated.has(entry.classId))
+}
+
+/** Strict: each token's class is bundled or has a class entry, and each class entry is some token's class. */
+function checkClassCoverage(
+	tokens: readonly TokenListEntry[],
+	tokensPath: string,
+	classes: readonly ListedClass[],
+	classesPath: string,
+): void {
+	const listed = new Set(classes.map((entry) => entry.classId))
+	tokens.forEach((token, i) => {
+		ensure(BUNDLED_TOKEN_CLASS_IDS.includes(token.classId) || listed.has(token.classId), `${tokensPath}[${i}].classId`)
+	})
+	const named = new Set(tokens.map((token) => token.classId))
+	classes.forEach((entry, i) => {
+		ensure(named.has(entry.classId), `${classesPath}[${i}].classId`)
+	})
+}
+
 export function checkPayload(value: unknown, mode: ParseMode): TokenListPayload {
 	const f = record(value, "payload", PAYLOAD_KEYS, mode)
 	ensure(f.format === PAYLOAD_FORMAT, "payload.format")
@@ -253,27 +346,32 @@ export function checkPayload(value: unknown, mode: ParseMode): TokenListPayload 
 		tokens,
 		flagged,
 	}
-	if (f.priceFeeds === undefined) return parsed
-	parsed.priceFeeds = checkPriceFeeds(f.priceFeeds, "payload.priceFeeds", mode)
-	if (mode === "strict") checkCoverage(tokens, "payload.tokens", parsed.priceFeeds, "payload.priceFeeds")
+	if (f.priceFeeds !== undefined) {
+		parsed.priceFeeds = checkPriceFeeds(f.priceFeeds, "payload.priceFeeds", mode)
+		if (mode === "strict") checkCoverage(tokens, "payload.tokens", parsed.priceFeeds, "payload.priceFeeds")
+	}
+	if (f.classes !== undefined) parsed.classes = checkClasses(f.classes, "payload.classes", mode)
+	if (mode === "strict") checkClassCoverage(tokens, "payload.tokens", parsed.classes ?? [], "payload.classes")
 	return parsed
 }
 
-export type TokenListSource = { tokens: TokenListEntry[]; flagged?: TokenListPair[]; priceFeeds?: PriceFeeds }
+export type TokenListSource = { tokens: TokenListEntry[]; flagged?: TokenListPair[]; priceFeeds?: PriceFeeds; classes?: ListedClass[] }
 
 /**
- * Validates `list.source.json`: `{ tokens, flagged?, priceFeeds? }` and nothing else, every rule in
- * `strict` mode. An optional key comes back only when the source has it, so a source without one
- * stays canonical.
+ * Validates `list.source.json`: `{ tokens, flagged?, priceFeeds?, classes? }` and nothing else, every
+ * rule in `strict` mode. An optional key comes back only when the source has it, so a source without
+ * one stays canonical.
  */
 export function checkSource(value: unknown): TokenListSource {
-	const f = record(value, "source", ["tokens", "flagged", "priceFeeds"], "strict")
+	const f = record(value, "source", SOURCE_KEYS, "strict")
 	const source: TokenListSource = { tokens: checkTokens(f.tokens, "source.tokens", "strict") }
 	if (f.flagged !== undefined) source.flagged = checkFlagged(f.flagged, "source.flagged", "strict", source.tokens)
 	if (f.priceFeeds !== undefined) {
 		source.priceFeeds = checkPriceFeeds(f.priceFeeds, "source.priceFeeds", "strict")
 		checkCoverage(source.tokens, "source.tokens", source.priceFeeds, "source.priceFeeds")
 	}
+	if (f.classes !== undefined) source.classes = checkClasses(f.classes, "source.classes", "strict")
+	checkClassCoverage(source.tokens, "source.tokens", source.classes ?? [], "source.classes")
 	return source
 }
 
@@ -289,9 +387,9 @@ export function parsePayload(bytes: Uint8Array, mode: ParseMode): TokenListPaylo
 }
 
 /**
- * The entries a wallet acts on: those whose class it bundles, the first `MAX_ENTRIES_PER_CHAIN` of
- * them per chain in list order, with a price id the list carries no accepted feed for dropped so the
- * entry stays unpriced.
+ * The entries a wallet acts on: those whose class is in `classIds` (by default the bundled ones), the
+ * first `MAX_ENTRIES_PER_CHAIN` of them per chain in list order, with a price id the list carries no
+ * accepted feed for dropped so the entry stays unpriced.
  */
 export function selectEntries(
 	tokens: readonly TokenListEntry[],

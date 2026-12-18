@@ -64,7 +64,17 @@ The payload is a UTF-8 JSON object:
 	],
 	"priceFeeds": {
 		"usd-coin": { "min": 0.2, "max": 5, "ticker": "USDC" }
-	}
+	},
+	"classes": [
+		{
+			"classId": "0x1a7e…02c4",
+			"release": "@aztec-foundation/aztec-standards@6.2.0",
+			"sha256": "5f3c…9e21",
+			"bytes": 5098645,
+			"oracleMajor": 33,
+			"metadataSlots": { "symbol": 3, "decimals": 5 }
+		}
+	]
 }
 ```
 
@@ -82,6 +92,7 @@ The payload is a UTF-8 JSON object:
 | `icon` | Optional picture of the token, under [Pictures](#pictures). The Nulo publisher signs no entry without one. |
 | `flagged` | Optional array of `{chainId, address}` pairs, under the rules above: tokens the publisher flags as scams. Absent means none. |
 | `priceFeeds` | Optional object, at most 32 keys: CoinGecko id → `{min, max, ticker}`, under [Price feeds](#price-feeds). Absent means every entry is unpriced. |
+| `classes` | Optional array of at most 8 entries, each naming the contract file of a token class no Nulo release bundles, under [Contract classes](#contract-classes). Absent means none. |
 
 `symbol` and `name` contain no control, format (bidi overrides, zero-width joiners) or line and
 paragraph separator characters. Each (`chainId`, `address`) pair appears once across `tokens` and
@@ -90,8 +101,8 @@ paragraph separator characters. Each (`chainId`, `address`) pair appears once ac
 ### What a reader does with it
 
 - Ignore keys it does not know, in the payload and in each entry.
-- Skip an entry whose `classId` it cannot verify on chain. Nulo seeds only Token classes it bundles
-  an artifact for, and checks the class, symbol and decimals against the chain before it adds a row.
+- Skip an entry whose `classId` it cannot verify on chain. Nulo seeds only Token classes whose
+  artifact it holds, and checks the class, symbol and decimals against the chain before it adds a row.
 - Leave an entry unpriced when the list carries no feed for its `priceId` that you accept.
 - Use at most the first 16 entries per `chainId`. The publisher never signs more than 16.
 - Drop an `icon` or a `bridgeIcon` you cannot accept and keep the entry. Draw an accepted one only
@@ -119,6 +130,34 @@ range, a malformed ticker) leaves the entries naming it unpriced and the rest of
 included, in force. A `priceFeeds` that is not an object, or holds more than 32 keys, makes the
 whole list unreadable, as an over-long `tokens` does. A reader that knows no `priceFeeds` ignores
 the key and keeps its own table.
+
+### Contract classes
+
+Each `classes` entry names one file, the contract artifact of a token class, which Nulo serves at
+`https://tokens.nulo.sh/v1/artifacts/<sha256>.json`; the list names no URL and no host. The envelope's
+signature covers the entries like every other field: no entry carries a signature of its own.
+
+| Field | Rule |
+|---|---|
+| `classId` | The class, under the `classId` rule above. Not a class any Nulo release bundles; each class appears once. |
+| `release` | The npm release whose tarball ships the file, as `name@version` with an exact version. |
+| `sha256` | SHA-256 of the file's exact bytes: 64 lower-case hex digits, no `0x`. The file is the upstream artifact byte for byte, so `npm pack <release>` reproduces it. |
+| `bytes` | The file's size: an integer from 1 to 16,777,216 (16 MiB). |
+| `oracleMajor` | The major version of the Aztec oracle interface the file is compiled for: an integer from 0 to 65,535. |
+| `metadataSlots` | `{symbol, decimals}`: the public storage slots the class's `symbol` and `decimals` getters read, as integers. |
+
+Every token whose class no release bundles names a class entry, and every class entry is named by a
+token; the publisher never signs a list that breaks either. A published `classId` keeps its
+`sha256`, `bytes` and `release` forever, and its file is never removed from the host.
+
+A reader that acts on an entry downloads the file only when it runs the entry's `oracleMajor`, reads
+at most `bytes` of it, and uses it only when its size and SHA-256 equal the entry's, it parses as a
+contract artifact, the oracle major it carries equals the entry's and the class id computed from it
+equals `classId`; once a file has passed for a class, it accepts no other file for that class. A class
+entry a reader cannot accept (a field out of range, a bundled class, a class named twice) leaves the
+tokens of that class out and the rest of the list in force. A `classes` that is not an array, or holds
+more than 8 entries, makes the whole list unreadable. A reader that knows no
+`classes` ignores the key and skips the tokens whose class it does not bundle, as before.
 
 ### Pictures
 
@@ -149,6 +188,7 @@ Each revision is additive: a reader that predates it ignores the new key and rea
 - Price feeds, `priceFeeds` and an entry's `priceId` ([#1612](https://github.com/nulo-sh/nulo/pull/1612)).
 - Pictures, an entry's `icon` ([#1778](https://github.com/nulo-sh/nulo/pull/1778)).
 - Bridge pictures, an entry's `bridgeIcon`.
+- Contract classes, `classes`: the file of each token class no release bundles.
 
 ## Verify by hand
 
