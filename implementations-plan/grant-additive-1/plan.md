@@ -180,6 +180,17 @@ deletes the row and everything in it; registration counts and the keyed list sur
 list admits nothing without a newly approved `additionalScopes` grant. A declined or closed window writes
 only its rejection marks, within the ceiling. No wallet method is added.
 
+### Stored shape (CLAUDE.md § Persisted-storage shape changes)
+
+The schema does not change: `dappSessions` is sealed, MAC-checked and structured, and its
+`capabilityGrants` items are `z.custom(isObjectLike)` (F6), so no rule fires on content. What the key may
+hold does change (several records of one type, per-flag contracts records, a split simulation), so it
+ships a reviewed additive mark: Phase 2 adds a `dappSessions` golden holding those records, then `bun run
+baseline:storage -- --additive "rows stored before hold at most one record per type, which the join and
+every checker read as any set of records"` appends the stamp, and the pin it prints is added. No
+migration and no unlock conversion: an old row is a valid joined state, read as it is, and normalised
+only when a decision next joins into it. Sessions are in no backup slice, so nothing imports one.
+
 ### Answer to the app (`enrichGrantedCapabilities`)
 
 One record of the type: today's answer. Transaction with several records: each as its own entry, the one
@@ -267,7 +278,8 @@ Pass: exit 0; T1's properties run 500 cases each and fail with `effectiveGrants`
 
 Selection and additions; the writer's join, ceiling, marks and consent rule; the Settings fingerprint;
 `PermissionsFullError`; answers; `resulting`, Details and the display fold; the O3 row guard on rows
-built; the Connected-apps summary; README. Flip and add T2–T5.
+built; the Connected-apps summary; README; the golden and additive stamp (§ Stored shape). Flip and add
+T2–T5.
 
 Validation gate: `bun run lint && bun run typecheck:all && bun run test && bun run test:all`, then one
 run of the affected network specs: `NODE_OPTIONS=--dns-result-order=ipv4first bun run e2e:agent

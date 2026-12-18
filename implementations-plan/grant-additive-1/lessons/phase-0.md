@@ -42,7 +42,12 @@
   `tree=changed`, accounted for: this lane edited the consent paragraph of `plan.md` during the call.
 - Round 4, both legs resumed on the fixes: Codex `approve`; Gemini
   `GEMINI: answered (neon high rev=7f5d8a9-dirty in=28497 out=2047 cached=515024 tools=2 0m22s)`, `approve`.
-- The plan runs past the 350-line target (about 400): eighteen attack sequences and fourteen decisions
+- After round 4, while opening the PR: the plan had no section on the stored shape the brief requires.
+  Added § Stored shape from CLAUDE.md's rule and the baseline generator (`propose` in
+  `stored-shapes/baseline.ts`: an unchanged decode is a no-op, so the mark needs a golden holding the new
+  records). It changes no design, and the review loop's three rounds were spent, so no leg reviewed it;
+  Arc 1's review loop is its first review.
+- The plan runs past the 350-line target (about 413): eighteen attack sequences and fourteen decisions
   survived four rounds, each one line, and the brief asks for every sequence written out.
 
 ## Measured

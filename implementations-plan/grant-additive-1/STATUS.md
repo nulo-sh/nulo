@@ -7,3 +7,4 @@
 - 2026-12-18 mid step 4: final fresh passes on revision 2: Codex reject, Gemini approve with fixes; revision 3 written.
 - 2026-12-18 mid step 5: round 3 (Codex reject, Gemini approve with fixes), fixes applied; round 4: Codex approve, Gemini approve.
 - 2026-12-18 approval gate: plan staged, check:plans green; awaiting the owner's approval and O1–O4.
+- 2026-12-18 draft PR #2087 opened; § Stored shape added after round 4 (not panel-reviewed; Arc 1's loop reviews it).
