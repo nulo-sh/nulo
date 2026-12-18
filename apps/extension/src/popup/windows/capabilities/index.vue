@@ -26,7 +26,15 @@ import { requireNetwork } from "@/utils/core"
 import { copyWithToast } from "@/utils/clipboard"
 import { getNetworkName } from "@/components/ui/utils"
 import { retiredChain } from "@/utils/chain-ids"
-import { buildCapabilityItems, buildGrant, type CapabilityWindowParams, currentLine, type WindowRow } from "./build-items"
+import {
+	buildCapabilityItems,
+	buildGrant,
+	type CapabilityWindowParams,
+	currentLine,
+	grantsAfterAllow,
+	type WindowRow,
+	windowParamsOf,
+} from "./build-items"
 import { resolveDappChain } from "./chain-mismatch"
 import { buildDetailsTable } from "./details-table"
 import { GROUP_LABELS, GROUP_ORDER } from "./permission-rows"
@@ -35,7 +43,7 @@ import { GROUP_LABELS, GROUP_ORDER } from "./permission-rows"
 import { type ProfileInfo, ProfileServiceClient } from "@/wallet/services/profile/client"
 import type { DappMetadata } from "@/wallet/services/dapp-session/client"
 import { type CapabilityPayload, DappInteractionServiceClient, type WindowEnd } from "@/wallet/services/dapp-interaction/client"
-import { type Capability, effectiveGrants } from "@nulo/wallet-bridge"
+import type { Capability } from "@nulo/wallet-bridge"
 
 /** Composables */
 import { useToast } from "@/composables/toast"
@@ -188,21 +196,7 @@ const init = async () => {
 	}
 }
 
-/** Everything the rows start from is the dispatch snapshot in `params`, never `payload.session`,
- *  which is re-read after the snapshot and may already hold a later Settings write. */
-const windowParams = (params: CapabilityPayload["params"]): CapabilityWindowParams => {
-	const existingGrants = params.existingGrants as Capability[]
-	return {
-		delta: params.delta as Capability[],
-		existingGrants,
-		heldGrants: (params.heldGrants ?? existingGrants) as Capability[],
-		reRequested: new Set(params.reRequested ?? []),
-		accountsMembershipOnly: params.accountsMembershipOnly === true,
-		consent: params.authorizationsWithoutAsking,
-		networkName: chainName.value,
-		knownContracts: params.knownContracts ?? [],
-	}
-}
+const windowParams = (params: CapabilityPayload["params"]): CapabilityWindowParams => windowParamsOf(params, chainName.value)
 
 const groupsOf = (list: WindowRow[]) =>
 	GROUP_ORDER.map((group) => ({
@@ -234,14 +228,12 @@ const setSwitch = (key: string, on: boolean) => {
 
 /** Names come only from the wallet's list in the snapshot; the request never names a contract.
  *  Grants that reach no contract or class show no Details: its table would list nothing. Details
- *  reads the request over the held grants whatever the switches say, so a row switched Off still
- *  shows what the app asked for. Allow keeps a held data field the request leaves alone, so the held
- *  data joins the request's. */
+ *  reads the request joined into the held grants whatever the switches say, so a row switched Off
+ *  still shows what the app asked for, and nothing held drops out. */
 const detailsTable = computed(() => {
 	if (!payload.value) return undefined
 	const params = windowParams(payload.value.params)
-	const heldData = params.heldGrants.filter((cap) => cap.type === "data")
-	const table = buildDetailsTable([...effectiveGrants(params.heldGrants, params.delta), ...heldData], params.knownContracts)
+	const table = buildDetailsTable(grantsAfterAllow(params.heldGrants, params.delta), params.knownContracts)
 	return table.known.length > 0 || table.unknown.length > 0 || table.classes.length > 0 || table.anyContract ? table : undefined
 })
 
@@ -280,8 +272,6 @@ const decideGrant = () => {
 	return buildGrant({
 		rows: rows.value,
 		delta: params.delta,
-		existingGrants: params.existingGrants,
-		heldGrants: params.heldGrants,
 		accountsSelected: needsAccountSelection.value && selectedAccounts.value.length > 0,
 	})
 }

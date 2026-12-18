@@ -278,6 +278,21 @@ export class TooManyPendingError extends WalletError {
 }
 
 /**
+ * Raised when approving a capability request would store more for one app session than the
+ * wallet keeps. Permanent until the app is disconnected, so it is not backpressure: dApps tell it
+ * from `TooManyPendingError` by `data.walletErrorCode = "PERMISSIONS_FULL"` under the same -32005.
+ * The message is a constant public contract.
+ */
+export class PermissionsFullError extends WalletError {
+	public static readonly CODE = "PERMISSIONS_FULL"
+	public static readonly MESSAGE = "This app holds as many permissions as Nulo keeps. Disconnect it in Nulo and connect again."
+
+	public constructor() {
+		super(PermissionsFullError.CODE, PermissionsFullError.MESSAGE, undefined, "PermissionsFullError")
+	}
+}
+
+/**
  * A first (account-initializing) transaction lost the initialization race:
  * the node rejected it with an existing-nullifier error while the wallet
  * KNOWS it wrapped the account constructor (another device, or a re-send
@@ -797,6 +812,7 @@ const REBUILT_AS = [
 	CapabilityNotGrantedError,
 	ScopeViolationError,
 	TooManyPendingError,
+	PermissionsFullError,
 	ValidationError,
 	InvalidPasswordError,
 	AccountAddressInconsistencyError,

@@ -165,7 +165,13 @@ export type CapabilityParams = {
 	knownContracts?: Array<{ address: string; name: string }>
 }
 
+/** One delta capability the person left On and, for `data`, the fields switched On. */
+export type CapabilitySelection = { type: string; addressBook?: true; privateEvents?: true }
+
 export type CapabilityResult = {
+	/** What the person approved, read as `CapabilitySelection`s: an entry's type and, for `data`, the
+	 *  fields that are `true`. The dispatcher builds what it stores from its own delta, so nothing
+	 *  else in an entry is read and an entry outside the delta is ignored. */
 	granted: unknown[]
 	selectedAccounts?: string[]
 	accountAliases?: Record<string, string>

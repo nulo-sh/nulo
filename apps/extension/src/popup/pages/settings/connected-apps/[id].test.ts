@@ -3,6 +3,7 @@ import { Icon, RowAction, Toggle, Tooltip } from "@nulo/design"
 import { flushPromises, mount } from "@vue/test-utils"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { isClientDisconnectRejection } from "@nulo/extension-messaging/errors"
+import { consentFingerprint, type GrantedCapabilityRecord } from "@nulo/wallet-bridge"
 import { installChromeStorage } from "../../../../../tests/helpers/chrome-storage-mock"
 import DetailsTable from "@/components/composite/capabilities/DetailsTable.vue"
 import PermissionRow from "@/components/composite/capabilities/PermissionRow.vue"
@@ -136,6 +137,14 @@ const session = (grants: unknown[], consent?: { broad: boolean }) => ({
 
 type StoredSession = ReturnType<typeof session> & { verificationHash?: string; expiry?: number }
 
+/** The fingerprint of the row the page showed, which every write of the switch carries. */
+const shown = (row: StoredSession) =>
+	consentFingerprint({
+		grants: row.capabilityGrants as GrantedCapabilityRecord[],
+		accounts: row.accounts,
+		consent: row.authorizationsWithoutAsking,
+	})
+
 async function mountPage(initial: StoredSession, errorHandler?: (error: unknown) => void) {
 	mocks.getDappSession.mockResolvedValue(initial)
 	const w = mount(ConnectedApp, {
@@ -170,7 +179,8 @@ const FLAGGED = (PermissionRow as unknown as { __cssModules: { $style: Record<st
 
 describe("Settings › Connected app › the act-for-you switch", () => {
 	test("the row shows the consent, with the dotted term, and its switch writes it", async () => {
-		const w = await mountPage(session([accounts(true), txListed], { broad: false }))
+		const initial = session([accounts(true), txListed], { broad: false })
+		const w = await mountPage(initial)
 		expect(w.text()).not.toContain("If you allow, it can")
 		expect(row(w).text()).toContain("Act for you in transactions you approve")
 		expect(toggle(w).attributes("aria-checked")).toBe("true")
@@ -181,19 +191,20 @@ describe("Settings › Connected app › the act-for-you switch", () => {
 		mocks.setAuthorizationsWithoutAsking.mockResolvedValueOnce(session([accounts(true), txListed]))
 		await toggle(w).trigger("click")
 		await flushPromises()
-		expect(mocks.setAuthorizationsWithoutAsking).toHaveBeenCalledWith("s1", false, false)
+		expect(mocks.setAuthorizationsWithoutAsking).toHaveBeenCalledWith("s1", false, shown(initial))
 		expect(toggle(w).attributes("aria-checked")).toBe("false")
 		expect(line(w)).toBe("You confirm each authorization first.")
 		expect(w.find('[data-testid="cap-auth-term"]').text()).toBe("authorization")
 	})
 
-	test("an On given against listed scopes carries the narrow breadth the row showed", async () => {
-		const w = await mountPage(session([accounts(true), txListed]))
+	test("an On carries the fingerprint of the row it was given against", async () => {
+		const initial = session([accounts(true), txListed])
+		const w = await mountPage(initial)
 		expect(toggle(w).attributes("aria-checked")).toBe("false")
 		mocks.setAuthorizationsWithoutAsking.mockResolvedValueOnce(session([accounts(true), txListed], { broad: false }))
 		await toggle(w).trigger("click")
 		await flushPromises()
-		expect(mocks.setAuthorizationsWithoutAsking).toHaveBeenCalledWith("s1", true, false)
+		expect(mocks.setAuthorizationsWithoutAsking).toHaveBeenCalledWith("s1", true, shown(initial))
 	})
 
 	test("absent when the app cannot ask for authorizations", async () => {
@@ -211,7 +222,8 @@ describe("Settings › Connected app › the act-for-you switch", () => {
 	test("a widening to any contract refreshes the row: Off, flagged, the broad lines, still a switch", async () => {
 		const w = await mountPage(session([accounts(true), txListed], { broad: false }))
 		expect(toggle(w).attributes("aria-checked")).toBe("true")
-		for (const notify of mocks.updated) notify(session([accounts(true), txAny], { broad: false }))
+		const widened = session([accounts(true), txAny], { broad: false })
+		for (const notify of mocks.updated) notify(widened)
 		await flushPromises()
 		expect(toggle(w).attributes("aria-checked")).toBe("false")
 		expect(row(w).classes()).toContain(FLAGGED)
@@ -220,7 +232,7 @@ describe("Settings › Connected app › the act-for-you switch", () => {
 		mocks.setAuthorizationsWithoutAsking.mockResolvedValueOnce(session([accounts(true), txAny], { broad: true }))
 		await toggle(w).trigger("click")
 		await flushPromises()
-		expect(mocks.setAuthorizationsWithoutAsking).toHaveBeenCalledWith("s1", true, true)
+		expect(mocks.setAuthorizationsWithoutAsking).toHaveBeenCalledWith("s1", true, shown(widened))
 		expect(line(w)).toBe("For any call, on any contract.")
 	})
 
@@ -232,6 +244,56 @@ describe("Settings › Connected app › the act-for-you switch", () => {
 		expect(toggle(w).attributes("aria-checked")).toBe("true")
 		expect(line(w)).toBe("Nulo signs its authorizations without asking.")
 		expect(mocks.openToast).toHaveBeenCalledWith({ kind: "error", label: "Couldn't save this setting" })
+	})
+
+	test("an account shared while the page is open is listed before an On can consent over it", async () => {
+		const first = `aztec:1:0x${"2a".repeat(32)}`
+		const second = `aztec:1:0x${"2b".repeat(32)}`
+		mocks.getNetworks.mockImplementation(async (id: number) => [{ chainId: id }])
+		mocks.getAccount.mockImplementation(async (_profileId: string, id: number, at: string) => ({
+			chainId: id,
+			address: at,
+			name: "Main",
+		}))
+		const w = await mountPage({ ...session([accounts(true), txListed]), accounts: [first] })
+		let release = () => {}
+		mocks.getAccount.mockImplementation(
+			(_profileId: string, id: number, at: string) =>
+				new Promise((resolve) => {
+					release = () => resolve({ chainId: id, address: at, name: "Main" })
+				}),
+		)
+		const shared = { ...session([accounts(true), txListed]), accounts: [first, second] }
+		mocks.getDappSession.mockResolvedValue(shared)
+		for (const notify of mocks.updated) notify(shared)
+		await flushPromises()
+
+		// Still reading the shared account: the On names only the account listed, so the row refuses it.
+		mocks.setAuthorizationsWithoutAsking.mockRejectedValueOnce(new Error("The app's permissions changed since they were shown"))
+		await toggle(w).trigger("click")
+		await flushPromises()
+		expect(mocks.setAuthorizationsWithoutAsking).toHaveBeenLastCalledWith("s1", true, shown({ ...shared, accounts: [first] }))
+
+		for (const _read of [first, second]) {
+			release()
+			await flushPromises()
+		}
+		expect(w.findAll('[data-testid="connected-app-account-row"]')).toHaveLength(2)
+		mocks.setAuthorizationsWithoutAsking.mockResolvedValueOnce({ ...shared, authorizationsWithoutAsking: { broad: false } })
+		await toggle(w).trigger("click")
+		await flushPromises()
+		expect(mocks.setAuthorizationsWithoutAsking).toHaveBeenLastCalledWith("s1", true, shown(shared))
+	})
+
+	test("a write refused because the row moved re-reads it, so the switch shows the row as it is", async () => {
+		const w = await mountPage(session([accounts(true), txListed], { broad: false }))
+		const moved = session([accounts(true), txAny], { broad: false })
+		mocks.getDappSession.mockResolvedValue(moved)
+		mocks.setAuthorizationsWithoutAsking.mockRejectedValueOnce(new Error("The app's permissions changed since they were shown"))
+		await toggle(w).trigger("click")
+		await flushPromises()
+		expect(toggle(w).attributes("aria-checked")).toBe("false")
+		expect(line(w)).toBe("You confirm each authorization first. Off because it listed any contract.")
 	})
 })
 

@@ -9,8 +9,8 @@
  *     non-thrower; a locked wallet must decline auto-approve, NOT throw — this
  *     site was EXCLUDED from the sweep and must stay silent).
  */
-import { CapabilityNotGrantedError, ValidationError } from "@nulo/extension-messaging/errors"
-import { authorizationsEffective, projectKnownCapability } from "@nulo/wallet-bridge"
+import { CapabilityNotGrantedError, PermissionsFullError, ValidationError } from "@nulo/extension-messaging/errors"
+import { authorizationsEffective, consentFingerprint, GRANTS_CEILING_BYTES, grantsBytes, projectKnownCapability } from "@nulo/wallet-bridge"
 import { EventHandler } from "@nulo/wallet-core/utils"
 import { FakeBrowserApi } from "@nulo/wallet-core/testing"
 import { ServiceCollection } from "@/wallet/base"
@@ -265,12 +265,11 @@ test("addDappSession: the session expires DAPP_SESSION_DAYS days after the Allow
 })
 
 describe("applyCapabilityDecision requiresGrant", () => {
-	const accountsGrant = { capability: { type: "accounts" as const, canGet: true, canCreateAuthWit: false, accounts: [] }, grantedAt: 1 }
-	const widen = (requiresGrant?: string[]) => ({
+	const accountsGrant = { type: "accounts" as const, canGet: true, canCreateAuthWit: false }
+	const widen = (requiresGrant?: string[]): CapabilityDecision => ({
 		addAccounts: ["aztec:1:0xbb"],
 		aliasPatch: { "aztec:1:0xbb": "second" },
-		grantRecords: [],
-		replaceTypes: [],
+		additions: [],
 		approvedTypes: ["accounts"],
 		rejectedTypes: [],
 		...(requiresGrant ? { requiresGrant } : {}),
@@ -283,8 +282,7 @@ describe("applyCapabilityDecision requiresGrant", () => {
 		await svc.applyCapabilityDecision(session!.id, {
 			addAccounts: ["aztec:1:0xaa"],
 			aliasPatch: {},
-			grantRecords: [accountsGrant as never],
-			replaceTypes: [],
+			additions: [accountsGrant],
 			approvedTypes: ["accounts"],
 			rejectedTypes: [],
 		})
@@ -307,20 +305,25 @@ describe("applyCapabilityDecision requiresGrant", () => {
 	})
 })
 
+/** The consent fingerprint of `row` as it is stored, the one a window or Settings would show. */
+const shownOf = (row: DappSession) =>
+	consentFingerprint({ grants: row.capabilityGrants ?? [], accounts: row.accounts, consent: row.authorizationsWithoutAsking })
+
 describe("stored grants are read and written through the projection", () => {
 	const authWit = { capability: { type: "accounts", canGet: true, canCreateAuthWit: true }, grantedAt: 1 }
 	const sendAny = { capability: { type: "transaction", scope: "*", extra: 1 }, grantedAt: 2 }
 	const sendAnyProjected = { capability: { type: "transaction", scope: "*" }, grantedAt: 2 }
 	const noCapability: [string, unknown] = ["a record with no capability", { grantedAt: 1 }]
 	const unprojectable: [string, unknown] = ["a transaction grant with no scope", { capability: { type: "transaction" }, grantedAt: 1 }]
-	const replaceSends = (grantRecords: unknown[]): CapabilityDecision => ({
+	const addSends = (additions: unknown[]): CapabilityDecision => ({
 		addAccounts: [],
 		aliasPatch: {},
-		grantRecords: grantRecords as GrantedCapabilityRecord[],
-		replaceTypes: ["transaction"],
+		additions,
 		approvedTypes: ["transaction"],
 		rejectedTypes: [],
 	})
+	/** A record as an addition: its capability, or the record itself when it has none. */
+	const asAddition = (record: unknown) => (record as { capability?: unknown })?.capability ?? record
 
 	async function holding(grants: unknown[]) {
 		const made = await makeService()
@@ -337,7 +340,7 @@ describe("stored grants are read and written through the projection", () => {
 			const { svc, id, raw } = await holding([authWit])
 			const before = await raw()
 			await expect(svc.setCapabilityGrants(id, [record as never])).rejects.toBeInstanceOf(ValidationError)
-			await expect(svc.applyCapabilityDecision(id, replaceSends([record]))).rejects.toBeInstanceOf(ValidationError)
+			await expect(svc.applyCapabilityDecision(id, addSends([asAddition(record)]))).rejects.toBeInstanceOf(ValidationError)
 			expect(await raw()).toBe(before)
 		},
 	)
@@ -345,7 +348,8 @@ describe("stored grants are read and written through the projection", () => {
 	test("a writer stores the projection of a well-formed record", async () => {
 		const { svc, id } = await holding([authWit])
 		expect((await svc.setCapabilityGrants(id, [sendAny as never])).capabilityGrants).toEqual([sendAnyProjected])
-		expect((await svc.applyCapabilityDecision(id, replaceSends([sendAny]))).capabilityGrants).toEqual([sendAnyProjected])
+		const decided = await svc.applyCapabilityDecision(id, addSends([sendAny.capability]))
+		expect(decided.capabilityGrants?.map((g) => g.capability)).toEqual([sendAnyProjected.capability])
 	})
 
 	test.each([noCapability, unprojectable])(
@@ -353,19 +357,20 @@ describe("stored grants are read and written through the projection", () => {
 		async (_name, record) => {
 			const { svc, id, raw } = await holding([authWit, sendAny, record])
 			const before = await raw()
-			await expect(svc.setAuthorizationsWithoutAsking(id, true, true)).rejects.toBeInstanceOf(ValidationError)
-			await expect(svc.applyCapabilityDecision(id, replaceSends([]))).rejects.toBeInstanceOf(ValidationError)
+			await expect(svc.setAuthorizationsWithoutAsking(id, true, "shown")).rejects.toBeInstanceOf(ValidationError)
+			await expect(svc.applyCapabilityDecision(id, addSends([]))).rejects.toBeInstanceOf(ValidationError)
 			await expect(svc.getCapabilityGrants(id)).rejects.toBeInstanceOf(ValidationError)
 			expect(await raw()).toBe(before)
-			await expect(svc.setAuthorizationsWithoutAsking(id, false, false)).resolves.toMatchObject({ id })
+			await expect(svc.setAuthorizationsWithoutAsking(id, false, "shown")).resolves.toMatchObject({ id })
 		},
 	)
 
 	test("the same reads succeed on a well-formed row and answer the projection", async () => {
 		const { svc, id } = await holding([authWit, sendAny])
 		expect(await svc.getCapabilityGrants(id)).toEqual([authWit, sendAnyProjected])
-		expect((await svc.setAuthorizationsWithoutAsking(id, true, true)).authorizationsWithoutAsking).toEqual({ broad: true })
-		expect((await svc.applyCapabilityDecision(id, replaceSends([]))).capabilityGrants).toEqual([authWit])
+		const shown = shownOf(await svc.getDappSession(id))
+		expect((await svc.setAuthorizationsWithoutAsking(id, true, shown)).authorizationsWithoutAsking).toEqual({ broad: true })
+		expect((await svc.applyCapabilityDecision(id, addSends([]))).capabilityGrants).toEqual([authWit, sendAnyProjected])
 	})
 })
 
@@ -388,21 +393,22 @@ describe("tryGetDappSessionByOriginAndChain anchoring", () => {
 
 describe("the authorizations consent", () => {
 	const A = `0x${"0a".repeat(32)}`
+	const B = `0x${"0b".repeat(32)}`
 	const grant = (capability: Record<string, unknown>) => ({ capability, grantedAt: 1 }) as GrantedCapabilityRecord
 	const withAuthWit = grant({ type: "accounts", canGet: true, canCreateAuthWit: true })
 	const withoutAuthWit = grant({ type: "accounts", canGet: true, canCreateAuthWit: false })
 	const listed = grant({ type: "transaction", scope: [{ contract: A, function: "transfer" }] })
 	const anyContract = grant({ type: "transaction", scope: "*" })
+	const onB = { type: "transaction", scope: [{ contract: B, function: "bid" }] }
 	const decision = (patch: Partial<CapabilityDecision> = {}): CapabilityDecision => ({
 		addAccounts: [],
 		aliasPatch: {},
-		grantRecords: [],
-		replaceTypes: [],
+		additions: [],
 		approvedTypes: [],
 		rejectedTypes: [],
 		...patch,
 	})
-	const widenToAnyContract = decision({ grantRecords: [anyContract], replaceTypes: ["transaction"], approvedTypes: ["transaction"] })
+	const widenToAnyContract = decision({ additions: [anyContract.capability], approvedTypes: ["transaction"] })
 	const effective = (row: DappSession) =>
 		authorizationsEffective(
 			row.authorizationsWithoutAsking,
@@ -413,53 +419,117 @@ describe("the authorizations consent", () => {
 		const made = await makeService()
 		await made.service.addDappSession({ url: "https://dapp.example" } as never, [], [], 0 as never, "1", "p1")
 		const id = (await made.service.tryGetDappSessionByOriginAndChain("https://dapp.example", "1", "p1"))?.id as string
-		await made.service.setCapabilityGrants(id, grants)
-		if (consent) await made.service.applyCapabilityDecision(id, decision({ authorizations: consent }))
-		return { ...made, svc: made.service, id }
+		const row = await made.service.setCapabilityGrants(id, grants)
+		if (consent) await made.service.applyCapabilityDecision(id, decision({ authorizations: consent, fingerprint: shownOf(row) }))
+		const shown = shownOf(await made.service.getDappSession(id))
+		return { ...made, svc: made.service, id, shown }
 	}
 
-	test("a decision's object sets the consent, null deletes it and absent keeps it", async () => {
-		const { svc, id } = await holding([withAuthWit, listed])
-		expect((await svc.applyCapabilityDecision(id, decision({ authorizations: { broad: false } }))).authorizationsWithoutAsking).toEqual(
-			{
-				broad: false,
-			},
-		)
+	test("an On is stored against the row it was shown on; null deletes it; a decision adding nothing keeps it", async () => {
+		const { svc, id, shown } = await holding([withAuthWit, listed])
+		const on = await svc.applyCapabilityDecision(id, decision({ authorizations: { broad: false }, fingerprint: shown }))
+		expect(on.authorizationsWithoutAsking).toEqual({ broad: false })
 		expect((await svc.getDappSession(id)).authorizationsWithoutAsking).toEqual({ broad: false })
 		expect((await svc.applyCapabilityDecision(id, decision())).authorizationsWithoutAsking).toEqual({ broad: false })
 		expect((await svc.applyCapabilityDecision(id, decision({ authorizations: null }))).authorizationsWithoutAsking).toBeUndefined()
 	})
 
-	test("a decision leaving the accounts grant without canCreateAuthWit deletes the consent", async () => {
+	test("an On without the fingerprint of the row it was shown on stores asking", async () => {
+		const { svc, id } = await holding([withAuthWit, listed])
+		expect(
+			(await svc.applyCapabilityDecision(id, decision({ authorizations: { broad: false } }))).authorizationsWithoutAsking,
+		).toBeUndefined()
+		const stale = decision({ authorizations: { broad: false }, fingerprint: "another row" })
+		expect((await svc.applyCapabilityDecision(id, stale)).authorizationsWithoutAsking).toBeUndefined()
+	})
+
+	test("a request without canCreateAuthWit adds nothing to it: the flag and the consent stay", async () => {
 		const { svc, id } = await holding([withAuthWit, listed], { broad: false })
 		const next = await svc.applyCapabilityDecision(
 			id,
-			decision({ grantRecords: [withoutAuthWit], replaceTypes: ["accounts"], approvedTypes: ["accounts"] }),
+			decision({ additions: [withoutAuthWit.capability], approvedTypes: ["accounts"] }),
 		)
-		expect(next.authorizationsWithoutAsking).toBeUndefined()
+		expect(next.capabilityGrants?.[0]?.capability).toEqual(withAuthWit.capability)
+		expect(next.authorizationsWithoutAsking).toEqual({ broad: false })
 	})
 
 	test("a consent the decision cannot read is refused before any write", async () => {
-		const { svc, id } = await holding([withAuthWit, listed])
-		const malformed = decision({ addAccounts: ["aztec:1:0xaa"], authorizations: { broad: "yes" } as never })
+		const { svc, id, shown } = await holding([withAuthWit, listed])
+		const malformed = decision({ addAccounts: ["aztec:1:0xaa"], authorizations: { broad: "yes" } as never, fingerprint: shown })
 		await expect(svc.applyCapabilityDecision(id, malformed)).rejects.toBeInstanceOf(ValidationError)
 		const row = await svc.getDappSession(id)
 		expect(row.accounts).toEqual([])
 		expect(row.authorizationsWithoutAsking).toBeUndefined()
 	})
 
-	test.each([
-		["the narrow On lands last", true],
-		["the broad widening lands last", false],
-	])("a narrow On and a concurrent widening to any contract read as ask: %s", async (_name, onLast) => {
+	test("two decisions against one snapshot both add what their windows showed", async () => {
 		const { svc, id } = await holding([withAuthWit, listed])
-		const narrowOn = decision({ authorizations: { broad: false }, requiresGrant: ["accounts"] })
-		const [first, second] = onLast ? [widenToAnyContract, narrowOn] : [narrowOn, widenToAnyContract]
-		await svc.applyCapabilityDecision(id, first)
-		const row = await svc.applyCapabilityDecision(id, second)
-		expect(row.authorizationsWithoutAsking).toEqual({ broad: false })
+		await svc.applyCapabilityDecision(id, decision({ additions: [onB], approvedTypes: ["transaction"] }))
+		const other = { type: "transaction", scope: [{ contract: A, function: "claim" }] }
+		const row = await svc.applyCapabilityDecision(id, decision({ additions: [other], approvedTypes: ["transaction"] }))
+		expect(row.capabilityGrants?.map((g) => g.capability)).toEqual(
+			expect.arrayContaining([withAuthWit.capability, listed.capability, onB, other]),
+		)
+		expect(row.capabilityGrants).toHaveLength(4)
+	})
+
+	test.each([
+		["the On lands first", true],
+		["the widening lands first", false],
+	])("an On and a concurrent widening, both from one snapshot, leave asking: %s", async (_name, onFirst) => {
+		const { svc, id, shown } = await holding([withAuthWit, listed])
+		const on = decision({ authorizations: { broad: false }, fingerprint: shown, requiresGrant: ["accounts"] })
+		const widen = decision({ ...widenToAnyContract, fingerprint: shown })
+		for (const next of onFirst ? [on, widen] : [widen, on]) await svc.applyCapabilityDecision(id, next)
+		const row = await svc.getDappSession(id)
+		expect(row.authorizationsWithoutAsking).toBeUndefined()
 		expect(effective(row)).toBe(false)
 	})
+
+	test.each([
+		["the share lands first", true],
+		["the new call lands first", false],
+	])("an account shared in one window and a call added with the row On in another leave asking: %s", async (_name, shareFirst) => {
+		const { svc, id, shown } = await holding([withAuthWit, listed], { broad: false })
+		const share = decision({ addAccounts: ["aztec:1:0xbb"], approvedTypes: ["accounts"], fingerprint: shown })
+		const call = decision({ additions: [onB], approvedTypes: ["transaction"], authorizations: { broad: false }, fingerprint: shown })
+		for (const next of shareFirst ? [share, call] : [call, share]) await svc.applyCapabilityDecision(id, next)
+		expect((await svc.getDappSession(id)).authorizationsWithoutAsking).toBeUndefined()
+	})
+
+	test("a new call beside an accounts capability, with no switch shown, returns the app to asking", async () => {
+		const { svc, id, shown } = await holding([withAuthWit, listed], { broad: false })
+		const row = await svc.applyCapabilityDecision(
+			id,
+			decision({
+				additions: [{ type: "accounts", canGet: true }, onB],
+				approvedTypes: ["accounts", "transaction"],
+				fingerprint: shown,
+			}),
+		)
+		expect(row.authorizationsWithoutAsking).toBeUndefined()
+	})
+
+	test.each([
+		["On", { broad: false }, true],
+		["On", { broad: false }, false],
+		["Off", null, true],
+		["Off", null, false],
+	] as const)(
+		"the switch shown %s in a window adding only canGet, beside a concurrent new call (shown first: %s)",
+		async (_name, authorizations, shownFirst) => {
+			const { svc, id, shown } = await holding([withAuthWit, listed], { broad: false })
+			const flags = decision({
+				additions: [{ type: "accounts", canGet: true }],
+				approvedTypes: ["accounts"],
+				authorizations,
+				fingerprint: shown,
+			})
+			const call = decision({ additions: [onB], approvedTypes: ["transaction"], fingerprint: shown })
+			for (const next of shownFirst ? [flags, call] : [call, flags]) await svc.applyCapabilityDecision(id, next)
+			expect((await svc.getDappSession(id)).authorizationsWithoutAsking).toBeUndefined()
+		},
+	)
 
 	test("a widening to any contract through setCapabilityGrants reads as ask", async () => {
 		const { svc, id } = await holding([withAuthWit, listed], { broad: false })
@@ -467,18 +537,20 @@ describe("the authorizations consent", () => {
 		expect(effective(await svc.setCapabilityGrants(id, [withAuthWit, anyContract]))).toBe(false)
 	})
 
-	test("an explicit broad On survives an unrelated decision", async () => {
+	test("an explicit broad On survives a decision that adds no call and no signer", async () => {
 		const { svc, id } = await holding([withAuthWit, anyContract], { broad: true })
-		const data = grant({ type: "data", addressBook: true })
-		const row = await svc.applyCapabilityDecision(id, decision({ grantRecords: [data], approvedTypes: ["data"] }))
+		const row = await svc.applyCapabilityDecision(
+			id,
+			decision({ additions: [{ type: "data", addressBook: true }], approvedTypes: ["data"] }),
+		)
 		expect(row.authorizationsWithoutAsking).toEqual({ broad: true })
 		expect(effective(row)).toBe(true)
 	})
 
 	test("a consent given against an accounts grant revoked meanwhile is refused", async () => {
-		const { svc, id } = await holding([withAuthWit, listed])
+		const { svc, id, shown } = await holding([withAuthWit, listed])
 		await svc.setCapabilityGrants(id, [listed])
-		const late = decision({ authorizations: { broad: false }, requiresGrant: ["accounts"] })
+		const late = decision({ authorizations: { broad: false }, fingerprint: shown, requiresGrant: ["accounts"] })
 		await expect(svc.applyCapabilityDecision(id, late)).rejects.toBeInstanceOf(CapabilityNotGrantedError)
 		expect((await svc.getDappSession(id)).authorizationsWithoutAsking).toBeUndefined()
 	})
@@ -491,14 +563,16 @@ describe("the authorizations consent", () => {
 		expect(effective(regranted)).toBe(false)
 	})
 
-	test("the Settings switch stores broad only when the row and the grants both reach any contract, and emits the update", async () => {
-		const { svc, id } = await holding([withAuthWit, anyContract])
+	test("the Settings switch stores On against the row it showed, broad as its grants read, and emits the update", async () => {
+		const { svc, id, shown } = await holding([withAuthWit, anyContract])
 		const updates: DappSession[] = []
 		svc.onDappSessionUpdated.add((row) => updates.push(row))
-		expect((await svc.setAuthorizationsWithoutAsking(id, true, true)).authorizationsWithoutAsking).toEqual({ broad: true })
-		await svc.setCapabilityGrants(id, [withAuthWit, listed])
-		expect((await svc.setAuthorizationsWithoutAsking(id, true, true)).authorizationsWithoutAsking).toEqual({ broad: false })
-		expect((await svc.setAuthorizationsWithoutAsking(id, false, false)).authorizationsWithoutAsking).toBeUndefined()
+		expect((await svc.setAuthorizationsWithoutAsking(id, true, shown)).authorizationsWithoutAsking).toEqual({ broad: true })
+		const narrowed = await svc.setCapabilityGrants(id, [withAuthWit, listed])
+		expect((await svc.setAuthorizationsWithoutAsking(id, true, shownOf(narrowed))).authorizationsWithoutAsking).toEqual({
+			broad: false,
+		})
+		expect((await svc.setAuthorizationsWithoutAsking(id, false, "any")).authorizationsWithoutAsking).toBeUndefined()
 		expect(updates.map((row) => row.authorizationsWithoutAsking)).toEqual([
 			{ broad: true },
 			{ broad: true },
@@ -507,38 +581,34 @@ describe("the authorizations consent", () => {
 		])
 	})
 
-	test("the Settings switch refuses On without canCreateAuthWit and a non-boolean; Off always succeeds", async () => {
-		const { svc, id } = await holding([withoutAuthWit, listed])
-		await expect(svc.setAuthorizationsWithoutAsking(id, true, false)).rejects.toBeInstanceOf(CapabilityNotGrantedError)
-		await expect(svc.setAuthorizationsWithoutAsking(id, "true" as never, false)).rejects.toBeInstanceOf(ValidationError)
-		await expect(svc.setAuthorizationsWithoutAsking(id, true, "yes" as never)).rejects.toBeInstanceOf(ValidationError)
+	test("the Settings switch refuses On without canCreateAuthWit, a malformed argument, and a row that moved; Off always succeeds", async () => {
+		const { svc, id, shown } = await holding([withoutAuthWit, listed])
+		await expect(svc.setAuthorizationsWithoutAsking(id, true, shown)).rejects.toBeInstanceOf(CapabilityNotGrantedError)
+		await expect(svc.setAuthorizationsWithoutAsking(id, "true" as never, shown)).rejects.toBeInstanceOf(ValidationError)
+		await expect(svc.setAuthorizationsWithoutAsking(id, true, true as never)).rejects.toBeInstanceOf(ValidationError)
+		await svc.setCapabilityGrants(id, [withAuthWit, listed])
+		await expect(svc.setAuthorizationsWithoutAsking(id, true, shown)).rejects.toBeInstanceOf(ValidationError)
 		expect((await svc.getDappSession(id)).authorizationsWithoutAsking).toBeUndefined()
-		expect((await svc.setAuthorizationsWithoutAsking(id, false, false)).authorizationsWithoutAsking).toBeUndefined()
+		expect((await svc.setAuthorizationsWithoutAsking(id, false, shown)).authorizationsWithoutAsking).toBeUndefined()
 		await svc.setCapabilityGrants(id, [])
-		await expect(svc.setAuthorizationsWithoutAsking(id, false, false)).resolves.toMatchObject({ id })
-	})
-
-	test("a Settings On given against listed scopes, landing after a widening to any contract, stores narrow and asks", async () => {
-		const { svc, id } = await holding([withAuthWit, listed])
-		await svc.applyCapabilityDecision(id, widenToAnyContract)
-		const row = await svc.setAuthorizationsWithoutAsking(id, true, false)
-		expect(row.authorizationsWithoutAsking).toEqual({ broad: false })
-		expect(effective(row)).toBe(false)
+		await expect(svc.setAuthorizationsWithoutAsking(id, false, shown)).resolves.toMatchObject({ id })
 	})
 
 	test.each([
-		["a decision, then Settings", "settings"],
-		["Settings, then a decision", "decision"],
-	])("a Settings write and a window decision leave the later one: %s", async (_name, last) => {
-		const { svc, id } = await holding([withAuthWit, anyContract])
-		const stale = decision({ authorizations: { broad: false }, requiresGrant: ["accounts"] })
-		const writes =
-			last === "settings"
-				? [svc.applyCapabilityDecision(id, stale), svc.setAuthorizationsWithoutAsking(id, true, true)]
-				: [svc.setAuthorizationsWithoutAsking(id, true, true), svc.applyCapabilityDecision(id, stale)]
-		await Promise.all(writes)
-		const expected = last === "settings" ? { broad: true } : { broad: false }
-		expect((await svc.getDappSession(id)).authorizationsWithoutAsking).toEqual(expected)
+		["a window On, then Settings On", "settings"],
+		["Settings On, then a window On", "decision"],
+	])("a Settings write and a window decision from one row: the later one finds it moved (%s)", async (_name, last) => {
+		const { svc, id, shown } = await holding([withAuthWit, anyContract])
+		const windowOn = decision({ authorizations: { broad: true }, fingerprint: shown, requiresGrant: ["accounts"] })
+		if (last === "settings") {
+			await svc.applyCapabilityDecision(id, windowOn)
+			await expect(svc.setAuthorizationsWithoutAsking(id, true, shown)).rejects.toBeInstanceOf(ValidationError)
+			expect((await svc.getDappSession(id)).authorizationsWithoutAsking).toEqual({ broad: true })
+		} else {
+			await svc.setAuthorizationsWithoutAsking(id, true, shown)
+			await svc.applyCapabilityDecision(id, windowOn)
+			expect((await svc.getDappSession(id)).authorizationsWithoutAsking).toBeUndefined()
+		}
 	})
 
 	test("a tampered consent fails the MAC and the row is dropped", async () => {
@@ -559,20 +629,86 @@ describe("the authorizations consent", () => {
 		})
 	})
 
-	test("a projected grant verifies its MAC after a round trip", async () => {
+	test("a joined row verifies its MAC after a round trip", async () => {
 		const { svc, id, browserApi } = await holding([withAuthWit])
-		const projected = [
+		const additions = [
 			{ type: "contracts", contracts: [`0x${"0aBc".repeat(16)}`], canRegister: true, extra: 1 },
 			{ type: "simulation", transactions: { scope: [{ contract: "*", function: "transfer" }] }, utilities: { scope: "*" } },
-		].map((cap) => grant(projectKnownCapability(cap) as Record<string, unknown>))
-		await svc.applyCapabilityDecision(id, decision({ grantRecords: projected, approvedTypes: ["contracts", "simulation"] }))
+		].map((cap) => projectKnownCapability(cap))
+		const written = await svc.applyCapabilityDecision(id, decision({ additions, approvedTypes: ["contracts", "simulation"] }))
 		const reader = new DappSessionService(new LoggerStore(new ConfigStore()), browserApi)
 		const collection = new ServiceCollection()
 		collection.add(makeProfileStub(await rowKeysOf("p1", "p2", "p2-own")) as never)
 		collection.add(reader)
 		await collection.start()
 		const row = await reader.getDappSession(id)
-		expect(row.capabilityGrants?.slice(1)).toEqual(projected)
+		expect(row.capabilityGrants).toEqual(written.capabilityGrants)
+		expect(row.capabilityGrants).toHaveLength(4)
+	})
+})
+
+describe("the permissions ceiling", () => {
+	const fn = (i: number) => `f${String(i).padStart(4, "0")}`
+	const A = `0x${"0a".repeat(32)}`
+	const B = `0x${"0b".repeat(32)}`
+	/** One call-scope record of `count` patterns on A, about 50 bytes each. */
+	const bigScope = (count: number) => ({
+		type: "transaction",
+		scope: Array.from({ length: count }, (_, i) => ({ contract: A, function: fn(i) })),
+	})
+	const decision = (patch: Partial<CapabilityDecision>): CapabilityDecision => ({
+		addAccounts: [],
+		aliasPatch: {},
+		additions: [],
+		approvedTypes: [],
+		rejectedTypes: [],
+		...patch,
+	})
+
+	/** A row whose grants and marks hold `GRANTS_CEILING_BYTES - room` bytes. */
+	async function nearlyFull(room: number) {
+		const made = await makeService()
+		await made.service.addDappSession({ url: "https://dapp.example" } as never, [], [], 0 as never, "1", "p1")
+		const id = (await made.service.tryGetDappSessionByOriginAndChain("https://dapp.example", "1", "p1"))?.id as string
+		let count = 1
+		const sized = (n: number) => grantsBytes([{ capability: bigScope(n), grantedAt: 1 }], [])
+		while (sized(count + 1) <= GRANTS_CEILING_BYTES - room) count++
+		const row = await made.service.setCapabilityGrants(id, [{ capability: bigScope(count), grantedAt: 1 } as never])
+		return { svc: made.service, id, row }
+	}
+
+	test("a decision that would grow the grants past the ceiling is refused and writes nothing", async () => {
+		const { svc, id, row } = await nearlyFull(40)
+		const grow = decision({
+			additions: [{ type: "transaction", scope: [{ contract: B, function: "bid" }] }],
+			approvedTypes: ["transaction"],
+		})
+		await expect(svc.applyCapabilityDecision(id, grow)).rejects.toBeInstanceOf(PermissionsFullError)
+		expect((await svc.getDappSession(id)).capabilityGrants).toEqual(row.capabilityGrants)
+	})
+
+	test("a decision one record fits under the ceiling is stored", async () => {
+		const { svc, id } = await nearlyFull(200)
+		const grow = decision({
+			additions: [{ type: "transaction", scope: [{ contract: B, function: "bid" }] }],
+			approvedTypes: ["transaction"],
+		})
+		const row = await svc.applyCapabilityDecision(id, grow)
+		expect(grantsBytes(row.capabilityGrants, row.capabilityRejections)).toBeLessThanOrEqual(GRANTS_CEILING_BYTES)
+		expect(row.capabilityGrants).toHaveLength(2)
+	})
+
+	test("on a full row, a decision that changes no grant is stored and a mark that does not fit is left out", async () => {
+		const { svc, id, row } = await nearlyFull(40)
+		const held = decision({
+			additions: [{ type: "transaction", scope: [{ contract: A, function: fn(0) }] }],
+			approvedTypes: ["transaction"],
+		})
+		await expect(svc.applyCapabilityDecision(id, held)).resolves.toMatchObject({ id })
+		const declined = decision({ rejectedTypes: ["data", `x-${"é".repeat(100)}`] })
+		const after = await svc.applyCapabilityDecision(id, declined)
+		expect(after.capabilityRejections?.map((r) => r.capabilityType)).toEqual(["data"])
+		expect(after.capabilityGrants?.map((g) => g.capability)).toEqual(row.capabilityGrants?.map((g) => g.capability))
 	})
 })
 

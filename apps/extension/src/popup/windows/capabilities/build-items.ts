@@ -8,12 +8,16 @@
  */
 import {
 	type AccountsCapability,
+	addsCallsOrSigners,
 	authorizationsEffective,
 	type Capability,
+	type CapabilityParams,
+	type CapabilitySelection,
 	coversAnyContract,
 	type DataCapability,
 	dataFieldsCovered,
-	effectiveGrants,
+	foldForDisplay,
+	joinGrants,
 } from "@nulo/wallet-bridge"
 import { isKnownCapability } from "@/wallet/services/dapp-session/capability-meta"
 import {
@@ -21,7 +25,6 @@ import {
 	addressBookRow,
 	authorizationsDefault,
 	authorizationsRow,
-	consentLostOnWidening,
 	contractClassesRow,
 	contractsRow,
 	holdsCallScope,
@@ -56,6 +59,8 @@ export type CapabilityWindowParams = {
 	heldGrants: Capability[]
 	reRequested: ReadonlySet<string>
 	accountsMembershipOnly: boolean
+	/** The picker offers an account the session does not hold, so Allow may share one. */
+	offersAccount: boolean
 	consent: unknown
 	/** The dApp chain's name, which the contract-classes row names. */
 	networkName: string
@@ -63,14 +68,42 @@ export type CapabilityWindowParams = {
 	knownContracts: readonly KnownName[]
 }
 
+/** The window's inputs, from the dispatch snapshot only: the session the payload re-reads may
+ *  already hold a later Settings write. */
+export function windowParamsOf(params: CapabilityParams, networkName: string): CapabilityWindowParams {
+	const existingGrants = params.existingGrants as Capability[]
+	const granted = new Set((params.grantedAccounts ?? []).map((address) => address.toLowerCase()))
+	return {
+		delta: params.delta as Capability[],
+		existingGrants,
+		heldGrants: (params.heldGrants ?? existingGrants) as Capability[],
+		reRequested: new Set(params.reRequested ?? []),
+		accountsMembershipOnly: params.accountsMembershipOnly === true,
+		offersAccount: (params.availableAccounts ?? []).some((account) => !granted.has(account.address.toLowerCase())),
+		consent: params.authorizationsWithoutAsking,
+		networkName,
+		knownContracts: params.knownContracts ?? [],
+	}
+}
+
 export function currentLine(row: WindowRow): SubSegment[] {
 	const { entry } = row
 	return (entry.switchLabel !== undefined && !row.selected ? (entry.subOff ?? entry.subOn) : entry.subOn) ?? []
 }
 
+/** What the app holds after Allow with every row On: the held grants with the request joined in,
+ *  as the session writer joins them. */
+export function grantsAfterAllow(held: readonly Capability[], delta: readonly Capability[]): Capability[] {
+	return joinGrants(
+		held.map((capability) => ({ capability, grantedAt: 0 })),
+		delta,
+		0,
+	).map((record) => record.capability)
+}
+
 /** The new rows, then the held ones, each in the row list's order. */
 export function buildCapabilityItems(params: CapabilityWindowParams): WindowRow[] {
-	const resulting = effectiveGrants(params.heldGrants, params.delta) as Capability[]
+	const resulting = grantsAfterAllow(params.heldGrants, params.delta)
 	return [...byRowOrder(newRows(params, resulting)), ...byRowOrder(heldRows(params))]
 }
 
@@ -96,8 +129,8 @@ function newRows(params: CapabilityWindowParams, resulting: Capability[]): Windo
 		const reRequested = unknowns.some((cap) => params.reRequested.has(String(cap.type)))
 		rows.push({ entry: unknownRow(unknowns.length, { broadRequest: broad }), isNew: true, selected: false, reRequested })
 	}
-	const widened = wideningRow(params, resulting)
-	return widened ? [...rows, widened] : rows
+	const consent = consentRow(params, resulting, rows)
+	return consent ? [...rows, consent] : rows
 }
 
 /** The row a capability of a switchless type shows, whether new or held. */
@@ -131,19 +164,21 @@ function newAccountsRows(cap: AccountsCapability, params: CapabilityWindowParams
 	return [...rows, { entry, capId: "accounts", isNew: true, selected, reRequested }]
 }
 
-/** A narrow consent the request widens to any contract no longer signs silently, so its row comes
- *  back among the new ones, Off, whenever the accounts flags are not asked for again: a
- *  membership-only widening asks only which accounts. */
-function wideningRow(params: CapabilityWindowParams, resulting: Capability[]): WindowRow | undefined {
-	const flagsAsked = params.delta.some((cap) => cap.type === "accounts") && !params.accountsMembershipOnly
-	if (flagsAsked || !consentLostOnWidening(params.consent, params.heldGrants, resulting)) return undefined
-	return {
-		entry: authorizationsRow({ broad: true, noScope: false }),
-		capId: "accounts",
-		isNew: true,
-		selected: false,
-		reRequested: false,
-	}
+/**
+ * A consent that signs silently today would reach the calls, signers or accounts the request adds,
+ * so its row comes back among the new ones whenever no new row already shows it: On as the person
+ * left it, or Off when the request widens a narrow consent to any contract. Allow stores what the
+ * switch shows; a window that never showed it returns the app to asking.
+ */
+function consentRow(params: CapabilityWindowParams, resulting: Capability[], rows: readonly WindowRow[]): WindowRow | undefined {
+	if (rows.some((row) => row.entry.key === "authorizations")) return undefined
+	if (!holdsCanCreateAuthWit(params.heldGrants) || !authorizationsEffective(params.consent, params.heldGrants)) return undefined
+	const sharesAccount = params.offersAccount && params.delta.some((cap) => cap.type === "accounts")
+	if (!sharesAccount && !addsCallsOrSigners(params.heldGrants, resulting)) return undefined
+	const entry = authorizationsRow({ broad: coversAnyContract(resulting), noScope: !holdsCallScope(resulting) })
+	if (entry.switchLabel === undefined) return undefined
+	const selected = authorizationsDefault({ firstGrant: false, consent: params.consent, resulting })
+	return { entry, capId: "accounts", isNew: true, selected, reRequested: false }
 }
 
 function heldData(params: CapabilityWindowParams): DataCapability | undefined {
@@ -181,7 +216,9 @@ function newDataRows(cap: DataCapability, params: CapabilityWindowParams, broad:
  */
 function heldRows(params: CapabilityWindowParams): WindowRow[] {
 	const broad = isBroadRequest(params.heldGrants)
-	const entries = params.heldGrants.flatMap((cap) => heldEntries(cap, params, broad).map((entry) => ({ entry, capId: cap.type })))
+	const entries = foldForDisplay(params.heldGrants).flatMap((cap) =>
+		heldEntries(cap, params, broad).map((entry) => ({ entry, capId: cap.type })),
+	)
 	const rows: WindowRow[] = entries.map(({ entry, capId }) => ({
 		entry: readOnly(entry),
 		capId,
@@ -227,63 +264,54 @@ function readOnly(entry: PermissionRowEntry): PermissionRowEntry {
 export type GrantInput = {
 	rows: readonly WindowRow[]
 	delta: readonly Capability[]
-	existingGrants: readonly Capability[]
-	heldGrants: readonly Capability[]
 	/** The picker ran and at least one account is selected. */
 	accountsSelected: boolean
 }
 
 export type GrantDecision = {
-	granted: Capability[]
+	/** The delta types left On, and the data fields switched On: a selection the dispatcher reads
+	 *  against its own delta, never content. */
+	granted: CapabilitySelection[]
 	rejected: string[]
 	/** Present only when the authorizations row showed its switch. */
 	authorizationsWithoutAsking?: boolean
 }
 
 /**
- * What the window grants: switchless rows as requested, `canCreateAuthWit` as requested (Off means
- * ask, not remove), `data` rebuilt field by field, unknown types all or none. The background
- * validates and projects whatever this returns; this only decides which rows the person left on.
+ * What the window approves: a switchless row as requested, `canCreateAuthWit` as requested (Off
+ * means ask, not remove), `data` field by field, unknown types all or none. Only the selection
+ * leaves the window: the dispatcher builds what Allow adds from its own delta.
  */
 export function buildGrant(input: GrantInput): GrantDecision {
-	const deltaTypes = new Set(input.delta.map((cap) => String(cap.type)))
 	const unknownOn = input.rows.some((row) => row.entry.key === "unknown" && row.isNew && row.selected)
-	const granted: Capability[] = []
+	const granted: CapabilitySelection[] = []
 	for (const cap of input.delta) {
 		const decided = decideDeltaCap(cap, input, unknownOn)
 		if (decided) granted.push(decided)
 	}
-	// An echo of a type the request also asks for would count as approving it.
-	granted.push(...input.existingGrants.filter((cap) => !deltaTypes.has(String(cap.type))))
-	const grantedTypes = new Set(granted.map((cap) => String(cap.type)))
+	const grantedTypes = new Set(granted.map((entry) => entry.type))
 	const authorizations = input.rows.find((row) => row.isNew && row.entry.key === "authorizations" && row.entry.switchLabel !== undefined)
 	return {
 		granted,
-		rejected: [...deltaTypes].filter((type) => !grantedTypes.has(type)),
+		rejected: [...new Set(input.delta.map((cap) => String(cap.type)))].filter((type) => !grantedTypes.has(type)),
 		...(authorizations ? { authorizationsWithoutAsking: authorizations.selected } : {}),
 	}
 }
 
-function decideDeltaCap(cap: Capability, input: GrantInput, unknownOn: boolean): Capability | undefined {
-	if (!isKnownCapability(cap.type)) return unknownOn ? cap : undefined
-	if (cap.type === "accounts") return input.accountsSelected ? cap : undefined
-	if (cap.type === "data") return dataGrant(cap, input)
-	return cap
+function decideDeltaCap(cap: Capability, input: GrantInput, unknownOn: boolean): CapabilitySelection | undefined {
+	const type = String(cap.type)
+	if (!isKnownCapability(type)) return unknownOn ? { type } : undefined
+	if (cap.type === "accounts") return input.accountsSelected ? { type } : undefined
+	if (cap.type === "data") return dataSelection(input)
+	return { type }
 }
 
-/**
- * A new data row switched On takes the requested field; one left Off, and a row the held record
- * already gives, keep the held field. With every new row Off the type is rejected, which keeps the
- * whole held record, and a record giving neither field is never sent.
- */
-function dataGrant(cap: DataCapability, input: GrantInput): DataCapability | undefined {
-	const held = input.heldGrants.find((grant): grant is DataCapability => grant.type === "data")
-	const row = (key: RowKey) => input.rows.find((candidate) => candidate.entry.key === key && candidate.isNew)
-	const book = row("address-book")
-	const events = row("private-events")
-	if (!book?.selected && !events?.selected) return undefined
-	const addressBook = book?.selected ? cap.addressBook : held?.addressBook
-	const privateEvents = events?.selected ? cap.privateEvents : held?.privateEvents
-	if (addressBook !== true && privateEvents === undefined) return undefined
-	return { type: "data", ...(addressBook === true ? { addressBook: true } : {}), ...(privateEvents ? { privateEvents } : {}) }
+/** The new data rows switched On; with none On the type is rejected, which keeps the whole held
+ *  record. A row the held record already gives is not new and adds nothing. */
+function dataSelection(input: GrantInput): CapabilitySelection | undefined {
+	const on = (key: RowKey) => input.rows.some((row) => row.entry.key === key && row.isNew && row.selected)
+	const addressBook = on("address-book")
+	const privateEvents = on("private-events")
+	if (!addressBook && !privateEvents) return undefined
+	return { type: "data", ...(addressBook ? { addressBook: true } : {}), ...(privateEvents ? { privateEvents: true } : {}) }
 }

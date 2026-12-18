@@ -17,7 +17,7 @@ import { sameFieldAddress } from "./field-address"
 // The method→checker map is DERIVED from the method-descriptors registry (the
 // single source of truth) — no longer a hand-maintained literal here.
 import { METHOD_SCOPE_CHECKER, type MethodName } from "./method-descriptors"
-import { everyCallListsScope, grantsOfType, type WireCall } from "./method-scope-checkers"
+import { everyCallListsScopes, grantsOfType, type WireCall } from "./method-scope-checkers"
 import { type AccountScopeField, scopeViolation } from "./scope-violation"
 
 // ── Session-account-scope helper ──────────────────────────────────────
@@ -46,21 +46,20 @@ const KEYED_SCOPE_RULES: Partial<Record<MethodName, KeyedScopeRule>> = {
 
 /**
  * Every entry of a dApp-supplied account list must be one of the session's approved accounts, or
- * one `admitsKeyed` admits: PXE exposes private state for each, so an unchecked list widens one
- * granted account into many. A field that is absent or not an array passes.
+ * among the entries `admitsKeyed` admits together: PXE exposes private state for each, so an
+ * unchecked list widens one granted account into many. A field that is absent or not an array passes.
  */
 function validateAccountScopes(
 	scopeField: unknown,
 	sessionAccounts: Set<string>,
 	method: MethodName,
 	field: AccountScopeField,
-	admitsKeyed: (entry: string) => boolean = () => false,
+	admitsKeyed: (entries: string[]) => boolean = () => false,
 ): void {
 	if (!Array.isArray(scopeField)) return
-	for (const entry of scopeField) {
-		if (!sessionAccounts.has(String(entry)) && !admitsKeyed(String(entry))) {
-			throw scopeViolation(`Scope violation: ${method}.${field} entry not in session's approved accounts`)
-		}
+	const outside = scopeField.map(String).filter((entry) => !sessionAccounts.has(entry))
+	if (outside.length > 0 && !admitsKeyed(outside)) {
+		throw scopeViolation(`Scope violation: ${method}.${field} entry not in session's approved accounts`)
 	}
 }
 
@@ -103,10 +102,11 @@ export function enforceScope(methodName: string, args: unknown[], grants: Grante
  * dispatcher) decides how to handle missing sessions; this function just
  * fails closed.
  *
- * `keyed` holds the contracts the app registered with their own secret key on this chain. Such a
- * contract passes in the method's one keyed scope field only when a single granted scope gives
- * every call a pattern listing it: the person approved that pattern, and the app supplied the key,
- * so neither another app's keys nor the person's other accounts pass.
+ * `keyed` holds the contracts the app registered with their own secret key on this chain. Such
+ * contracts pass in the method's one keyed scope field only when a single granted scope, one
+ * window's approval, gives every call a pattern listing each of them: the person approved those
+ * patterns together, and the app supplied the keys, so neither another app's keys, the person's
+ * other accounts nor two windows' lists combined pass.
  */
 export function enforceScopeWithSession(
 	methodName: MethodName,
@@ -122,9 +122,9 @@ export function enforceScopeWithSession(
 	const rule = Object.hasOwn(KEYED_SCOPE_RULES, methodName) ? KEYED_SCOPE_RULES[methodName] : undefined
 	const admitsKeyed = (field: AccountScopeField) =>
 		rule !== undefined && `opts.${rule.option}` === field
-			? (entry: string) =>
-					keyed.some((address) => sameFieldAddress(address, entry)) &&
-					everyCallListsScope(rule.calls(args), rule.scopes(grants), entry)
+			? (entries: string[]) =>
+					entries.every((entry) => keyed.some((address) => sameFieldAddress(address, entry))) &&
+					everyCallListsScopes(rule.calls(args), rule.scopes(grants), entries)
 			: undefined
 
 	validateAccountScopes(exec?.scopes, sessionAccounts, methodName, "exec.scopes")

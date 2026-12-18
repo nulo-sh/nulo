@@ -202,12 +202,13 @@ with an `item`-only and an empty signer list; then `bun run baseline:storage -- 
 appends a stamp with `names: []` and the pin it prints is added. The golden is what makes the stamp:
 without it `propose` returns `unchanged`. The reason: "rows stored before hold at most one record per
 type, which every checker, the join and `admits` read as they read any set of records; they are
-normalised only when a decision next writes the row".
+normalised only when a decision next changes the row's grants".
 
 No migration (a sealed, authenticated shape takes none) and no unlock conversion: nothing changes on
 read. An old row (a combined simulation, an aliased accounts list, upper-case addresses, `[{*, *}]`) is
 a valid input to every checker, the join and `admits`, not yet in normal form; the writer normalises it
-through `storage.set`, which re-MACs and re-seals. The fingerprint and `admits` read the in-memory
+through `storage.set`, which re-MACs and re-seals, when a decision changes its grants. A decision that
+changes none keeps the records as stored, since normalising an older row can grow it past the ceiling. The fingerprint and `admits` read the in-memory
 normal form (`joinGrants(held, [])`), so a write that only normalises a row moves no fingerprint.
 Enforcement reads an old row as today (with one record per type, same-record and per-address keyed
 admission coincide); coverage changes as settled (a held `[{*, *}]` covers `'*'`, D4's containment).

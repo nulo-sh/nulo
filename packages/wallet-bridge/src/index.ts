@@ -15,6 +15,7 @@ export * from "./caip"
 export { isAuthRegistry } from "./auth-registry"
 export * from "./capabilities"
 export * from "./capability-map"
+export { applyCapabilityDecisionTo, type DecidedRow, type DecisionRow, holdsCanCreateAuthWit } from "./capability-decision"
 export * from "./dapp-interaction-protocol"
 export * from "./decoded-call"
 export * from "./discovery-queue"
@@ -24,9 +25,19 @@ export * from "./fee"
 export * from "./fee-payer"
 export * from "./field-address"
 export {
+	addsCallsOrSigners,
+	admits,
+	consentFingerprint,
+	coversRequest,
+	foldForDisplay,
+	GRANTS_CEILING_BYTES,
+	grantsBytes,
+	grantsChanged,
+	joinGrants,
+} from "./grant-join"
+export {
 	authorizationsEffective,
 	coversAnyContract,
-	effectiveGrants,
 	isAnyContractScope,
 	readConsent,
 } from "./method-scope-checkers"
