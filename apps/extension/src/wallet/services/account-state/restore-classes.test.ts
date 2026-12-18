@@ -101,6 +101,7 @@ describe("AccountStateService.restore, contract code", () => {
 		registerSender: ReturnType<typeof vi.fn>
 		registerContract: ReturnType<typeof vi.fn<(info: { chainId: number }, contract: Registration) => Promise<void>>>
 		getContractArtifact: ReturnType<typeof vi.fn>
+		getListedClassState: ReturnType<typeof vi.fn>
 	}
 	const registrations = () =>
 		pxe.registerContract.mock.calls.map(([info, c]) => [
@@ -121,6 +122,7 @@ describe("AccountStateService.restore, contract code", () => {
 			registerSender: vi.fn(async (_info: unknown, a: unknown) => a),
 			registerContract: vi.fn(async () => undefined),
 			getContractArtifact: vi.fn(async () => undefined),
+			getListedClassState: vi.fn(async () => "unlisted"),
 		}
 		;(service as unknown as { pxeService: typeof pxe }).pxeService = pxe
 	})
@@ -241,6 +243,21 @@ describe("AccountStateService.restore, contract code", () => {
 			[1, address(1), "own A"],
 			[1, address(3), null],
 		])
+	})
+
+	test("an entry with no code of a class the list names registers without code, for the PXE to write the signed copy", async () => {
+		pxe.getListedClassState.mockImplementation(async (id: string) => (id === CLASS_B ? "pending" : "unlisted"))
+		const result = await service.restore(
+			{
+				format: 2,
+				classes: [],
+				items: [{ networkId: "net-a", senders: [], contracts: [entry(1, CLASS_B), entry(2, CLASS_A)] }],
+			} as never,
+			[NET_A],
+			LIVE_FENCE,
+		)
+		expect(result[0].contracts).toEqual([{ address: address(1) }, { address: address(2), restoreError: "Contract artifact not found" }])
+		expect(registrations()).toEqual([[1, address(1), null]])
 	})
 
 	test("table entries no contract references are never hashed", async () => {

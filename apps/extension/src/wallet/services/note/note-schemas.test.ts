@@ -11,7 +11,7 @@ import { TokenContractArtifact } from "@aztec-labs/noir-contracts.js/Token"
 import WonderlandTokenJson from "@wonderland-token-artifact"
 // @ts-expect-error — vite alias
 import PrivateFPCJson from "@private-fpc-artifact"
-import { _resetNoteSchemasForTests, canonicalSlotHex, loadProductionNoteSchemas } from "@nulo/aztec-runtime/pxe"
+import { _resetNoteSchemasForTests, canonicalSlotHex, listedNoteSchemas, loadProductionNoteSchemas } from "@nulo/aztec-runtime/pxe"
 
 /** A class id stand-in from what tells the bundled artifacts apart: the two `Token`s differ in storage fields. */
 const mockClassId = vi.hoisted(
@@ -45,6 +45,15 @@ describe("canonicalSlotHex", () => {
 
 	test("handles 2-digit hex slots without re-padding", () => {
 		expect(canonicalSlotHex("0xff")).toBe("0xff")
+	})
+})
+
+describe("listedNoteSchemas", () => {
+	test("a listed token's balance-note slot is read from its storage layout; a class with no balances has no row", () => {
+		const uint = (contractName: string) => ({ noteName: "UintNote", contractName, fields: [{ name: "value", type: "u128" }] })
+		expect(listedNoteSchemas(loadContractArtifact(WonderlandTokenJson))).toEqual(new Map([["0x7", uint("Token")]]))
+		expect(listedNoteSchemas(TokenContractArtifact)).toEqual(new Map([["0x3", uint("Token")]]))
+		expect(listedNoteSchemas(NFTContractArtifact)).toBeUndefined()
 	})
 })
 

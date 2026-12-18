@@ -47,26 +47,20 @@ import {
 	type ListedClassSet,
 	ListedClassSetSchema,
 	type ListedClassState,
+	listedClassError,
 	listedClassId,
 	sameExecutedCode,
 } from "./listed-artifacts"
 import { PxeLifecycleCoordinator, StoreErasedError } from "./lifecycle-coordinator"
 import { loadProductionKnownArtifacts } from "./known-artifacts"
-import { loadProductionNoteSchemas, type NoteSchema } from "./note-schemas"
+import { listedNoteSchemas, loadProductionNoteSchemas, type NoteSchema } from "./note-schemas"
 import { type Methods, PXE_SERVICE_NAME, type PxeEvents, type RouteSnapshot } from "./spec"
 import type { ProvePhaseSink } from "./prove-phase-sink"
 import { type PrivateEventFilter, PrivateEventFilterSchema } from "@aztec-labs/aztec.js/wallet"
 import { NotesFilterSchema } from "./schemas"
 import { PXE_NOT_SYNCED_DIAGNOSTIC, withStaleAnchorRetry } from "./stale-anchor"
 import { assertScopesRegistered } from "./scope-guard"
-import {
-	ContractAssertionError,
-	ListedClassDownloadError,
-	ListedClassPendingError,
-	ListedClassUnrunnableError,
-	PxeScopeUnregisteredError,
-	UnsupportedContractClassError,
-} from "@nulo/extension-messaging/errors"
+import { ContractAssertionError, PxeScopeUnregisteredError, UnsupportedContractClassError } from "@nulo/extension-messaging/errors"
 import { SimulationError } from "@aztec-labs/stdlib/errors"
 import {
 	type PublicEventLogger,
@@ -119,18 +113,6 @@ const HASH32 = z.string().regex(HEX_32)
 /** How long a registration of a listed class waits for its pending file: under the 90 s offscreen call. */
 const LISTED_REGISTRATION_DEADLINE_MS = 45_000
 
-function listedClassError(state: ListedClassState): Error {
-	switch (state) {
-		case "pending":
-			return new ListedClassPendingError()
-		case "failed":
-			return new ListedClassDownloadError()
-		case "unrunnable":
-			return new ListedClassUnrunnableError()
-		default:
-			return new UnsupportedContractClassError()
-	}
-}
 const SendPickSchema = z.object({ txHash: HASH32, anchorHash: HASH32 }).strict()
 
 export class PxeService extends Service<Methods, PxeEvents> implements ServiceSpec<Methods, PxeEvents> {
@@ -401,6 +383,10 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 		const out: Record<string, Record<string, NoteSchema>> = {}
 		for (const [classId, slots] of schemas) {
 			out[classId] = Object.fromEntries(slots)
+		}
+		for (const [classId, artifact] of this.listed?.verifiedArtifacts() ?? []) {
+			const slots = listedNoteSchemas(artifact)
+			if (slots && !out[classId]) out[classId] = Object.fromEntries(slots)
 		}
 		return out
 	}

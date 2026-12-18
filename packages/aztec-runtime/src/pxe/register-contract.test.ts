@@ -206,6 +206,14 @@ describe("PxeService.registerContract writes a listed class's signed copy or ref
 		expect(writes).toEqual([])
 	})
 
+	test("a class the list no longer names takes the supplied copy, so a delisted class restores after a reset", async () => {
+		const { listed } = await listedAs("unlisted")
+		const { service, registeredClasses } = makeHarness(new Map(), listed)
+		await service.registerContract(network, { instance: (await genuineInstance()) as never, artifact: WIRE_ARTIFACT })
+		expect(registeredClasses).toHaveLength(1)
+		expect((registeredClasses[0] as { name: string }).name).toBe(FrozenSchnorrAccountArtifact.name)
+	})
+
 	test("a store already holding another copy keeps the class unsupported there", async () => {
 		const { listed, classId } = await listedAs("verified")
 		const stored = new Map([[classId, await ContractArtifactSchema.parseAsync(altered())]])

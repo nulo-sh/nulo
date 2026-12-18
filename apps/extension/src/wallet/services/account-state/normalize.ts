@@ -316,11 +316,13 @@ function withClasses(base: PartSize, kept: PartSize, count: number): PartSize {
 	}
 }
 
-/** App classes before the wallet's own, then largest in the file first, then by class id. */
-function removalOrder(classes: readonly SizedClass[], own: ReadonlySet<string>): SizedClass[] {
+/** Classes the signed list names first, as it supplies them again, then app classes, then the
+ *  wallet's own; within a tier largest in the file first, then by class id. */
+function removalOrder(classes: readonly SizedClass[], own: ReadonlySet<string>, listed: ReadonlySet<string>): SizedClass[] {
+	const tier = (id: string) => (own.has(id) ? 2 : listed.has(id) ? 0 : 1)
 	return [...classes].sort(
 		(a, b) =>
-			Number(own.has(a.classId)) - Number(own.has(b.classId)) ||
+			tier(a.classId) - tier(b.classId) ||
 			b.size.pretty - a.size.pretty ||
 			(a.classId < b.classId ? -1 : a.classId > b.classId ? 1 : 0),
 	)
@@ -330,15 +332,16 @@ function removalOrder(classes: readonly SizedClass[], own: ReadonlySet<string>):
  * The part as the export writes it: every item, entry and sender, and the class table less whole
  * entries until the part fits the import's cap and its file passes the export's checks on the sealed
  * and the pretty text, given the `rest` of the file. A part that already fits comes back as the same
- * object. Classes go in {@link removalOrder}; the kept ones keep their order. `walletClassIds` is
- * read only when a class must go. Throws when the items alone are over the import's cap, or when the
- * measured part disagrees with its sizes; a part whose file fails a file check even with no classes
- * comes back with none, for the export's own check to refuse.
+ * object. Classes go in {@link removalOrder}; the kept ones keep their order. `walletClassIds` and
+ * `listedClassIds` are read only when a class must go. Throws when the items alone are over the
+ * import's cap, or when the measured part disagrees with its sizes; a part whose file fails a file
+ * check even with no classes comes back with none, for the export's own check to refuse.
  */
 export async function fitAccountStatePart(
 	part: AccountStateSlice,
 	rest: BackupFileRest,
 	walletClassIds: () => Promise<ReadonlySet<string>>,
+	listedClassIds: () => Promise<ReadonlySet<string>> = async () => new Set(),
 ): Promise<FittedAccountState> {
 	if (!isAccountStateV2(part)) return { part, codeUnits: assertFormat1Fits(part, rest), left: [] }
 	const classes = part.classes.map(sizeClass)
@@ -355,7 +358,7 @@ export async function fitAccountStatePart(
 	for (const c of classes) add(c, 1)
 	const left = new Set<SizedClass>()
 	if (classes.length > 0 && !fits(withClasses(base, kept, classes.length), budget)) {
-		for (const c of removalOrder(classes, await walletClassIds())) {
+		for (const c of removalOrder(classes, await walletClassIds(), await listedClassIds())) {
 			if (fits(withClasses(base, kept, classes.length - left.size), budget)) break
 			left.add(c)
 			add(c, -1)

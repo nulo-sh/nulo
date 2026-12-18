@@ -263,7 +263,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	private async adoptStored(state: StoredState, source: TokenListSource): Promise<{ list?: HeldTokenList; state: StoredState }> {
 		if (state.envelope === undefined) return { state }
 		try {
-			return { list: toSnapshot(await readTokenList(state.envelope, source.keys), this.record), state }
+			return { list: this.held(await readTokenList(state.envelope, source.keys)), state }
 		} catch (error) {
 			const outcome = refusalOutcome(error)
 			this.log(LogLevel.Warn, "stored token list discarded", { outcome })
@@ -313,7 +313,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		}
 		let list: HeldTokenList
 		try {
-			list = toSnapshot(await readTokenList(envelope, source.keys), this.record)
+			list = this.held(await readTokenList(envelope, source.keys))
 		} catch (error) {
 			return { outcome: refusalOutcome(error) }
 		}
@@ -347,6 +347,14 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 			return { failures: 0 }
 		}
 		return decodeTokenListState(raw, this.now())
+	}
+
+	/** A class dropped for a recorded file it no longer names, or past the record's cap, skips its tokens. */
+	private held(verified: VerifiedTokenList): HeldTokenList {
+		const held = toSnapshot(verified, this.record)
+		const dropped = verified.classes.length - held.classes.length
+		if (dropped > 0) this.log(LogLevel.Warn, "listed classes not admitted", { dropped })
+		return held
 	}
 
 	private log(level: LogLevel, message: string, data: Record<string, unknown>): void {

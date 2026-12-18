@@ -19,6 +19,12 @@ import { artifactOracleMajor } from "@nulo/token-list/artifact-facts"
 import { MAX_CLASS_BYTES, MAX_LISTED_CLASSES } from "@nulo/token-list/parse"
 import z from "zod"
 import { ResponseTooLargeError, privateFetchInit, readBodyBytesCapped } from "@nulo/wallet-core/utils"
+import {
+	ListedClassDownloadError,
+	ListedClassPendingError,
+	ListedClassUnrunnableError,
+	UnsupportedContractClassError,
+} from "@nulo/extension-messaging/errors"
 
 /** One class the current list names, as the service worker accepted it. */
 export type ListedClassEntry = { classId: string; sha256: string; bytes: number; oracleMajor: number; keyId: string }
@@ -57,6 +63,21 @@ export type VerifiedListedClass = { classId: string; sha256: string; bytes: numb
  */
 export const ListedClassStateSchema = z.enum(["unlisted", "pending", "failed", "unrunnable", "verified"])
 export type ListedClassState = z.infer<typeof ListedClassStateSchema>
+
+/** The typed refusal for a class with no artifact to run, by its listed state: a verified or
+ *  unlisted class reaching here is one this store cannot run. */
+export function listedClassError(state: ListedClassState): Error {
+	switch (state) {
+		case "pending":
+			return new ListedClassPendingError()
+		case "failed":
+			return new ListedClassDownloadError()
+		case "unrunnable":
+			return new ListedClassUnrunnableError()
+		default:
+			return new UnsupportedContractClassError()
+	}
+}
 
 export type VerifyRefusal = "length" | "digest" | "parse" | "oracle" | "class-id"
 
@@ -293,6 +314,11 @@ export class ListedArtifacts {
 	public artifact(classId: string): ContractArtifact | undefined {
 		const slot = this.slots.get(classId)
 		return slot?.state === "verified" ? slot.artifact : undefined
+	}
+
+	/** Every verified class and its artifact. */
+	public verifiedArtifacts(): [string, ContractArtifact][] {
+		return [...this.slots].flatMap(([classId, slot]) => (slot.state === "verified" && slot.artifact ? [[classId, slot.artifact]] : []))
 	}
 
 	/** The class's state once its pending attempt ends, or at `deadlineMs`, whichever is first. */

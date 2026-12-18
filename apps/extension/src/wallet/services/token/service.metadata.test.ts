@@ -98,7 +98,7 @@ async function makeFetch(): Promise<Fetch> {
 	collection.add(svc(OperationJournalService.name, {}))
 	collection.add(tokenListStub())
 	const tokenService = new TokenService(new LoggerStore(new ConfigStore()), api, {
-		pxeClientFactory: () => ({ getPXE: () => PXE }) as never,
+		pxeClientFactory: () => ({ getPXE: () => PXE, getListedClassState: async () => "unlisted" }) as never,
 	})
 	collection.add(tokenService)
 	await collection.start()

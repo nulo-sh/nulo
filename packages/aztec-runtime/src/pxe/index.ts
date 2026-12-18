@@ -17,6 +17,7 @@ export { ArtifactRegistry, type ArtifactSource, type ListedArtifactSource } from
 export {
 	loadProductionNoteSchemas,
 	canonicalSlotHex,
+	listedNoteSchemas,
 	_resetNoteSchemasForTests,
 	type NoteSchema,
 	type NoteFieldSchema,

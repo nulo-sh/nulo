@@ -24,6 +24,7 @@ import { restoreRows } from "@/wallet/services/restore-rows"
 import type { AccountService } from "@/wallet/services/account/service"
 import { ACCOUNT_SERVICE_NAME } from "@/wallet/services/account/spec"
 import { DEFAULT_SHALLOW_PXE_CLIENT_FACTORY, type ShallowPxeClient, type ShallowPxeClientFactory } from "@/wallet/services/pxe/shallow-port"
+import { listedClassError } from "@nulo/aztec-runtime/listed-artifacts"
 import type { TaskService, WrappedTask } from "@/wallet/services/task/service"
 import { TASK_SERVICE_NAME, StepContent } from "@/wallet/services/task/spec"
 import { canonicalNumericStorageId, purgeMalformedRows, purgeRows } from "@/wallet/services/purge-rows"
@@ -806,9 +807,7 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 			}
 
 			const artifact = await pxe.getContractArtifact(instance.currentContractClassId)
-			if (!artifact) {
-				throw new Error("contract artifact not found")
-			}
+			if (!artifact) throw listedClassError(await this.pxeService.getListedClassState(instance.currentContractClassId.toString()))
 
 			await ensureRegistered(pxe, canonical, instance, artifact)
 
