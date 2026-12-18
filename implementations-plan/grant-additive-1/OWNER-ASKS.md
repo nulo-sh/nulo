@@ -1,5 +1,23 @@
 # Owner asks — grant-additive-1
 
+## Answers (decision page 221, signed 2026-12-18 19:45Z, no notes)
+
+O1 to O4 are closed; the plan is approved.
+
+- **O1, item 1: B.** "A, plus one line under the new rows: "Allow adds to what this app already has. To
+  remove a permission, disconnect the app in Settings.""
+- **O3, item 2: A.** "The authorizations row comes back among the new rows, switched On as you left it,
+  so Allow shows that it now covers the new calls; you can switch it Off there."
+- **O2, item 3: A.** "Code -32005 ("Limit exceeded", the code you picked on page 218, item 3 for used-up
+  registrations), code word PERMISSIONS_FULL and the text "This app holds as many permissions as Nulo
+  keeps. Disconnect it in Nulo and connect again."" The limit is 64 KiB per app, network and profile.
+- **O4, item 4: A.** "Can also read contracts this app added with their own keys."
+- **Item 5: approved**, on this proposal: "Approve to land the plan with this page's answers recorded in
+  it, once Codex and Gemini have read the one section written since their last reading. A change that
+  reading forces comes back to you first."
+
+The questions as asked follow.
+
 Your decision (decision page 218, item 4): "Add instead of replace: an approved request adds to what
 the app holds. To shrink an app's permissions a person disconnects it and connects again." The plan
 builds that. Four questions remain that change what a person sees or what an app receives. The

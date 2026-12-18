@@ -1,7 +1,7 @@
 ---
 plan: grant-additive-1
 tier: mid
-status: revision 3, panel approved, awaiting owner approval and O1–O4 (OWNER-ASKS.md)
+status: revision 3, approved by the owner (decision page 221, 2026-12-18), O1–O4 answered
 base: dev @ 7f5d8a937
 trunk: dev
 driver: claude-code
@@ -18,17 +18,27 @@ post_implementation_standard: implementations-plan/README.md § Post-implementat
 
 ## Status
 
-Plan and pictures only. The owner's decision (decision page 218, item 4, signed 2026-12-18): "Add instead
-of replace: an approved request adds to what the app holds. To shrink an app's permissions a person
-disconnects it and connects again." Open for the owner: O1 (the window), O2 (the ceiling's answer), O3
-(the consent to sign without asking when calls are added), O4 (the words of the line a keyed simulation shows), in
-`OWNER-ASKS.md`. Issue: #2083, part B of its diagnosis (part A is lane reg-refusal-1). Revisions 2 and 3
-answer the audits (§ Audit verdicts).
+Approved. The owner's decision (decision page 218, item 4, signed 2026-12-18): "Add instead of replace:
+an approved request adds to what the app holds. To shrink an app's permissions a person disconnects it
+and connects again." Decision page 221 (signed 2026-12-18 19:45Z, no notes) approves the plan (item 5)
+and answers O1–O4, quoted in `OWNER-ASKS.md` § Answers:
+- **O1, item 1: B.** "A, plus one line under the new rows: "Allow adds to what this app already has. To
+  remove a permission, disconnect the app in Settings.""
+- **O3, item 2: A.** "The authorizations row comes back among the new rows, switched On as you left it,
+  so Allow shows that it now covers the new calls; you can switch it Off there."
+- **O2, item 3: A.** "Code -32005 ("Limit exceeded" …), code word PERMISSIONS_FULL and the text "This app
+  holds as many permissions as Nulo keeps. Disconnect it in Nulo and connect again."" 64 KiB per app,
+  network and profile.
+- **O4, item 4: A.** "Can also read contracts this app added with their own keys."
+
+Issue: #2083, part B of its diagnosis (part A is lane reg-refusal-1). Revisions 2 and 3 answer the audits
+(§ Audit verdicts).
 
 UI impact: (1) the window's Details lists what the app holds after Allow, held and new together, where
 today a replaced type loses its held rows; (2) held records of one type show as one row, as today; (3) the
 window's rows and text per O1, O3 and O4; (4) Connected apps: nothing visible changes (its summary lists
-each type once, as it reads today). Sign-off: page 218 item 4 for the semantics, O1, O3, O4 for the window.
+each type once, as it reads today). Sign-off: page 218 item 4 for the semantics; page 221 items 1, 2, 4
+(O1-B, O3-A, O4-A) for the window.
 
 ## Outcome & Quality Bar
 
@@ -64,7 +74,7 @@ Inferences (each checked by the test named):
   (`method-scope-checkers.ts:307-308`), is shown nowhere, and stays a self-restriction within the
   session's accounts (T1).
 
-Asks: O1–O4. Nothing else waits.
+Asks: none open; O1–O4 answered on page 221.
 
 ## Architecture & Implementation
 
@@ -262,7 +272,7 @@ dependencies at the version the lockfile holds. The row stays sealed and MAC'd.
 
 ## Phases
 
-Arc 1 waits for the owner's approval and O2; Arc 2 for O1, O3 and O4.
+Approved on page 221; Arc 1 builds O2-A, Arc 2 O1-B, O3-A and O4-A.
 
 ### Phase 1: the join (wallet-bridge)
 
