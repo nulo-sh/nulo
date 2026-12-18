@@ -160,3 +160,17 @@ is added. The stripped artifact's round trip is bounded by the transport measure
 - Applied (`668d54a99`), each with a test that fails without it: no admission and no recording
   until the record reads, retried at refresh, pull and report; the in-lock recheck is unconditional;
   failed slots wait while downloads are off; pending waiters are released when the passes end.
+
+## Arc 4 review round 3, the last (resumed on `6ae229f72..668d54a99`)
+
+- Codex: `reject`. 1: recovery reads of the record were not single-flight, so a slow read ending after
+  another read and a report could put back a record without the new pin. 2: with downloads off, a
+  waiter arriving between the last release and `running` clearing waited its full deadline.
+- Gemini: `GEMINI: unavailable (limit in=36735 out=11029 cached=2377978)`, the quota again.
+- Applied (`1ff0d6272`), each with a test that fails on `668d54a99`: one recovery read at a time, and a
+  read ending after another succeeded installs nothing; the release moved into the pass finalizer
+  after `running` clears (a sweep over every microtask turn of the pass's end fails at turn 6 without
+  it). No fourth round is allowed: these two fixes carry no reviewer's sign-off, and the PR says so.
+- Gate G at `1ff0d6272`: `lint`, `typecheck:all`, `test:all`, `lint:actions` exit 0; `test:ci-gating`
+  red only in `publish-packages.test.ts`'s registry-wait timing tests (load 90–300 here; CI's leg 3
+  ran them green on #2088), code this branch does not touch.

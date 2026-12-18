@@ -25,3 +25,4 @@
 - 2026-12-18T17:28:11Z arc 3: review converged (round 3: codex approve, gemini approve); gate G green at 16ff4cdf4; 16 MiB transport measured green on both browsers (0.7 s Chrome, 0.34 s Firefox)
 - 2026-12-18T18:58:33Z arc 4: phase 4.1 committed (bb63b00b4); gates G, B and smoke token-list/rows on both browsers green; verification blocks the host at most 0.39 s at 16 MiB (no worker)
 - 2026-12-18T19:34:56Z arc 4: phase 4.3 declarations committed (privacy 1.4, store texts word for word); host Terms gap fixed in 50e653f15; gate G green but the publish-packages timing tests; arc 4 review next
+- 2026-12-18T20:21:39Z arc 4: review closed after round 3 (codex reject x3, each round's findings fixed with failing-first tests; gemini answered round 1, quota-limited rounds 2-3); gate G green but the publish-packages timing tests
