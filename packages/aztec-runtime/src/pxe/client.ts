@@ -558,6 +558,10 @@ export class PxeServiceClientBase extends ServiceClient<Methods, PxeEvents> impl
 	public async getListedClassState(classId: string): Promise<ListedClassState> {
 		return await ListedClassStateSchema.parseAsync(await this.request("getListedClassState", classId))
 	}
+
+	public async getSignedListedClasses(network: NetworkInfo): Promise<string[]> {
+		return await z.array(z.string()).parseAsync(await this.request("getSignedListedClasses", network))
+	}
 }
 
 /** An op carries a stampable NetworkInfo when its first argument names a

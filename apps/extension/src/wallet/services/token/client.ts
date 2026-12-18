@@ -43,4 +43,5 @@ definePassthroughsExhaustive<Methods>()(TokenServiceClient.prototype, [
 	"ensureSeeding",
 	"retrySeed",
 	"refreshRestoredTokens",
+	"getSignedListedClasses",
 ])

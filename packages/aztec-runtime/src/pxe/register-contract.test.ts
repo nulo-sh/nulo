@@ -183,6 +183,7 @@ describe("PxeService.registerContract writes a listed class's signed copy or ref
 			state: (id: string) => (id === classId ? read() : "unlisted"),
 			settled: async (id: string) => (id === classId ? read() : "unlisted"),
 			artifact: (id: string) => (id === classId && current === "verified" ? signed : undefined),
+			verifiedArtifacts: () => (current === "verified" ? [[classId, signed]] : []),
 		} as unknown as ListedArtifacts
 		return { listed, signed, classId }
 	}
@@ -234,6 +235,16 @@ describe("PxeService.registerContract writes a listed class's signed copy or ref
 			expect(writes).toEqual([])
 		},
 	)
+
+	test("Send's set names a verified class this store holds in no other copy, and leaves out one it holds in another", async () => {
+		const { listed, classId } = await listedAs("verified")
+		const same = contractArtifactFromBuffer(contractArtifactToBuffer(await ContractArtifactSchema.parseAsync(WIRE_ARTIFACT)))
+		const other = await ContractArtifactSchema.parseAsync(altered("flag"))
+		const classes = async (stored: Map<string, unknown>) => makeHarness(stored as never, listed).service.getSignedListedClasses(network)
+		expect(await classes(new Map())).toEqual([classId])
+		expect(await classes(new Map([[classId, same]]))).toEqual([classId])
+		expect(await classes(new Map([[classId, other]]))).toEqual([])
+	})
 
 	test("a store holding the same copy, debug info and all, as its own store reads it back, keeps it", async () => {
 		const { listed, classId } = await listedAs("verified")

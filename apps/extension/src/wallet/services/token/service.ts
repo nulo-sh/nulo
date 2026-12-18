@@ -145,6 +145,7 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 		"ensureSeeding",
 		"retrySeed",
 		"refreshRestoredTokens",
+		"getSignedListedClasses",
 	)
 	public static name = TOKEN_SERVICE_NAME
 
@@ -757,6 +758,12 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 		// Owned or not: this runs in the turn the delete lands, before a successor that drains it.
 		if (emit) this.emit("onTokenDeleted", { ...getTokenInfo(token), profileId: token.profileId })
 		return getTokenInfo(token)
+	}
+
+	public async getSignedListedClasses(networkId: string): Promise<string[]> {
+		await this.ensureInitialized()
+		const network = await this.networks.getNetwork(networkId)
+		return network ? this.pxeService.getSignedListedClasses(networkInfoFrom(network)) : []
 	}
 
 	/**

@@ -121,6 +121,8 @@ const openFeeJuiceBridge = () => {
 }
 
 const awaitingNewToken = ref(false)
+/** Listed classes the active store runs from their signed files: Send checks them as the compiled-in one. */
+const signedListedClasses = ref([])
 
 const tokenService = new TokenServiceClient()
 const tokenBalances = ref([])
@@ -448,7 +450,9 @@ const facts = computed(() =>
 )
 /** The warning whole, for the Fee sheet; the page shows its short form. */
 const feeWarningText = computed(() => feeWarning(facts.value, payeeSentenceName.value))
-const showsTokenCaveat = computed(() => !isBlockedTransfer.value && !isValidatedTokenClass(activeToken.value?.classId))
+const showsTokenCaveat = computed(
+	() => !isBlockedTransfer.value && !isValidatedTokenClass(activeToken.value?.classId, signedListedClasses.value),
+)
 
 /** The review sheet lives on the popup stack under this key, so it stacks and closes like any other popup. */
 const REVIEW_KEY = "send_review"
@@ -864,6 +868,16 @@ watch(
 		refetch().catch(onReadFailed)
 	},
 	{ immediate: false },
+)
+
+// A failed read keeps the note: a class Send cannot vouch for is outside.
+watch(
+	() => appStore.network?.id,
+	async (networkId) => {
+		const classes = networkId ? await tokenService.getSignedListedClasses(networkId).catch(() => []) : []
+		if (appStore.network?.id === networkId) signedListedClasses.value = classes
+	},
+	{ immediate: true },
 )
 
 onMounted(async () => {

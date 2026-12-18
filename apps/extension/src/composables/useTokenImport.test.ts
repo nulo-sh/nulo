@@ -1,4 +1,12 @@
-import { ContractNotFoundError, TokenDecimalsOutOfRangeError } from "@nulo/extension-messaging/errors"
+import {
+	ContractNotFoundError,
+	ListedClassDownloadError,
+	ListedClassPendingError,
+	ListedClassUnrunnableError,
+	TokenDecimalsOutOfRangeError,
+	UnsupportedContractClassError,
+	walletErrorFromPayload,
+} from "@nulo/extension-messaging/errors"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { ALREADY_EXISTS, INVALID_ADDRESS } from "@/utils/entity-rules"
 import { ContentKind } from "@/wallet/services/task/spec"
@@ -119,6 +127,34 @@ describe("useTokenImport", () => {
 			"There is no token at this address on this network.",
 		],
 		["any other throw", () => Promise.reject(new Error("pxe down")), "Something went wrong. Try again."],
+		// As the popup receives them: rebuilt from the wire payload the worker sent.
+		[
+			"a contract file whose download failed",
+			() =>
+				Promise.reject(walletErrorFromPayload({ code: ListedClassDownloadError.CODE, message: ListedClassDownloadError.MESSAGE })),
+			"Couldn't download this token's contract. Check your connection and try again.",
+		],
+		[
+			"a contract this version cannot run",
+			() =>
+				Promise.reject(
+					walletErrorFromPayload({ code: ListedClassUnrunnableError.CODE, message: ListedClassUnrunnableError.MESSAGE }),
+				),
+			"This token needs a newer version of Nulo.",
+		],
+		[
+			"a contract neither compiled in nor listed",
+			() =>
+				Promise.reject(
+					walletErrorFromPayload({ code: UnsupportedContractClassError.CODE, message: UnsupportedContractClassError.MESSAGE }),
+				),
+			"Nulo doesn't support this token's contract version yet.",
+		],
+		[
+			"a contract file still downloading, whose loading state is not designed yet",
+			() => Promise.reject(walletErrorFromPayload({ code: ListedClassPendingError.CODE, message: ListedClassPendingError.MESSAGE })),
+			"Something went wrong. Try again.",
+		],
 	])("%s is refused with the popup's sentence, no add and no toast", async (_case, parse, message) => {
 		const { importer, tokenService } = setup()
 		tokenService.parseTokenInterface.mockImplementationOnce(parse as never)
