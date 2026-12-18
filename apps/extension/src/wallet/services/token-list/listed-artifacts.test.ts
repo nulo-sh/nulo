@@ -55,12 +55,13 @@ async function findings(bytes: Buffer, classId: string): Promise<string[]> {
 
 const served = existsSync(ARTIFACTS) ? readdirSync(ARTIFACTS).filter((name) => name.endsWith(".json")) : []
 const readme = readFileSync(join(HOST, "README.md"), "utf8")
+const artifactsSection = readme.slice(readme.indexOf("\n## Artifacts\n")).split(/\n## (?!Artifacts\n)/)[0]
 const { classes = [] } = checkSource(JSON.parse(readFileSync(join(HOST, "list.source.json"), "utf8")))
 
 describe("contract files the token-list host serves", () => {
 	test.each(served)("%s runs as a token in this wallet, as the class its row names", async (name) => {
 		const sha256 = name.slice(0, -".json".length)
-		const classId = readme.match(new RegExp(`\\| \`${sha256}\` \\| \`(0x[0-9a-f]{64})\` \\|`))?.[1]
+		const classId = artifactsSection.match(new RegExp(`\\| \`${sha256}\` \\| \`(0x[0-9a-f]{64})\` \\|`))?.[1]
 		expect(classId, "no § Artifacts row").toBeDefined()
 		for (const entry of classes.filter((c) => c.sha256 === sha256)) expect(entry.classId).toBe(classId)
 		expect(await findings(readFileSync(join(ARTIFACTS, name)), classId as string)).toEqual([])
@@ -73,6 +74,9 @@ describe("contract files the token-list host serves", () => {
 		const classId = (await getContractClassFromArtifact(bundled)).id.toString()
 		expect(await findings(bytes, classId)).toEqual([])
 		expect(await findings(bytes, `0x${"0".repeat(63)}1`)).toEqual(["class id"])
+		const later = bytes.toString("utf8").replace(/(ORACLE_VERSION_MAJOR: Field = )(\d+)/, (_, head, n) => `${head}${Number(n) + 1}`)
+		expect(later).not.toBe(bytes.toString("utf8"))
+		expect(await findings(Buffer.from(later), classId)).toEqual(["oracle major"])
 	})
 
 	test("the checks refuse a real contract that is no token", async () => {

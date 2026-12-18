@@ -3,9 +3,10 @@ import { spawnSync } from "node:child_process"
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
+import { gunzipSync, gzipSync } from "node:zlib"
 import { afterAll, describe, expect, test } from "vitest"
 import { addArtifact } from "../scripts/add-artifact"
-import { ARTIFACTS_DIR, artifactRows, sha512Integrity, tarballFile, tarballUrl } from "../scripts/artifacts"
+import { ARTIFACTS_DIR, artifactRows, sha512Integrity, tarballFiles, tarballUrl } from "../scripts/artifacts"
 import { HOST_ROOT, README, sha256Hex } from "../scripts/check"
 import { tarballCheck } from "../scripts/tarball-check"
 
@@ -46,14 +47,14 @@ const ARTIFACT = JSON.stringify({
 })
 
 /** An npm-shaped tarball made by the system's `tar`, as `npm pack` lays one out. */
-function tarball(name: string, files: Record<string, string>): Uint8Array {
+function tarball(name: string, files: Record<string, string>, args: string[] = ["package"]): Uint8Array {
 	const dir = join(work, name)
 	for (const [path, text] of Object.entries(files)) {
 		mkdirSync(dirname(join(dir, "package", path)), { recursive: true })
 		writeFileSync(join(dir, "package", path), text)
 	}
 	const out = join(work, `${name}.tgz`)
-	const run = spawnSync("tar", ["-czf", out, "-C", dir, "package"], { encoding: "utf8" })
+	const run = spawnSync("tar", ["-czf", out, "-C", dir, ...args], { encoding: "utf8" })
 	if (run.status !== 0) throw new Error(run.stderr)
 	return readFileSync(out)
 }
@@ -82,12 +83,26 @@ function hostWith(name: string, tgz: Uint8Array) {
 const served = (tgz: Uint8Array) => ({ fetch: (async () => new Response(Buffer.from(tgz))) as unknown as typeof fetch })
 
 describe("tarballs", () => {
-	test("reads a file out of a tarball, a long pax path included", () => {
+	const text = (bytes: Uint8Array | undefined) => (bytes ? new TextDecoder().decode(bytes) : undefined)
+
+	test.each(["gnu", "posix"])("reads every file of a %s tarball, a long path included", (format) => {
 		const deep = `${"d".repeat(90)}/${"e".repeat(90)}/f.json`
-		const tgz = tarball("read", { "package.json": MANIFEST, [PATH]: ARTIFACT, [deep]: "deep" })
-		expect(new TextDecoder().decode(tarballFile(tgz, PATH))).toBe(ARTIFACT)
-		expect(new TextDecoder().decode(tarballFile(tgz, deep))).toBe("deep")
-		expect(tarballFile(tgz, "missing.json")).toBeUndefined()
+		const files = tarballFiles(
+			tarball(`read-${format}`, { "package.json": MANIFEST, [PATH]: ARTIFACT, [deep]: "deep" }, [`--format=${format}`, "package"]),
+		)
+		expect(text(files.get(PATH))).toBe(ARTIFACT)
+		expect(text(files.get(deep))).toBe("deep")
+		expect(files.has("missing.json")).toBe(false)
+	})
+
+	test("refuses a tarball cut short and one that names a path twice", () => {
+		const tar = gunzipSync(tarball("whole", { "package.json": MANIFEST, [PATH]: ARTIFACT }))
+		expect(() => tarballFiles(gzipSync(tar.subarray(0, 1024)))).toThrow("truncated tarball")
+		const linked = tarball("linked", { "package.json": MANIFEST }, ["package/package.json", "package/package.json"])
+		expect(() => tarballFiles(linked)).toThrow("not a file or a folder")
+		const out = join(work, "twice.tar")
+		for (const mode of ["-cf", "-rf"]) spawnSync("tar", [mode, out, "-C", join(work, "linked"), "package/package.json"])
+		expect(() => tarballFiles(gzipSync(readFileSync(out)))).toThrow("a path appears twice")
 	})
 
 	test("names a scoped and an unscoped release's tarball as the registry serves it", () => {
@@ -126,6 +141,11 @@ describe("add-artifact", () => {
 	test("refuses a file with no oracle major or no metadata slots", () => {
 		const bare = tarball("bare", { "package.json": MANIFEST, [PATH]: JSON.stringify({ name: "Token" }) })
 		expect(() => addArtifact(bare, PATH, CLASS_ID, "checks", "2026-12-18", join(work, "bare-host"))).toThrow("oracle major")
+		const slotless = JSON.stringify({ ...JSON.parse(ARTIFACT), outputs: { globals: {} } })
+		const noSlots = tarball("noslots", { "package.json": MANIFEST, [PATH]: slotless })
+		expect(() => addArtifact(noSlots, PATH, CLASS_ID, "checks", "2026-12-18", join(work, "noslots-host"))).toThrow(
+			"no `symbol` and `decimals` slots",
+		)
 	})
 })
 
@@ -156,6 +176,27 @@ describe("tarball check", () => {
 		const result = await tarballCheck(root, [entry], [], io)
 		expect(result.ok).toBe(false)
 		expect(result.text).toContain(problem)
+	})
+
+	test("refuses a class whose row is missing or names another release, and a tarball without the row's path or release", async () => {
+		const problem = async (at: string, classes: (typeof entry)[], tgzOf = tgz) =>
+			(await tarballCheck(at, classes, [], served(tgzOf))).text
+		expect(await problem(root, [{ ...entry, release: "@aztec-foundation/aztec-standards@6.2.1" }])).toContain(
+			"no § Artifacts row names",
+		)
+		expect(await problem(root, [{ ...entry, classId: `0x${"0".repeat(60)}9999` }])).toContain("no § Artifacts row names")
+		const pathless = tarball("pathless", { "package.json": MANIFEST, "other.json": ARTIFACT })
+		const other = tarball("other-release", { "package.json": MANIFEST.replace("6.2.0", "6.2.1"), [PATH]: ARTIFACT })
+		for (const [name, tgzOf, line] of [
+			["pathless", pathless, `the tarball has no package/${PATH}`],
+			["other-release", other, "the tarball names another release"],
+		] as const) {
+			const host = join(work, `${name}-check-host`)
+			cpSync(root, host, { recursive: true })
+			const readme = readFileSync(join(host, README), "utf8").replace(sha512Integrity(tgz), sha512Integrity(tgzOf))
+			writeFileSync(join(host, README), readme)
+			expect(await problem(host, [entry], tgzOf)).toContain(line)
+		}
 	})
 
 	test("refuses a committed file that differs from the tarball's, with the row's integrity intact", async () => {

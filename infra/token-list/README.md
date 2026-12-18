@@ -41,9 +41,11 @@ verifier are [`@nulo/token-list`](../../packages/token-list/README.md).
   envelope is canonical, verifies and parses strictly; the floor is canonical, at least 1 and at most
   the committed list's sequence.
 - **A contract file is forever.** Each file under `public/v1/artifacts/` is named by its own SHA-256,
-  is at most 16 MiB, has one § Artifacts row, and is never edited or removed: a wallet that verified it
-  accepts no other file for its class. A class the served list names keeps its file, size and release
-  in every later source, and leaves the list only with its last token.
+  is at most 16 MiB, has one § Artifacts row giving the oracle major its bytes carry, and is never
+  edited or removed: a wallet that verified it accepts no other file for its class. A class the served
+  list names keeps its file, row, size and release whether the source still lists it or not, and leaves
+  the list only with its last token. Once no served list names it, the tree check no longer sees its
+  history: its row and file stand on review, which the summary's signing-path changes show.
 - **One name.** `tokens.nulo.sh` only: no workers.dev origin, no preview URLs, no route in the file.
 
 ## Publishing a change
@@ -51,7 +53,7 @@ verifier are [`@nulo/token-list`](../../packages/token-list/README.md).
 1. Edit `list.source.json` in a PR (keys in payload order, tab indent; `bun run check` says so) and
    merge it into `dev`.
 2. The push runs `.github/workflows/publish-token-list.yml`. Read the `prepare` summary: the token,
-   flag and price feed diffs, the digest of all three, the signing-relevant changes it lists since the
+   flag, price feed and class diffs, the digest of all four, the signing-relevant changes it lists since the
    last publish, and the live check, one row per entry, each read from a keyless node of the entry's own chain (Testnet and
    Mainnet): `matches`, the difference (the chain's value beside the list's), or `not checked` with its reason. It is advisory: no failure of it blocks `sign`, which it delays by
    at most its 5 min timeout, and `matches` means only that the public node agrees, since the wallet

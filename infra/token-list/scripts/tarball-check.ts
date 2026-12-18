@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { ListedClass } from "@nulo/token-list"
 import { checkSource } from "@nulo/token-list/parse"
-import { ARTIFACTS_DIR, artifactRows, sha512Integrity, tarballFile, tarballRelease, tarballUrl } from "./artifacts"
+import { ARTIFACTS_DIR, artifactRows, sha512Integrity, tarballFiles, tarballRelease, tarballUrl } from "./artifacts"
 import { ENVELOPE, HOST_ROOT, README, SOURCE } from "./check"
 import { publishedList } from "./summary"
 
@@ -32,16 +32,21 @@ async function download(url: string, io: TarballIO): Promise<Uint8Array> {
 
 async function checkClass(root: string, entry: ListedClass, readme: string, io: TarballIO): Promise<string | undefined> {
 	const row = artifactRows(readme).find((r) => r.sha256 === entry.sha256)
-	if (!row) return "no § Artifacts row"
+	if (!row || row.classId !== entry.classId || row.release !== entry.release)
+		return "no § Artifacts row names this class, file and release"
 	let tgz: Uint8Array
+	let files: Map<string, Uint8Array>
+	let release: string
 	try {
 		tgz = await download(tarballUrl(row.release), io)
+		files = tarballFiles(tgz)
+		release = tarballRelease(files)
 	} catch (error) {
 		return `tarball not read: ${error instanceof Error ? error.message : "failed"}`
 	}
 	if (sha512Integrity(tgz) !== row.integrity) return "the tarball's integrity differs from the row's"
-	if (tarballRelease(tgz) !== row.release) return "the tarball names another release"
-	const upstream = tarballFile(tgz, row.path)
+	if (release !== row.release) return "the tarball names another release"
+	const upstream = files.get(row.path)
 	if (!upstream) return `the tarball has no package/${row.path}`
 	const committed = join(root, ARTIFACTS_DIR, `${entry.sha256}.json`)
 	if (!existsSync(committed) || !Buffer.from(upstream).equals(readFileSync(committed)))
@@ -49,14 +54,16 @@ async function checkClass(root: string, entry: ListedClass, readme: string, io: 
 	return undefined
 }
 
-/** One line per new class; `ok` only when every one matches. */
+/** One line per class the served list does not name with the same file and release. */
 export async function tarballCheck(
 	root: string,
 	classes: readonly ListedClass[],
 	served: readonly ListedClass[],
 	io: TarballIO,
 ): Promise<{ text: string; ok: boolean }> {
-	const fresh = classes.filter((entry) => !served.some((was) => was.classId === entry.classId))
+	const isServed = (entry: ListedClass) =>
+		served.some((was) => was.classId === entry.classId && was.sha256 === entry.sha256 && was.release === entry.release)
+	const fresh = classes.filter((entry) => !isServed(entry))
 	const readme = readFileSync(join(root, README), "utf8")
 	const problems: (string | undefined)[] = []
 	for (const entry of fresh) problems.push(await checkClass(root, entry, readme, io))

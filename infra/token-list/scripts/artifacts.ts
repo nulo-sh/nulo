@@ -25,7 +25,7 @@ export type ArtifactRow = {
 const ROW =
 	/^\| `([^`|]+@[^`|]+)` \| `(sha512-[A-Za-z0-9+/]{86}==)` \| `([^`|]+)` \| `([0-9a-f]{64})` \| `(0x[0-9a-f]{64})` \| (\d{1,5}) \| (\d{4}-\d{2}-\d{2}) \| [^\s|][^|\n]* \|$/gm
 
-/** The rows of `README.md` § Artifacts, in table order. */
+/** In table order. */
 export function artifactRows(readme: string): ArtifactRow[] {
 	const start = readme.indexOf("\n## Artifacts\n")
 	if (start === -1) return []
@@ -53,18 +53,46 @@ export function tarballUrl(release: string): string {
 }
 
 const BLOCK = 512
+/** Above any npm release that ships an artifact under the 16 MiB ceiling, unpacked. */
+const MAX_TAR_BYTES = 512 * 1024 * 1024
 
 function cstring(bytes: Uint8Array): string {
 	const end = bytes.indexOf(0)
 	return new TextDecoder().decode(end === -1 ? bytes : bytes.subarray(0, end))
 }
 
-const octal = (bytes: Uint8Array) => Number.parseInt(cstring(bytes).trim() || "0", 8)
+function octal(bytes: Uint8Array): number {
+	const text = cstring(bytes).trim()
+	if (!/^[0-7]{0,11}$/.test(text)) throw new Error("malformed tarball")
+	return text === "" ? 0 : Number.parseInt(text, 8)
+}
 
-/** A pax extended header's `path` record, which overrides the next entry's ustar name; GNU tar's
- *  `L` entry carries the next entry's whole name instead. */
-function paxPath(body: Uint8Array): string | undefined {
-	return /(?:^|\n)\d+ path=([^\n]*)\n/.exec(new TextDecoder().decode(body))?.[1]
+/** A pax header's records, walked by their lengths: a value may hold any byte, a newline included. */
+function paxRecords(body: Uint8Array): Map<string, string> {
+	const records = new Map<string, string>()
+	const decoder = new TextDecoder("utf-8", { fatal: true })
+	for (let at = 0; at < body.length; ) {
+		const space = body.indexOf(0x20, at)
+		const length = space === -1 ? "" : decoder.decode(body.subarray(at, space))
+		const end = at + Number(length)
+		if (!/^[1-9]\d{0,8}$/.test(length) || end > body.length || body[end - 1] !== 0x0a) throw new Error("malformed pax header")
+		const record = decoder.decode(body.subarray(space + 1, end - 1))
+		const equals = record.indexOf("=")
+		if (equals < 1) throw new Error("malformed pax header")
+		records.set(record.slice(0, equals), record.slice(equals + 1))
+		at = end
+	}
+	return records
+}
+
+/** The next entry's name from a pax or GNU long-name entry. A record that would move an entry's
+ *  bytes away from where its ustar size puts them, or name every later entry, is refused: another
+ *  reader could then see other files than this one does. */
+function longName(type: string, body: Uint8Array): string | undefined {
+	if (type === "L") return cstring(body)
+	const records = paxRecords(body)
+	if (records.has("size") || (type === "g" && records.has("path"))) throw new Error("unsupported pax header")
+	return type === "x" ? records.get("path") : undefined
 }
 
 function ustarName(header: Uint8Array): string {
@@ -72,39 +100,52 @@ function ustarName(header: Uint8Array): string {
 	return prefix ? `${prefix}/${name}` : name
 }
 
+const ENTRY_TYPES = ["0", "5", "x", "g", "L"]
+type Entry = { type: string; header: Uint8Array; body: Uint8Array; next: number }
+
+/** The entry at `at`, or none at the all-zero end block. */
+function entryAt(tar: Uint8Array, at: number): Entry | undefined {
+	if (at + BLOCK > tar.length) throw new Error("truncated tarball")
+	const header = tar.subarray(at, at + BLOCK)
+	if (header.every((byte) => byte === 0)) return undefined
+	const size = octal(header.subarray(124, 136))
+	const next = at + BLOCK + Math.ceil(size / BLOCK) * BLOCK
+	if (next > tar.length) throw new Error("truncated tarball")
+	const type = String.fromCharCode(header[156] || 0x30)
+	if (!ENTRY_TYPES.includes(type)) throw new Error("the tarball holds an entry that is not a file or a folder")
+	return { type, header, body: tar.subarray(at + BLOCK, at + BLOCK + size), next }
+}
+
 /**
- * The regular files of a gzipped tar, by path. Reads the ustar name and prefix, a pax `path` record
- * and a GNU long name; refuses a truncated archive rather than return part of it.
+ * The regular files of a gzipped tar, by path. Reads the ustar name and prefix, a pax `path` and a GNU
+ * long name; refuses a malformed or truncated archive, a link, and a path that appears twice, rather
+ * than return files another reader would not.
  */
 export function untarGz(tgz: Uint8Array): Map<string, Uint8Array> {
-	const tar = gunzipSync(tgz)
+	const tar = gunzipSync(tgz, { maxOutputLength: MAX_TAR_BYTES })
 	const files = new Map<string, Uint8Array>()
 	let pending: string | undefined
-	for (let at = 0; at + BLOCK <= tar.length; ) {
-		const header = tar.subarray(at, at + BLOCK)
-		if (header.every((byte) => byte === 0)) break
-		const size = octal(header.subarray(124, 136))
-		const type = String.fromCharCode(header[156] || 0x30)
-		const body = tar.subarray(at + BLOCK, at + BLOCK + size)
-		if (!Number.isSafeInteger(size) || body.length !== size) throw new Error("truncated tarball")
-		const name = pending ?? ustarName(header)
-		pending = undefined
-		if (type === "x") pending = paxPath(body)
-		else if (type === "L") pending = cstring(body)
-		else if (type === "0") files.set(name, body)
-		at += BLOCK + Math.ceil(size / BLOCK) * BLOCK
+	for (let entry = entryAt(tar, 0); entry; entry = entryAt(tar, entry.next)) {
+		const name = pending ?? ustarName(entry.header)
+		pending = entry.type === "0" || entry.type === "5" ? undefined : longName(entry.type, entry.body)
+		if (entry.type !== "0") continue
+		if (files.has(name)) throw new Error("a path appears twice in the tarball")
+		files.set(name, entry.body)
 	}
+	if (pending !== undefined) throw new Error("truncated tarball")
 	return files
 }
 
-/** The file at `path` in an npm tarball, whose entries all sit under `package/`. */
-export function tarballFile(tgz: Uint8Array, path: string): Uint8Array | undefined {
-	return untarGz(tgz).get(`package/${path}`)
+/** An npm tarball's files, whose entries all sit under `package/`, keyed by their path below it. */
+export function tarballFiles(tgz: Uint8Array): Map<string, Uint8Array> {
+	const files = new Map<string, Uint8Array>()
+	for (const [name, body] of untarGz(tgz)) if (name.startsWith("package/")) files.set(name.slice("package/".length), body)
+	return files
 }
 
 /** `name@version` from the tarball's own `package.json`. */
-export function tarballRelease(tgz: Uint8Array): string {
-	const manifest = untarGz(tgz).get("package/package.json")
+export function tarballRelease(files: ReadonlyMap<string, Uint8Array>): string {
+	const manifest = files.get("package.json")
 	if (!manifest) throw new Error("the tarball has no package/package.json")
 	const { name, version } = JSON.parse(new TextDecoder().decode(manifest)) as { name?: unknown; version?: unknown }
 	if (typeof name !== "string" || typeof version !== "string") throw new Error("the tarball's package.json names no release")

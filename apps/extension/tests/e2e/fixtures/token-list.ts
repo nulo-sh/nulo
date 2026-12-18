@@ -149,7 +149,7 @@ function workerHeaders(urlPath: string): Record<string, string> {
 	const headers: Record<string, string> = {}
 	let applies = false
 	for (const line of readFileSync(path.join(REPO_ROOT, "infra/token-list/public/_headers"), "utf8").split("\n")) {
-		if (line.trim() === "") continue
+		if (line.trim() === "" || line.trim().startsWith("#")) continue
 		if (!/^\s/.test(line)) {
 			const rule = line.trim()
 			applies = rule.endsWith("/*") ? urlPath.startsWith(rule.slice(0, -1)) : urlPath === rule

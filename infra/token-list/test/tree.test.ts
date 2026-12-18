@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type PinnedKey, PLACEHOLDER_PUBLIC_KEY } from "@nulo/token-list"
+import { MAX_CLASS_BYTES, type PinnedKey, PLACEHOLDER_PUBLIC_KEY } from "@nulo/token-list"
 import { iconBytes } from "@nulo/token-list/icon"
 import { importSeed, publicKeyOf } from "@nulo/token-list/envelope"
 import { main as signCli } from "@nulo/token-list/sign-cli"
@@ -177,7 +177,33 @@ describe("the host tree", () => {
 })
 
 describe("contract files", () => {
-	const FILE = '{"name":"Token"}'
+	const slot = (n: number) => ({ fields: [{ name: "slot", value: { kind: "integer", value: n.toString(16).padStart(64, "0") } }] })
+	const FILE = JSON.stringify({
+		name: "Token",
+		file_map: { "1": { path: "/aztec/src/oracle/version.nr", source: "pub global ORACLE_VERSION_MAJOR: Field = 33;" } },
+		outputs: {
+			globals: {
+				storage: [
+					{
+						name: "STORAGE_LAYOUT_Token",
+						value: {
+							fields: [
+								{
+									name: "fields",
+									value: {
+										fields: [
+											{ name: "symbol", value: slot(3) },
+											{ name: "decimals", value: slot(5) },
+										],
+									},
+								},
+							],
+						},
+					},
+				],
+			},
+		},
+	})
 	const DIGEST = sha256Hex(new TextEncoder().encode(FILE))
 	const CLASS_ID = `0x${"0".repeat(60)}1234`
 	const RELEASE = "@aztec-foundation/aztec-standards@6.2.0"
@@ -185,7 +211,14 @@ describe("contract files", () => {
 		`| \`${RELEASE}\` | \`sha512-${"A".repeat(86)}==\` | \`artifacts/target/token_contract-Token.json\` | \`${sha256}\` | \`${classId}\` | 33 | 2026-12-18 | npm audit signatures |`
 	const readme = (...rows: string[]) =>
 		`# Host\n\n## Artifacts\n\n| Release | npm integrity | Path | SHA-256 | Class id | Oracle | Added | Checked |\n|---|---|---|---|---|---|---|---|\n${rows.join("\n")}\n\n## Keys\n`
-	const entry = { classId: CLASS_ID, release: RELEASE, sha256: DIGEST, bytes: FILE.length, oracleMajor: 33 }
+	const entry = {
+		classId: CLASS_ID,
+		release: RELEASE,
+		sha256: DIGEST,
+		bytes: FILE.length,
+		oracleMajor: 33,
+		metadataSlots: { symbol: 3, decimals: 5 },
+	}
 	const host = (name: string, files: Record<string, string> = { [`${DIGEST}.json`]: FILE }) => {
 		const root = join(work, name)
 		mkdirSync(join(root, "public/v1/artifacts"), { recursive: true })
@@ -213,7 +246,7 @@ describe("contract files", () => {
 		])
 	})
 
-	test("refuses a source entry that differs from its row or its file", () => {
+	test("refuses a source entry that differs from its row or from what its file carries", () => {
 		const root = host("differs")
 		expect(artifactFindings(root, readme(row()), [{ ...entry, oracleMajor: 34 }])).toEqual([
 			"list.source.json: classes[0] differs from its README.md § Artifacts row, or has none",
@@ -221,15 +254,31 @@ describe("contract files", () => {
 		expect(artifactFindings(root, readme(row()), [{ ...entry, bytes: FILE.length + 1 }])).toEqual([
 			"list.source.json: classes[0].bytes is not its file's size",
 		])
+		expect(artifactFindings(root, readme(row()), [{ ...entry, metadataSlots: { symbol: 3, decimals: 7 } }])).toEqual([
+			"list.source.json: classes[0].metadataSlots are not its file's",
+		])
+		const both = readme(row().replace("| 33 |", "| 34 |"))
+		expect(artifactFindings(root, both, [{ ...entry, oracleMajor: 34 }])).toEqual([
+			`README.md § Artifacts: ${DIGEST}'s oracle major is not its file's`,
+		])
 	})
 
-	test("refuses a source that changes a served class's file, and accepts one that drops the class", () => {
-		const root = host("served", { [`${DIGEST}.json`]: FILE, [`${sha256Hex(new TextEncoder().encode("{}"))}.json`]: "{}" })
-		const moved = { ...entry, sha256: sha256Hex(new TextEncoder().encode("{}")), bytes: 2 }
-		const rows = readme(row(), row(moved.sha256, `0x${"0".repeat(60)}5678`))
-		expect(artifactFindings(root, rows.replace(`\`0x${"0".repeat(60)}5678\``, `\`${CLASS_ID}\``), [moved], [entry])).toContain(
-			`list.source.json: class ${CLASS_ID} changes its file, size or release from the served list's`,
-		)
+	test("refuses a file over the ceiling", () => {
+		const big = Buffer.alloc(MAX_CLASS_BYTES + 1)
+		const digest = sha256Hex(big)
+		const root = host("oversize", {})
+		writeFileSync(join(root, "public/v1/artifacts", `${digest}.json`), big)
+		expect(artifactFindings(root, readme(), [])).toContain(`public/v1/artifacts/${digest}.json: over the ${MAX_CLASS_BYTES} B ceiling`)
+	})
+
+	test("a class the served list names keeps its file, row and fields whether the source lists it or not", () => {
+		const lost = [`list.source.json: class ${CLASS_ID} loses or changes the file, row or release the served list names`]
 		expect(artifactFindings(host("dropped"), readme(row()), [], [entry])).toEqual([])
+		expect(artifactFindings(host("deleted", {}), readme(), [], [entry])).toEqual(lost)
+		const other = '{"name":"Other"}'
+		const moved = { ...entry, sha256: sha256Hex(new TextEncoder().encode(other)), bytes: other.length }
+		const root = host("moved", { [`${DIGEST}.json`]: FILE, [`${moved.sha256}.json`]: other })
+		const rows = readme(row(), row(moved.sha256, `0x${"0".repeat(60)}5678`).replace("| 33 |", "| 0 |"))
+		expect(artifactFindings(root, rows, [moved], [entry])).toContain(lost[0])
 	})
 })
