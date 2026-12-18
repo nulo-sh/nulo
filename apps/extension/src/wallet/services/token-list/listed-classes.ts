@@ -3,7 +3,7 @@
  * host verified that file against the signed entry, and is never replaced, so a later list cannot
  * move a class to another file. Public data, shared by every profile.
  */
-import type { ListedClass } from "@nulo/token-list"
+import { isFieldHex, type ListedClass } from "@nulo/token-list"
 import { isObjectLike } from "@nulo/wallet-core/utils"
 
 /** ValueStorage key of the record. */
@@ -15,7 +15,6 @@ export const MAX_RECORDED_CLASSES = 256
 export type RecordedClass = { sha256: string; bytes: number; keyId: string }
 export type ListedClassesRecord = { classes: Record<string, RecordedClass> }
 
-const CLASS_ID = /^0x[0-9a-f]{64}$/
 const SHA256 = /^[0-9a-f]{64}$/
 
 function decodeRecorded(value: unknown): RecordedClass | undefined {
@@ -32,7 +31,7 @@ export function decodeListedClassesRecord(raw: unknown): ListedClassesRecord {
 	const stored = isObjectLike(raw) && isObjectLike(raw.classes) ? raw.classes : {}
 	for (const [classId, value] of Object.entries(stored)) {
 		const recorded = decodeRecorded(value)
-		if (recorded && CLASS_ID.test(classId) && Object.keys(classes).length < MAX_RECORDED_CLASSES) classes[classId] = recorded
+		if (recorded && isFieldHex(classId) && Object.keys(classes).length < MAX_RECORDED_CLASSES) classes[classId] = recorded
 	}
 	return { classes }
 }

@@ -370,7 +370,7 @@ describe("a stale network reset through the real service graph", () => {
 		const { stale, local } = await twoChains(h)
 		const listed = {
 			"nulo:core:listed-classes": JSON.stringify({
-				classes: { [`0x${"9".repeat(64)}`]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "k" } },
+				classes: { [`0x${"9".padStart(64, "0")}`]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "k" } },
 			}),
 		}
 		await h.api.storage.local.set(listed)

@@ -181,7 +181,7 @@ describe("sealed contacts and dApp sessions — the real service graph", () => {
 		expect(restarted.profiles.rowKeys(p.id)).toBeUndefined()
 		const listed = {
 			"nulo:core:listed-classes": JSON.stringify({
-				classes: { [`0x${"9".repeat(64)}`]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "k" } },
+				classes: { [`0x${"9".padStart(64, "0")}`]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "k" } },
 			}),
 		}
 		await api.storage.local.set(listed)

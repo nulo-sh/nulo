@@ -16,7 +16,7 @@ import { Fr } from "@aztec-labs/foundation/curves/bn254"
 import { MerkleTreeCalculator } from "@aztec-labs/foundation/trees"
 import type { NoirCompiledContract } from "@aztec-labs/stdlib/noir"
 import { artifactOracleMajor } from "@nulo/token-list/artifact-facts"
-import { MAX_CLASS_BYTES, MAX_LISTED_CLASSES } from "@nulo/token-list/parse"
+import { MAX_CLASS_BYTES, MAX_LISTED_CLASSES, isFieldHex } from "@nulo/token-list/parse"
 import z from "zod"
 import { ResponseTooLargeError, privateFetchInit, readBodyBytesCapped } from "@nulo/wallet-core/utils"
 import {
@@ -36,7 +36,7 @@ const HEX_64 = /^[0-9a-f]{64}$/
 
 export const ListedClassEntrySchema = z
 	.object({
-		classId: z.string().regex(/^0x[0-9a-f]{64}$/),
+		classId: z.string().refine(isFieldHex),
 		sha256: z.string().regex(HEX_64),
 		bytes: z.number().int().min(1).max(MAX_CLASS_BYTES),
 		oracleMajor: z.number().int().min(0).max(0xffff),
