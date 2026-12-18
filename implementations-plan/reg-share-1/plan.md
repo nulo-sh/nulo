@@ -1,7 +1,7 @@
 ---
 plan: reg-share-1
 tier: light
-status: plan of record (decision page 219, item 6); nothing is built; O1's copy and O2 open (OWNER-ASKS.md)
+status: building (decision pages 219 and 223); every ask closed (OWNER-ASKS.md)
 base: dev @ 7f5d8a937
 trunk: dev
 driver: claude-code
@@ -20,9 +20,9 @@ post_implementation_standard: implementations-plan/README.md § Post-implementat
 
 Decision page 218, item 1, signed 2026-12-18 (issues #2076, #2083): "Keep the 128 total, and let a person give one app more of it from that app's page in Connected apps. The slowdown is the one they chose, still bounded at 128." The owner also asked whether a dApp can unregister, to free a count: no (Fact F6).
 
-Decision page 219, signed 2026-12-18, answered the asks (quoted in `OWNER-ASKS.md` § Answers): O1 design B, with the usage text as one paragraph and a shorter confirm text, both to be picked from pictures; O2 sent back for "something more visual than a red text", to be picked from pictures; O3 A; O4 A; O5 B; item 6 approved this plan as the plan of record.
+Decision page 219, signed 2026-12-18, answered the asks (quoted in `OWNER-ASKS.md` § Answers): O1 design B, with the usage text as one paragraph and a shorter confirm text, both to be picked from pictures; O2 sent back for "something more visual than a red text", to be picked from pictures; O3 A; O4 A; O5 B; item 6 approved this plan as the plan of record. Decision page 223, signed 2026-12-18 19:44Z, picked them (`OWNER-ASKS.md` § Answers, page 223): item 1 U2, item 2 K2 without its test conditions, item 3 D1.
 
-**UI impact**: Settings, Connected apps, one app's page gains a "Registrations" section: the one-paragraph usage text with "registrations" dotted (O4 A), "Raise limit by 32" and "Set back to 32" (O1 B), the O2 indicator, and with the network's 128 used the raise off under "No limit can be raised while this network's 128 are used." (O5 B). The raise opens the existing confirm dialog with the picked text. Before: the page shows no registrations. After: as drawn for the picked options. Settings, Glossary gains the entry "Registration" (O4 A). No other screen changes; no dApp-visible change.
+**UI impact**: Settings, Connected apps, one app's page gains a "Registrations" section: the one-paragraph usage text with "registrations" dotted (O4 A), "Raise limit by 32" and "Set back to 32" (O1 B), the two meters "This app" and "All your apps" with their status words (O2r D1), and with the network's 128 used the raise off under "No limit can be raised while this network's 128 are used." (O5 B). The raise opens the existing confirm dialog with the picked text. Before: the page shows no registrations. After: as drawn in frames r2-u2, r2-m-room, r2-m-full, r2-m-net and r2-k2, the confirm with the page 223 text. Settings, Glossary gains the entry "Registration" (O4 A). No other screen changes; no dApp-visible change.
 
 ## Outcome & Quality Bar
 
@@ -46,7 +46,7 @@ Decision page 219, signed 2026-12-18, answered the asks (quoted in `OWNER-ASKS.m
 - I1. Lane reg-refusal-1 lands first: running out answers `-32005`, `REGISTRATIONS_USED_UP`, "This app has no registrations left on this network.", and a repeat sender stops counting. If it adds a field to the counts row, this plan's post-seal guard covers that field too, and its stamp follows theirs.
 - I2. A limit that only bounds (a ceiling) is what the owner signed: his option read "up to the network's remaining total, only where the person allowed it".
 
-**Asks** (page 219): O1 B, its one-paragraph usage text and shorter confirm text open; O2 open; O3 A (a disconnect keeps the limit); O4 A (dotted term, glossary "Registration"); O5 B (the raise off while the network's 128 are used, lowering available). Phase 1 depends on no open ask; Phase 2 waits for the O1 copy and the O2 pick.
+**Asks** (pages 219 and 223, all closed): O1 B; O1a U2, the usage text "This app has used 30 of its 32 registrations on this network, and all your apps have used 41 of the 128 they share."; O1b the confirm text "Balances take about twice as long to update at 32 registrations as with none, and 5 to 7 times as long at 128. Lowering the limit later removes no registrations." (page 223, item 2: K2 with "In our tests…" dropped on the owner's note, approved without a redraw); O2r D1, the two meters; O3 A (a disconnect keeps the limit); O4 A (dotted term, glossary "Registration"); O5 B (the raise off while the network's 128 are used, lowering available). Not drawn, built by the same rules: an app over its limit keeps the true figures ("45 of its 32") and its meter reads used up, capped at full; with less room on the network than in the app, the meter hatches what the app cannot reach and its status counts only what it can use.
 
 ## Architecture & Implementation
 
