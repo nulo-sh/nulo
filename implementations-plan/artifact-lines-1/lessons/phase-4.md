@@ -147,3 +147,16 @@ is added. The stripped artifact's round trip is bounded by the transport measure
   source URL; the host trusts the worker for the entries too). Any extension page can call
   `reportListedClass` with a real pair; a page is already trusted with storage, and the host still
   runs only a file it verified.
+
+## Arc 4 review round 2 (both resumed on the fix diff `03c7f7161..6ae229f72`)
+
+- Codex: `reject`. 1: an unread record still admitted classes, so a list moving a pinned class could
+  run before the record was read. 2: the in-lock recheck ran only when nothing was captured before the
+  lock, so a list moving a verified class mid-wait still got the old copy written. 3: with downloads
+  off a failed slot retried in a zero-delay loop. 4: a waiter that arrived mid-pass with downloads off
+  waited the full 45 s. Both not-taken items accepted.
+- Gemini: `GEMINI: unavailable (limit in=78261 out=21736 cached=2399532)`: the subscription's quota
+  stopped the resumed turn; round 2 rests on Codex.
+- Applied (`668d54a99`), each with a test that fails without it: no admission and no recording
+  until the record reads, retried at refresh, pull and report; the in-lock recheck is unconditional;
+  failed slots wait while downloads are off; pending waiters are released when the passes end.
