@@ -118,7 +118,12 @@ const kindRows = computed(() => {
 
 // Unset while unread, or when the session names no app or chain to count for: the section then stays away.
 const registrationUse = ref()
-const isSavingLimit = ref(false)
+let isSavingLimit = false
+// Counts every limit write, so a read that started before one never replaces what the write returned.
+let limitWrites = 0
+const shellRef = useTemplateRef("shellRef")
+const raiseRef = useTemplateRef("raiseRef")
+const lowerRef = useTemplateRef("lowerRef")
 const registrationMeterProps = computed(() => registrationUse.value && registrationMeters(registrationUse.value))
 const canRaiseLimit = computed(() => registrationUse.value.limit < registrationUse.value.networkTotal)
 const networkRegistrationsUsed = computed(() => registrationUse.value.networkUsed >= registrationUse.value.networkTotal)
@@ -162,43 +167,67 @@ const fetchSession = async () => {
 	}
 }
 
-// Counts every limit write, so a read that started before one never replaces what the write returned.
-let limitWrites = 0
+/** New counts can take away or disable the control that holds focus; focus then moves to the other
+ *  one, else to the title, never to the page's body. */
+async function showRegistrationUse(use) {
+	const held = [raiseRef, lowerRef].find((control) => control.value?.$el.contains(document.activeElement))
+	registrationUse.value = use
+	if (!held) return
+	await nextTick()
+	if (held.value && !held.value.$el.disabled) return
+	const other = (held === raiseRef ? lowerRef : raiseRef).value?.$el
+	if (other && !other.disabled) other.focus()
+	else shellRef.value?.focusTitle()
+}
 
-/** A read that fails keeps what the page shows; a session with no app address or chain id counts
- *  nothing, so its first read leaves the section away. */
+/** A read that fails keeps what the page shows and answers false; a session with no app address or
+ *  chain id counts nothing, so its first read leaves the section away. */
 async function fetchRegistrationUse() {
 	const writes = limitWrites
 	let use
 	try {
 		use = await dappSessionService.getRegistrationUse(route.params.id)
 	} catch {
-		return
+		return false
 	}
-	if (!unmounted && writes === limitWrites) registrationUse.value = use
+	if (!unmounted && writes === limitWrites) await showRegistrationUse(use)
+	return true
+}
+
+function limitNotSaved() {
+	openToast({ kind: "error", label: "Couldn't save this setting" })
 }
 
 async function writeLimit(limit) {
-	if (isSavingLimit.value) return
-	isSavingLimit.value = true
+	if (isSavingLimit) return
+	isSavingLimit = true
 	limitWrites++
+	let use
 	try {
-		const use = await dappSessionService.setRegistrationShare(session.value.id, limit)
-		if (!unmounted) registrationUse.value = use
+		use = await dappSessionService.setRegistrationShare(session.value.id, limit)
 	} catch {
-		if (!unmounted) openToast({ kind: "error", label: "Couldn't save this setting" })
+		if (!unmounted) limitNotSaved()
+		return
 	} finally {
-		isSavingLimit.value = false
+		isSavingLimit = false
 	}
+	if (!unmounted) await showRegistrationUse(use)
 }
 
 /** Apps keep registering while the page is open, so the raise reads the counts again before it asks:
- *  with the network's 128 used by then, it asks nothing and the page shows why. A write that lands
- *  during the read stands, and the raise asks nothing. */
+ *  with the network's 128 used by then, it asks nothing and the page shows why, and a read that fails
+ *  leaves it nothing current to ask on. A write that lands during the read stands, and the raise asks
+ *  nothing. */
 async function raiseLimit() {
+	if (isSavingLimit) return
 	const writes = limitWrites
-	await fetchRegistrationUse()
-	if (unmounted || writes !== limitWrites || !canRaiseLimit.value || networkRegistrationsUsed.value) return
+	const read = await fetchRegistrationUse()
+	if (unmounted || writes !== limitWrites) return
+	if (!read) {
+		limitNotSaved()
+		return
+	}
+	if (!canRaiseLimit.value || networkRegistrationsUsed.value) return
 	const limit = registrationUse.value.limit + APP_REGISTRATIONS_PER_CHAIN
 	const raised = await askConfirm({
 		title: `Raise this app's limit to ${limit}?`,
@@ -319,7 +348,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-	<SettingsPageShell title="Connected App" :backTo="'/popup/settings/connected-apps'" gap="24" v-if="session" data-testid="connected-app-page">
+	<SettingsPageShell ref="shellRef" title="Connected App" :backTo="'/popup/settings/connected-apps'" gap="24" v-if="session" data-testid="connected-app-page">
 		<template #trailing>
 			<Dropdown>
 				<button type="button" :class="$style.icon_btn" aria-label="Session actions">
@@ -458,9 +487,10 @@ onBeforeUnmount(() => {
 			<Flex v-if="canRaiseLimit || registrationUse.limit > APP_REGISTRATIONS_PER_CHAIN" gap="16" align="center">
 				<Button
 					v-if="canRaiseLimit"
+					ref="raiseRef"
 					variant="primary_outline"
 					size="compact"
-					:disabled="networkRegistrationsUsed || isSavingLimit"
+					:disabled="networkRegistrationsUsed"
 					@click="raiseLimit"
 					data-testid="connected-app-registrations-raise"
 				>
@@ -468,9 +498,9 @@ onBeforeUnmount(() => {
 				</Button>
 				<Button
 					v-if="registrationUse.limit > APP_REGISTRATIONS_PER_CHAIN"
+					ref="lowerRef"
 					variant="text"
 					size="compact"
-					:disabled="isSavingLimit"
 					@click="writeLimit(APP_REGISTRATIONS_PER_CHAIN)"
 					data-testid="connected-app-registrations-lower"
 				>

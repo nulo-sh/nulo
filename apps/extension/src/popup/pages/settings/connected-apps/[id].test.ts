@@ -144,9 +144,10 @@ const session = (grants: unknown[], consent?: { broad: boolean }) => ({
 
 type StoredSession = ReturnType<typeof session> & { verificationHash?: string; expiry?: number }
 
-async function mountPage(initial: StoredSession, errorHandler?: (error: unknown) => void) {
+async function mountPage(initial: StoredSession, errorHandler?: (error: unknown) => void, attachTo?: HTMLElement) {
 	mocks.getDappSession.mockResolvedValue(initial)
 	const w = mount(ConnectedApp, {
+		attachTo,
 		global: {
 			plugins: [createTestingPinia({ createSpy: vi.fn, initialState: { app: { profile: { id: "p1" } } } })],
 			config: errorHandler ? { errorHandler } : {},
@@ -700,6 +701,45 @@ describe("Settings › Connected app › Registrations", () => {
 		await flushPromises()
 		expect(mocks.openToast).toHaveBeenCalledWith({ kind: "error", label: "Couldn't save this setting" })
 		expect(sentence(w)).toMatch(/of its 64 registrations/)
+	})
+
+	test("a raise whose read fails asks nothing on the old figures and says the setting was not saved", async () => {
+		const w = await mountWith(use(30, 32, 127))
+		const cache = useCacheStore()
+		const before = cache.confirm
+		mocks.getRegistrationUse.mockRejectedValueOnce(new Error("Session expired"))
+		await w.find(RAISE).trigger("click")
+		await flushPromises()
+		expect(cache.confirm).toBe(before)
+		expect(mocks.openToast).toHaveBeenCalledWith({ kind: "error", label: "Couldn't save this setting" })
+	})
+
+	describe("focus stays on a control when new counts take its own away", () => {
+		const focused = async (registrations: ReturnType<typeof use>, testid: string) => {
+			mocks.getRegistrationUse.mockResolvedValue(registrations)
+			const w = await mountPage(session([accounts(true), txListed]), undefined, document.body)
+			;(w.find(testid).element as HTMLButtonElement).focus()
+			return w
+		}
+
+		test("a set back removes its button: focus moves to the raise", async () => {
+			const w = await focused(use(40, 64, 51), LOWER)
+			mocks.setRegistrationShare.mockResolvedValueOnce(use(40, 32, 51))
+			await w.find(LOWER).trigger("click")
+			await flushPromises()
+			expect(document.activeElement).toBe(w.find(RAISE).element)
+			w.unmount()
+		})
+
+		test("a raise whose read finds the network's 128 used turns off: focus moves to the set back", async () => {
+			const w = await focused(use(40, 64, 127), RAISE)
+			mocks.getRegistrationUse.mockResolvedValue(use(40, 64, 128))
+			await w.find(RAISE).trigger("click")
+			await flushPromises()
+			expect(w.find(RAISE).attributes("disabled")).toBeDefined()
+			expect(document.activeElement).toBe(w.find(LOWER).element)
+			w.unmount()
+		})
 	})
 
 	test("a session the service counts nothing for shows no section", async () => {
