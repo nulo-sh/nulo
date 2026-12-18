@@ -927,4 +927,17 @@ describe("an app's registration limit", () => {
 		await expect(service.setRegistrationShare(row.id, 64)).rejects.toThrow("being deleted")
 		expect(await browserApi.storage.local.get(COUNTS_KEY)).toEqual({})
 	})
+
+	test("a write a network reset overtook leaves no limit on the cleared chain", async () => {
+		const { service, browserApi, profileStub } = await makeService()
+		const row = await connect(service, A)
+		const read = service.getDappSession.bind(service)
+		vi.spyOn(service, "getDappSession").mockImplementationOnce(async (id) => {
+			const session = await read(id)
+			await service.purgeForChain("p1", 1)
+			return session
+		})
+		await expect(service.setRegistrationShare(row.id, 64)).rejects.toBeInstanceOf(SessionEndedError)
+		expect((await counts(browserApi, profileStub)) ?? {}).not.toHaveProperty("1")
+	})
 })

@@ -190,11 +190,11 @@ export class RegistrationAllowance {
 		chainId: number,
 		origin: string,
 		limit: number,
-		assertLive: () => void = () => {},
+		assertLive: () => void | Promise<void> = () => {},
 	): Promise<RegistrationUse> {
 		if (!REGISTRATION_LIMITS.includes(limit)) throw new ValidationError(`An app's limit is one of ${REGISTRATION_LIMITS.join(", ")}`)
 		return this.lock.withLock(async () => {
-			assertLive()
+			await assertLive()
 			const counts = await this.read(profileId)
 			const before = counts[String(chainId)]
 			const chain = withShare(before ?? { total: 0, apps: {} }, origin, limit)

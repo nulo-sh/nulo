@@ -204,13 +204,16 @@ export class DappSessionService extends Service<Methods, Events> implements Serv
 
 	/** The person's limit for the session's app on the session's chain. The app, the chain and the
 	 *  profile come from the stored session, never an argument, so the write lands on that app alone;
-	 *  one for another profile's session, or one a deletion of the profile overtook, writes nothing. */
+	 *  one for another profile's session, or one a deletion of the profile overtook, writes nothing.
+	 *  A network reset deletes the chain's sessions before it clears its counts, so a write that finds
+	 *  its session gone under the counts' lock writes nothing either. */
 	public async setRegistrationShare(sessionId: string, limit: number): Promise<RegistrationUse> {
 		const { fence, origin, chainId } = await this.registrationTarget(sessionId)
 		const deletion = this.profileService.getDeletionState()
-		return this.registrations.setShare(fence.profileId, chainId, origin, limit, () =>
-			deletion.assertCurrent(fence.profileId, fence.epoch),
-		)
+		return this.registrations.setShare(fence.profileId, chainId, origin, limit, async () => {
+			deletion.assertCurrent(fence.profileId, fence.epoch)
+			if (!(await this.storage.contains(sessionId))) throw new SessionEndedError()
+		})
 	}
 
 	/** The live session's app and chain, under the profile the person is in. */
