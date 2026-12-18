@@ -59,6 +59,41 @@ function tarball(name: string, files: Record<string, string>, args: string[] = [
 	return readFileSync(out)
 }
 
+/** A tar written header by header, each with its checksum, for layouts the system's `tar` never writes. */
+function rawTar(entries: { name: string; type: string; body?: string }[]): Uint8Array {
+	const blocks: Uint8Array[] = []
+	for (const { name, type, body = "" } of entries) {
+		const header = new Uint8Array(512)
+		const put = (at: number, text: string) => header.set(new TextEncoder().encode(text), at)
+		const data = new TextEncoder().encode(body)
+		put(0, name)
+		put(100, "0000644\0")
+		put(124, `${data.length.toString(8).padStart(11, "0")}\0`)
+		put(156, type)
+		put(257, "ustar\u000000")
+		header.fill(0x20, 148, 156)
+		put(
+			148,
+			`${header
+				.reduce((a, b) => a + b, 0)
+				.toString(8)
+				.padStart(6, "0")}\0 `,
+		)
+		blocks.push(header, data, new Uint8Array((512 - (data.length % 512)) % 512))
+	}
+	blocks.push(new Uint8Array(1024))
+	return gzipSync(Buffer.concat(blocks))
+}
+const pax = (records: Record<string, string>) =>
+	Object.entries(records)
+		.map(([key, value]) => {
+			const tail = ` ${key}=${value}\n`
+			let length = tail.length + 1
+			while (`${length}${tail}`.length !== length) length++
+			return `${length}${tail}`
+		})
+		.join("")
+
 const RELEASE = "@aztec-foundation/aztec-standards@6.2.0"
 const MANIFEST = JSON.stringify({ name: "@aztec-foundation/aztec-standards", version: "6.2.0" })
 
@@ -103,6 +138,22 @@ describe("tarballs", () => {
 		const out = join(work, "twice.tar")
 		for (const mode of ["-cf", "-rf"]) spawnSync("tar", [mode, out, "-C", join(work, "linked"), "package/package.json"])
 		expect(() => tarballFiles(gzipSync(readFileSync(out)))).toThrow("a path appears twice")
+	})
+
+	test("reads a hand-written tar, and refuses what another reader would read otherwise", () => {
+		const file = { name: "package/a.json", type: "0", body: "a" }
+		expect(text(tarballFiles(rawTar([file])).get("a.json"))).toBe("a")
+		const corrupt = gunzipSync(rawTar([file]))
+		corrupt[1] ^= 1
+		expect(() => tarballFiles(gzipSync(corrupt))).toThrow("malformed tarball")
+		const long = { name: "././@LongLink", type: "L", body: "package/long.json\0" }
+		expect(() => tarballFiles(rawTar([long, { name: "", type: "x", body: pax({ mtime: "1" }) }, file]))).toThrow(
+			"unsupported chain of extension headers",
+		)
+		expect(() => tarballFiles(rawTar([{ name: "", type: "x", body: pax({ "GNU.sparse.major": "1" }) }, file]))).toThrow(
+			"unsupported pax header",
+		)
+		expect(() => tarballFiles(rawTar([{ ...file, name: "package/./a.json" }, file]))).toThrow("not in canonical form")
 	})
 
 	test("names a scoped and an unscoped release's tarball as the registry serves it", () => {
@@ -166,6 +217,7 @@ describe("tarball check", () => {
 			"integrity",
 		],
 		["a tarball the registry does not serve", () => new Response("", { status: 404 }), "HTTP 404"],
+		["bytes no row names, before unpacking them", () => new Uint8Array([1, 2, 3]), "the tarball's integrity differs from the row's"],
 	])("refuses %s", async (_, answer, problem) => {
 		const io = {
 			fetch: (async () => {

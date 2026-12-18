@@ -275,6 +275,7 @@ describe("contract files", () => {
 		const lost = [`list.source.json: class ${CLASS_ID} loses or changes the file, row or release the served list names`]
 		expect(artifactFindings(host("dropped"), readme(row()), [], [entry])).toEqual([])
 		expect(artifactFindings(host("deleted", {}), readme(), [], [entry])).toEqual(lost)
+		expect(artifactFindings(host("rereleased"), readme(row().replace(RELEASE, `${RELEASE}9`)), [], [entry])).toEqual(lost)
 		const other = '{"name":"Other"}'
 		const moved = { ...entry, sha256: sha256Hex(new TextEncoder().encode(other)), bytes: other.length }
 		const root = host("moved", { [`${DIGEST}.json`]: FILE, [`${moved.sha256}.json`]: other })

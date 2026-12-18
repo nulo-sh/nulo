@@ -16,7 +16,7 @@ import { ENVELOPE, HOST_ROOT, README, SOURCE } from "./check"
 import { publishedList } from "./summary"
 
 const REQUEST_MS = 120_000
-/** Above any release that carries an artifact under the 16 MiB file ceiling. */
+/** The compressed archive's budget, set by no package rule: a release over it is refused. */
 const MAX_TARBALL_BYTES = 256 * 1024 * 1024
 
 export type TarballIO = { fetch: typeof fetch }
@@ -34,17 +34,17 @@ async function checkClass(root: string, entry: ListedClass, readme: string, io: 
 	const row = artifactRows(readme).find((r) => r.sha256 === entry.sha256)
 	if (!row || row.classId !== entry.classId || row.release !== entry.release)
 		return "no § Artifacts row names this class, file and release"
-	let tgz: Uint8Array
 	let files: Map<string, Uint8Array>
 	let release: string
 	try {
-		tgz = await download(tarballUrl(row.release), io)
+		const tgz = await download(tarballUrl(row.release), io)
+		// Bytes the row's digest does not name are never unpacked.
+		if (sha512Integrity(tgz) !== row.integrity) return "the tarball's integrity differs from the row's"
 		files = tarballFiles(tgz)
 		release = tarballRelease(files)
 	} catch (error) {
 		return `tarball not read: ${error instanceof Error ? error.message : "failed"}`
 	}
-	if (sha512Integrity(tgz) !== row.integrity) return "the tarball's integrity differs from the row's"
 	if (release !== row.release) return "the tarball names another release"
 	const upstream = files.get(row.path)
 	if (!upstream) return `the tarball has no package/${row.path}`
