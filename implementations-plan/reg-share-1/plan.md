@@ -1,7 +1,7 @@
 ---
 plan: reg-share-1
 tier: light
-status: building (decision pages 219 and 223); every ask closed (OWNER-ASKS.md)
+status: delivered (one draft PR against dev, #2094, merge pending)
 base: dev @ 7f5d8a937
 trunk: dev
 driver: claude-code
@@ -13,6 +13,20 @@ explainer: off
 eli5_mode: skipped (orchestrator-owned)
 post_implementation_standard: implementations-plan/README.md § Post-implementation standard, at 7f5d8a937
 ---
+
+## Outcome
+
+- **Date:** 2026-12-18.
+- **Status:** delivered as the single draft PR #2094 against `dev`, with this close-out as its final commits; it merges on the orchestrator's word. It closes #2083; #2076 stays the owner's to close, with a comment.
+- **Shipped:** item 1 of decision page 218, with the picks of pages 219 and 223. A person raises one app's limit on a network to 64, 96 or 128 from its Connected apps page, after the confirm with the page 223 text, and sets it back to 32 at once; the 128 stay shared by every app. The limit lives in an optional `shares` map of the sealed counts row (additive stamp 9), written only by `DappSessionService.setRegistrationShare`, which takes the app, the chain and the profile from the stored session. The page shows the U2 sentence and the D1 meters, on a new `Meter` part in `@nulo/design`; the glossary gains "Registration". The legacy seal pass judges the text it seals.
+- **Review:** as § Audit verdicts records: Codex and Gemini on the plan and on both rounds of pictures; on the build, Codex over six rounds to approve, and a fresh Opus session in place of the Gemini leg, which was out of quota.
+- **Gates:** `lint`, `typecheck:all`, `test:all` and `check:plans` green locally at the implementation head; red proofs in `lessons/phase-1.md`. Network e2e on Chrome: `connect-verify-mismatch` at that head, four specs (407 s) before the review fixes. Smoke on Chrome: two specs (128 s). No e2e scenario added.
+- **Deviations:** B1 to B7 in § Build record.
+- **Dispositions:** O1 to O5, O1a, O1b and O2r as `OWNER-ASKS.md` records. The session lock around the setter stays rejected (§ Audit verdicts); the reset race it would also have closed is closed by B6.
+- **Known limits:** #2091 (an open page shows the counts read at its last open or press), closed as not planned. #1052 (a sealed row's rollback) applies to this row.
+- **Open items:** none.
+- **Lessons:** the private Aztec install went to the `e2e-testing` skill; none promoted to `lessons.md`, which stands at 8,148 of 8,192 bytes.
+- **Seeds retired:** never run the `/goal` and `/loop` lines in § Post-implementation and delivery.
 
 # A person gives one app more of the network's registrations
 
