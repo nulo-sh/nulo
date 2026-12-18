@@ -234,7 +234,8 @@ const setSwitch = (key: string, on: boolean) => {
 const detailsTable = computed(() => {
 	if (!payload.value) return undefined
 	const params = windowParams(payload.value.params)
-	const table = buildDetailsTable(grantsAfterAllow(params.heldGrants, params.delta), params.knownContracts)
+	// The held grants first keep their contracts in the order they had; the join adds what Allow brings.
+	const table = buildDetailsTable([...params.heldGrants, ...grantsAfterAllow(params.heldGrants, params.delta)], params.knownContracts)
 	return table.known.length > 0 || table.unknown.length > 0 || table.classes.length > 0 || table.anyContract ? table : undefined
 })
 
@@ -450,6 +451,10 @@ onUnmounted(disposeWindow)
 					:rows="groupRows"
 					@toggle="setSwitch"
 				/>
+
+				<div v-if="asksForMore" data-testid="cap-additive-note" :class="$style.note">
+					Allow adds to what this app already has. To remove a permission, disconnect the app in Settings.
+				</div>
 
 				<CapabilityDisclosure v-if="asksForMore" label="Already allowed" :tag="String(heldCount)" testid="cap-already-allowed">
 					<PermissionGroup

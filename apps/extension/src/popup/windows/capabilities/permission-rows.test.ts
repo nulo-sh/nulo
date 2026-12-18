@@ -62,6 +62,18 @@ describe("the row list, row by row", () => {
 		])
 	})
 
+	test("simulations listing contracts the app added with their own keys, in either branch, say they read them", () => {
+		const escrow = `0x${"2c".repeat(32)}`
+		const keyed = [{ contract: A, function: "*", additionalScopes: [escrow] }]
+		const line = "Results can include your private balances. Can also read contracts this app added with their own keys."
+		expect(cells(simulationRow(sim(keyed)))[2]).toBe(line)
+		expect(cells(simulationRow(sim(undefined, keyed)))[2]).toBe(line)
+		expect(cells(simulationRow(sim([{ contract: A, function: "*", additionalScopes: "*" }])))[2]).toBe(line)
+		expect(cells(simulationRow(sim([{ contract: A, function: "*", additionalScopes: [] }])))[2]).toBe(
+			"Results can include your private balances.",
+		)
+	})
+
 	test("simulations on any contract, from either sub-scope, carry the chip and the flag", () => {
 		const expected = ["Without asking", "Run simulations on any contract · Any contract", "Results can include your private balances."]
 		expect(cells(simulationRow(sim("*", listed)))).toEqual(expected)
