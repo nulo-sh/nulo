@@ -21,3 +21,5 @@
 - 2026-12-15T18:05:34Z revision 3: O9-O11 answers recorded (D20-D24); security R3 restated; Arcs 3-4 re-cut; O13 added; review closed (gemini approve; codex conditional, applied); awaiting owner
 - 2026-12-18T15:01:26Z owner answers of 2026-12-18 recorded (D25-D30): O13 A, public texts signed, screens picked, O3 B (Arc 6), revision 3 plan of record; O14 (the loading design) open; review next
 - 2026-12-18T15:15:57Z record review closed: round 1 codex and gemini conditional (applied; O15 added, Arc 6 waits on it), round 2 gemini approve, codex conditional (applied)
+- 2026-12-18T17:03:20Z arc 3: phases 3.1-3.2 committed (gate G green but the publish-packages timing tests); review round 1 (codex reject, gemini conditional) fixed in 1ff784ca4; round 2 running
+- 2026-12-18T17:28:11Z arc 3: review converged (round 3: codex approve, gemini approve); gate G green at 16ff4cdf4; 16 MiB transport measured green on both browsers (0.7 s Chrome, 0.34 s Firefox)
