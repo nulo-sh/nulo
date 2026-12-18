@@ -297,25 +297,24 @@ function checkClass(value: unknown, path: string, mode: ParseMode): ListedClass 
  */
 export function checkClasses(value: unknown, path: string, mode: ParseMode): ListedClass[] {
 	ensure(Array.isArray(value) && value.length <= MAX_LISTED_CLASSES, path)
-	const entries = (value as unknown[]).map((item, i) => {
+	const items = value as unknown[]
+	// Counted before any entry is judged, so a malformed twin still removes the class.
+	const named = items.map((item) => (typeof item === "object" && item !== null ? (item as Fields).classId : undefined))
+	const repeated = new Set(named.filter((id, i) => typeof id === "string" && named.indexOf(id) !== i))
+	const entries = items.map((item, i) => {
 		try {
+			ensure(!repeated.has(named[i] as string) || (mode === "strict" && named.indexOf(named[i]) === i), `${path}[${i}].classId`)
 			return checkClass(item, `${path}[${i}]`, mode)
 		} catch (error) {
 			if (mode === "strict" || !(error instanceof PayloadError)) throw error
 			return undefined
 		}
 	})
-	const seen = new Set<string>()
-	const repeated = new Set<string>()
-	entries.forEach((entry, i) => {
-		if (entry === undefined) return
-		ensure(mode === "wallet" || !seen.has(entry.classId), `${path}[${i}].classId`)
-		;(seen.has(entry.classId) ? repeated : seen).add(entry.classId)
-	})
 	return entries.filter((entry): entry is ListedClass => entry !== undefined && !repeated.has(entry.classId))
 }
 
-/** Strict: each token's class is bundled or has a class entry, and each class entry is some token's class. */
+/** Strict only: a token of a class the list neither bundles nor names cannot run, and a class no token
+ *  names is a download nothing uses. */
 function checkClassCoverage(
 	tokens: readonly TokenListEntry[],
 	tokensPath: string,

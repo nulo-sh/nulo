@@ -15,6 +15,7 @@ import { decodeBase64Url, verifyEnvelope } from "@nulo/token-list/envelope"
 import { bridgeIconBytes, iconBytes } from "@nulo/token-list/icon"
 import { checkSource, parsePayload } from "@nulo/token-list/parse"
 import { publishedSequence } from "@nulo/token-list/sign"
+import { artifactOracleMajor, artifactStorageSlots } from "@nulo/token-list/artifact-facts"
 import { ARTIFACT_FILE, ARTIFACTS_DIR, type ArtifactRow, artifactRows } from "./artifacts"
 import { FLOOR_PATH, floorText } from "./floor"
 
@@ -111,10 +112,22 @@ function publicFindings(root: string): string[] {
 		.map((file) => `public/${file}: the host serves _headers, v1/list.json and v1/artifacts/<sha256>.json only`)
 }
 
-/** Each served file, by digest, with its size; a file not named by its own digest or over the ceiling is a finding. */
-function servedArtifacts(root: string): { sizes: Map<string, number>; findings: string[] } {
+/** What a served file says of itself: its size, and the oracle major and slots its own bytes carry. */
+type ServedFile = { bytes: number; oracleMajor?: number; slots?: Map<string, number> }
+
+function readFacts(bytes: Buffer): Omit<ServedFile, "bytes"> {
+	try {
+		const raw: unknown = JSON.parse(bytes.toString("utf8"))
+		return { oracleMajor: artifactOracleMajor(raw), slots: artifactStorageSlots(raw) }
+	} catch {
+		return {}
+	}
+}
+
+/** Each served file by digest; a file not named by its own digest or over the ceiling is a finding. */
+function servedArtifacts(root: string): { files: Map<string, ServedFile>; findings: string[] } {
 	const dir = join(root, ARTIFACTS_DIR)
-	const sizes = new Map<string, number>()
+	const files = new Map<string, ServedFile>()
 	const findings: string[] = []
 	for (const name of existsSync(dir) ? readdirSync(dir) : []) {
 		const digest = ARTIFACT_FILE.exec(`v1/artifacts/${name}`)?.[1]
@@ -122,41 +135,58 @@ function servedArtifacts(root: string): { sizes: Map<string, number>; findings: 
 		const bytes = readFileSync(join(dir, name))
 		if (sha256Hex(bytes) !== digest) findings.push(`${ARTIFACTS_DIR}/${name}: its SHA-256 is not its name`)
 		if (bytes.length > MAX_CLASS_BYTES) findings.push(`${ARTIFACTS_DIR}/${name}: over the ${MAX_CLASS_BYTES} B ceiling`)
-		sizes.set(digest, bytes.length)
+		files.set(digest, { bytes: bytes.length, ...readFacts(bytes) })
 	}
-	return { sizes, findings }
+	return { files, findings }
 }
 
-/** One row per file and per class, and a file for every row: a wallet may have recorded any file ever served. */
-function rowFindings(rows: readonly ArtifactRow[], sizes: ReadonlyMap<string, number>): string[] {
+/** One row per file and per class, and a file for every row: a wallet may have recorded any file ever
+ *  served. A row's oracle major is the one its file carries. */
+function rowFindings(rows: readonly ArtifactRow[], files: ReadonlyMap<string, ServedFile>): string[] {
 	const findings: string[] = []
 	if (new Set(rows.map((row) => row.sha256)).size !== rows.length || new Set(rows.map((row) => row.classId)).size !== rows.length)
 		findings.push(`${README} § Artifacts: a file or a class has two rows`)
-	for (const digest of sizes.keys())
+	for (const digest of files.keys())
 		if (!rows.some((row) => row.sha256 === digest)) findings.push(`${ARTIFACTS_DIR}/${digest}.json: no row in ${README} § Artifacts`)
-	for (const row of rows)
-		if (!sizes.has(row.sha256)) findings.push(`${README} § Artifacts: ${row.sha256} has no file; a served file is never removed`)
+	for (const row of rows) {
+		const file = files.get(row.sha256)
+		if (!file) findings.push(`${README} § Artifacts: ${row.sha256} has no file; a served file is never removed`)
+		else if (file.oracleMajor !== row.oracleMajor)
+			findings.push(`${README} § Artifacts: ${row.sha256}'s oracle major is not its file's`)
+	}
 	return findings
 }
 
-/** Each source class entry agrees with its row and its file, and a class the served list names keeps its file. */
+const sameClass = (a: ListedClass, b: ListedClass) =>
+	a.sha256 === b.sha256 && a.bytes === b.bytes && a.release === b.release && a.oracleMajor === b.oracleMajor
+
+/**
+ * Each source class entry agrees with its row and with what its file carries; a class the served list
+ * names keeps, whether still listed or not, its row and its file, which a wallet may have recorded.
+ * Once the served list no longer names a delisted class, its row and file stand on review alone.
+ */
 function classFindings(
 	classes: readonly ListedClass[],
 	served: readonly ListedClass[],
 	rows: readonly ArtifactRow[],
-	sizes: ReadonlyMap<string, number>,
+	files: ReadonlyMap<string, ServedFile>,
 ): string[] {
 	const findings: string[] = []
 	classes.forEach((entry, i) => {
 		const row = rows.find((r) => r.sha256 === entry.sha256)
+		const file = files.get(entry.sha256)
 		const same = row?.classId === entry.classId && row.release === entry.release && row.oracleMajor === entry.oracleMajor
 		if (!same) findings.push(`${SOURCE}: classes[${i}] differs from its ${README} § Artifacts row, or has none`)
-		if (sizes.get(entry.sha256) !== entry.bytes) findings.push(`${SOURCE}: classes[${i}].bytes is not its file's size`)
+		if (file?.bytes !== entry.bytes) findings.push(`${SOURCE}: classes[${i}].bytes is not its file's size`)
+		const slots = entry.metadataSlots
+		if (slots?.symbol !== file?.slots?.get("symbol") || slots?.decimals !== file?.slots?.get("decimals"))
+			findings.push(`${SOURCE}: classes[${i}].metadataSlots are not its file's`)
 	})
 	for (const was of served) {
 		const now = classes.find((entry) => entry.classId === was.classId)
-		const kept = now === undefined || (now.sha256 === was.sha256 && now.bytes === was.bytes && now.release === was.release)
-		if (!kept) findings.push(`${SOURCE}: class ${was.classId} changes its file, size or release from the served list's`)
+		const row = rows.find((r) => r.sha256 === was.sha256)
+		const kept = (now === undefined || sameClass(now, was)) && row?.classId === was.classId && files.has(was.sha256)
+		if (!kept) findings.push(`${SOURCE}: class ${was.classId} loses or changes the file, row or release the served list names`)
 	}
 	return findings
 }
@@ -168,9 +198,9 @@ export function artifactFindings(
 	classes: readonly ListedClass[],
 	served: readonly ListedClass[] = [],
 ): string[] {
-	const { sizes, findings } = servedArtifacts(root)
+	const { files, findings } = servedArtifacts(root)
 	const rows = artifactRows(readme)
-	return [...findings, ...rowFindings(rows, sizes), ...classFindings(classes, served, rows, sizes)]
+	return [...findings, ...rowFindings(rows, files), ...classFindings(classes, served, rows, files)]
 }
 
 export async function envelopeFindings(text: string, keys: readonly PinnedKey[]): Promise<string[]> {

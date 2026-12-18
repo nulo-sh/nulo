@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { isFieldHex, MAX_CLASS_BYTES } from "@nulo/token-list"
 import { artifactOracleMajor, artifactStorageSlots } from "@nulo/token-list/artifact-facts"
-import { ARTIFACTS_DIR, sha512Integrity, tarballFile, tarballRelease } from "./artifacts"
+import { ARTIFACTS_DIR, sha512Integrity, tarballFiles, tarballRelease } from "./artifacts"
 import { HOST_ROOT, sha256Hex } from "./check"
 
 export type AddedArtifact = { file: string; row: string; entry: Record<string, unknown> }
@@ -26,7 +26,8 @@ export function addArtifact(
 ): AddedArtifact {
 	if (!isFieldHex(classId)) throw new Error("--class-id must be 0x and 64 lower-case hex digits")
 	if (checked.trim() === "" || /[|\n]/.test(checked)) throw new Error("--checked must name the checks, on one line, without `|`")
-	const bytes = tarballFile(tgz, path)
+	const files = tarballFiles(tgz)
+	const bytes = files.get(path)
 	if (!bytes) throw new Error(`the tarball has no package/${path}`)
 	if (bytes.length > MAX_CLASS_BYTES) throw new Error(`the file is ${bytes.length} B, over the ${MAX_CLASS_BYTES} B ceiling`)
 	const raw: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
@@ -35,7 +36,7 @@ export function addArtifact(
 	const [symbol, decimals] = [slots?.get("symbol"), slots?.get("decimals")]
 	if (oracleMajor === undefined) throw new Error("the file carries no readable oracle major")
 	if (symbol === undefined || decimals === undefined) throw new Error("the file's storage layout has no `symbol` and `decimals` slots")
-	const release = tarballRelease(tgz)
+	const release = tarballRelease(files)
 	const sha256 = sha256Hex(bytes)
 	const file = join(root, ARTIFACTS_DIR, `${sha256}.json`)
 	mkdirSync(join(root, ARTIFACTS_DIR), { recursive: true })

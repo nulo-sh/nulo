@@ -77,11 +77,12 @@ export function feedDiff(published: PriceFeeds, next: PriceFeeds): FeedDiff {
 	}
 }
 
-/** A class's identity is its id; any other field that moves is a change, which the tree check refuses. */
+/** A class is matched by its id; every other signed field it carries is compared. */
 export function classDiff(published: readonly ListedClass[], next: readonly ListedClass[]): ClassDiff {
 	const before = new Map(published.map((c) => [c.classId, c]))
 	const after = new Map(next.map((c) => [c.classId, c]))
-	const fileOf = ({ sha256, bytes, oracleMajor }: ListedClass) => JSON.stringify([sha256, bytes, oracleMajor])
+	const fileOf = ({ sha256, bytes, oracleMajor, release, metadataSlots }: ListedClass) =>
+		JSON.stringify([sha256, bytes, oracleMajor, release, metadataSlots])
 	return {
 		added: next.filter((c) => !before.has(c.classId)),
 		removed: published.filter((c) => !after.has(c.classId)),
@@ -108,8 +109,18 @@ export function publishedList(envelopeText: string | undefined): PublishedList {
 	const tokens = checkTokens(fields.tokens, "published.tokens", "wallet")
 	const flagged = checkFlagged(fields.flagged, "published.flagged", "wallet", tokens)
 	const priceFeeds = fields.priceFeeds === undefined ? {} : checkPriceFeeds(fields.priceFeeds, "published.priceFeeds", "wallet")
-	const classes = fields.classes === undefined ? [] : checkClasses(fields.classes, "published.classes", "wallet")
-	return { tokens, flagged, priceFeeds, classes }
+	return { tokens, flagged, priceFeeds, classes: publishedClasses(fields.classes) }
+}
+
+/** Every signed field of the served list's classes; a list some later revision words differently reads
+ *  as the wallet reads it. */
+function publishedClasses(value: unknown): ListedClass[] {
+	if (value === undefined) return []
+	try {
+		return checkClasses(value, "published.classes", "strict")
+	} catch {
+		return checkClasses(value, "published.classes", "wallet")
+	}
 }
 
 // Backslash-escaping every ASCII punctuation mark shows the signed text verbatim: no `<!-- -->` hides
@@ -143,8 +154,9 @@ export function renderFeedDiff(diff: FeedDiff): string {
 	return ["| | price id | min | max | ticker |", "|---|---|---|---|---|", ...rows, ""].join("\n")
 }
 
+const slotsCell = (c: ListedClass) => (c.metadataSlots ? `${c.metadataSlots.symbol}, ${c.metadataSlots.decimals}` : "")
 const classRow = (sign: string, c: ListedClass) =>
-	`| ${sign} | \`${c.classId}\` | ${c.release === undefined ? "" : cell(c.release)} | \`${c.sha256}\` | ${c.bytes} | ${c.oracleMajor} |`
+	`| ${sign} | \`${c.classId}\` | ${c.release === undefined ? "" : cell(c.release)} | \`${c.sha256}\` | ${c.bytes} | ${c.oracleMajor} | ${slotsCell(c)} |`
 
 /** Each new class is named with what approving it does: no second key and no person's click stands between the list and that code. */
 export function renderClassDiff(diff: ClassDiff): string {
@@ -159,8 +171,8 @@ export function renderClassDiff(diff: ClassDiff): string {
 			`- \`${c.classId}\`: every wallet will download this file and run its code, for every listed token of the class, with no click.`,
 	)
 	return [
-		"| | class | release | sha256 | bytes | oracle |",
-		"|---|---|---|---|---|---|",
+		"| | class | release | sha256 | bytes | oracle | symbol, decimals slots |",
+		"|---|---|---|---|---|---|---|",
 		...rows,
 		"",
 		...(warnings.length === 0 ? [] : [...warnings, ""]),

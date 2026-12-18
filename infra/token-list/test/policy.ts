@@ -3,7 +3,8 @@
 export const TOKENS_HOST = "tokens.nulo.sh"
 export const LIST_PATH = "/v1/list.json"
 
-/** What every path carries. */
+/** Cloudflare merges every `_headers` rule a path matches and appends a repeated name, so a path's own rule
+ *  names only what `/*` does not. */
 export const COMMON_HEADERS: Record<string, string> = {
 	// Wallets fetch from a background page with no host permission; CORS `*` without credentials is
 	// what lets that read succeed, and no cookie exists on this host to leak.

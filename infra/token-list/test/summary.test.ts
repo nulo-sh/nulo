@@ -220,6 +220,13 @@ describe("the class diff", () => {
 		expect(text.match(/^\| (\+|−|was|now) \|/gm)).toEqual(["| + |", "| − |", "| was |", "| now |"])
 	})
 
+	test("a change to any signed field but the id shows, the metadata slots and the release included", () => {
+		const slots = (symbol: number) => klass(1, { metadataSlots: { symbol, decimals: 5 } })
+		const text = renderClassDiff(classDiff([slots(3)], [slots(4)]))
+		expect(text.match(/^\| (was|now) \|.*\| (\d), 5 \|$/gm)?.map((l) => l.slice(-6))).toEqual(["3, 5 |", "4, 5 |"])
+		expect(classDiff([klass(1)], [klass(1, { release: "@aztec-foundation/aztec-standards@6.2.1" })]).changed).toHaveLength(1)
+	})
+
 	test("no change reads as none", () => {
 		expect(renderClassDiff(classDiff([klass(1)], [klass(1)]))).toBe("No class changes against the served list.\n")
 	})

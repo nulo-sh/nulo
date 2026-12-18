@@ -414,6 +414,14 @@ describe("classes", () => {
 		expect(list.classes).toEqual([])
 	})
 
+	test("the wallet drops a class named twice even when one of the two entries is malformed", async () => {
+		const value = payload([entry(0), entry(1, { classId: LISTED })], {
+			classes: [klass(LISTED, { sha256: "AB".repeat(32) }), klass(LISTED)],
+		})
+		expect(checkPayload(value, "wallet").classes).toEqual([])
+		expect((await signedRead(value)).entries.map((e) => e.symbol)).toEqual(["T0"])
+	})
+
 	test("strict refuses a class no token names and a token whose class is neither bundled nor listed; the wallet acts on neither", async () => {
 		const unused = payload([entry(0)], { classes: [klass(LISTED)] })
 		expect(refusedAt(unused, "strict")).toBe("payload.classes[0].classId")
