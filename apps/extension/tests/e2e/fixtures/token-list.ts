@@ -141,17 +141,29 @@ export interface ListHost {
 	stop(): Promise<void>
 }
 
-/** The production host's `/*` headers, so the browser meets the same CORS and caching rules. */
-function workerHeaders(): Record<string, string> {
-	const lines = readFileSync(path.join(REPO_ROOT, "infra/token-list/public/_headers"), "utf8").split("\n")
-	return Object.fromEntries(
-		lines.filter((line) => /^\s+[\w-]+:/.test(line)).map((line) => line.trim().split(/:\s*(.*)/s, 2) as [string, string]),
-	)
+/**
+ * The production host's headers for `urlPath`, every `_headers` rule that matches it merged in file
+ * order, so the browser meets the same CORS and caching rules. A rule is an exact path or a `/*` suffix.
+ */
+function workerHeaders(urlPath: string): Record<string, string> {
+	const headers: Record<string, string> = {}
+	let applies = false
+	for (const line of readFileSync(path.join(REPO_ROOT, "infra/token-list/public/_headers"), "utf8").split("\n")) {
+		if (line.trim() === "" || line.trim().startsWith("#")) continue
+		if (!/^\s/.test(line)) {
+			const rule = line.trim()
+			applies = rule.endsWith("/*") ? urlPath.startsWith(rule.slice(0, -1)) : urlPath === rule
+		} else if (applies) {
+			const [name, value] = line.trim().split(/:\s*(.*)/s, 2) as [string, string]
+			headers[name] = value
+		}
+	}
+	return headers
 }
 
 /** A loopback stand-in for `tokens.nulo.sh`, on a port claimed in the host registry. */
 export async function serveTokenList(): Promise<ListHost> {
-	const headers = { ...workerHeaders(), "Content-Type": "application/json" }
+	const headers = { ...workerHeaders(LIST_PATH), "Content-Type": "application/json" }
 	const seen: ListRequest[] = []
 	let envelope = ""
 	const handle = (req: IncomingMessage, res: ServerResponse) => {

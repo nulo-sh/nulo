@@ -10,6 +10,7 @@ import type { NoirCompiledContract } from "@aztec-labs/stdlib/noir"
 import { resolvePackageAsset } from "@nulo/resolve-asset"
 import { describe, expect, test } from "vitest"
 import { PRIVATE_FPC_FILES, STANDARDS_TOKEN_FILES } from "./held-artifacts"
+import { PXE_ORACLE_MAJOR } from "./oracle-major"
 import { artifactOracleMajor, installedPxeOracleMajor } from "./oracle-major.testing"
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url))
@@ -79,4 +80,8 @@ describe.each(HELD)("held $name artifact pins", ({ files, rawSha256, classId }) 
 		const raw = readFrom(BUILD_WORKSPACE, files.pkg, files.artifact)
 		expect(artifactOracleMajor(raw.toString("utf8"))).toBe(installedPxeOracleMajor())
 	})
+})
+
+test("the compiled-in PXE oracle major is the installed PXE's", () => {
+	expect(String(PXE_ORACLE_MAJOR)).toBe(installedPxeOracleMajor())
 })

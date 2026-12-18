@@ -16,7 +16,7 @@ export type SignInput = {
 	keyId: string
 	nowMs: number
 	keys: readonly PinnedKey[]
-	/** The `listSha256` digest the approver was shown; signing refuses any other tokens, flags or price feeds. */
+	/** The `listSha256` digest the approver was shown; signing refuses any other tokens, flags, price feeds or classes. */
 	expectTokensSha256?: string
 }
 
@@ -28,10 +28,16 @@ export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string>
 	return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("")
 }
 
-/** The digest of the tokens, the flags and the price feeds as the payload serializes them. `prepare`
- *  shows it; `sign` checks it. Without feeds it hashes exactly what it hashed before they existed. */
-export function listSha256({ tokens, flagged, priceFeeds }: Pick<TokenListPayload, "tokens" | "flagged" | "priceFeeds">): Promise<string> {
-	return sha256Hex(new TextEncoder().encode(JSON.stringify({ tokens, flagged, priceFeeds })))
+/** The digest of the tokens, the flags, the price feeds and the class entries as the payload
+ *  serializes them. `prepare` shows it; `sign` checks it. Without feeds or classes it hashes exactly
+ *  what it hashed before they existed. */
+export function listSha256({
+	tokens,
+	flagged,
+	priceFeeds,
+	classes,
+}: Pick<TokenListPayload, "tokens" | "flagged" | "priceFeeds" | "classes">): Promise<string> {
+	return sha256Hex(new TextEncoder().encode(JSON.stringify({ tokens, flagged, priceFeeds, classes })))
 }
 
 /** The sequence of the published envelope, read without verifying: it only sets a floor, and a key
@@ -57,17 +63,25 @@ async function signingKey(input: SignInput): Promise<CryptoKey> {
 }
 
 export async function signList(input: SignInput): Promise<SignResult> {
-	const { tokens, flagged = [], priceFeeds } = checkSource(JSON.parse(input.sourceText))
-	const digest = await listSha256({ tokens, flagged, priceFeeds })
+	const { tokens, flagged = [], priceFeeds, classes } = checkSource(JSON.parse(input.sourceText))
+	const digest = await listSha256({ tokens, flagged, priceFeeds, classes })
 	if (input.expectTokensSha256 !== undefined && input.expectTokensSha256 !== digest) {
-		throw new Error("the tokens, flags and price feeds differ from the ones the approver was shown")
+		throw new Error("the tokens, flags, price feeds and classes differ from the ones the approver was shown")
 	}
 	const sequence = Math.floor(input.nowMs / 1000)
 	if (sequence <= publishedSequence(input.publishedText)) {
 		throw new Error("the signing clock is not above the published sequence")
 	}
 	const issuedAt = new Date(sequence * 1000).toISOString()
-	const payload: TokenListPayload = { format: PAYLOAD_FORMAT, sequence, issuedAt, tokens, flagged, ...(priceFeeds && { priceFeeds }) }
+	const payload: TokenListPayload = {
+		format: PAYLOAD_FORMAT,
+		sequence,
+		issuedAt,
+		tokens,
+		flagged,
+		...(priceFeeds && { priceFeeds }),
+		...(classes && { classes }),
+	}
 	const bytes = new TextEncoder().encode(JSON.stringify(payload))
 	parsePayload(bytes, "strict")
 	const envelope = await signEnvelope(bytes, await signingKey(input), input.keyId)

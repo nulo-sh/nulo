@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterAll, describe, expect, test } from "vitest"
-import { signingChanges } from "../scripts/summary"
+import { classDiff, renderClassDiff, signingChanges } from "../scripts/summary"
 
 const repos: string[] = []
 afterAll(() => {
@@ -194,5 +194,40 @@ describe("signingChanges controls", () => {
 		single.commit("root", { [OTHER]: "r", [SCRIPT]: "0" })
 		single.commit("publish-a", { [ENVELOPE]: "A" })
 		expect(signingChanges(single.root)).toMatch(/^First publish/)
+	})
+})
+
+describe("the class diff", () => {
+	const klass = (n: number, over: Record<string, unknown> = {}) => ({
+		classId: `0x${n.toString(16).padStart(64, "0")}`,
+		release: "@aztec-foundation/aztec-standards@6.2.0",
+		sha256: "ab".repeat(32),
+		bytes: 1000,
+		oracleMajor: 33,
+		...over,
+	})
+
+	test("names each new class with what approving it does, and shows a removed or changed one", () => {
+		const diff = classDiff([klass(1), klass(2)], [klass(2, { sha256: "cd".repeat(32) }), klass(3)])
+		expect(diff).toEqual({
+			added: [klass(3)],
+			removed: [klass(1)],
+			changed: [{ from: klass(2), to: klass(2, { sha256: "cd".repeat(32) }) }],
+		})
+		const text = renderClassDiff(diff)
+		expect(text).toContain(`- \`${klass(3).classId}\`: every wallet will download this file and run its code`)
+		expect(text).not.toContain(`- \`${klass(1).classId}\`: every wallet`)
+		expect(text.match(/^\| (\+|−|was|now) \|/gm)).toEqual(["| + |", "| − |", "| was |", "| now |"])
+	})
+
+	test("a change to any signed field but the id shows, the metadata slots and the release included", () => {
+		const slots = (symbol: number) => klass(1, { metadataSlots: { symbol, decimals: 5 } })
+		const text = renderClassDiff(classDiff([slots(3)], [slots(4)]))
+		expect(text.match(/^\| (was|now) \|.*\| (\d), 5 \|$/gm)?.map((l) => l.slice(-6))).toEqual(["3, 5 |", "4, 5 |"])
+		expect(classDiff([klass(1)], [klass(1, { release: "@aztec-foundation/aztec-standards@6.2.1" })]).changed).toHaveLength(1)
+	})
+
+	test("no change reads as none", () => {
+		expect(renderClassDiff(classDiff([klass(1)], [klass(1)]))).toBe("No class changes against the served list.\n")
 	})
 })

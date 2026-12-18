@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, test } from "vitest"
 import { HOST_ROOT } from "../scripts/check"
-import { EXPECTED_HEADERS } from "./policy"
+import { ARTIFACT_CACHE_CONTROL, COMMON_HEADERS } from "./policy"
 
 /** `_headers` as Cloudflare reads it: a path line, then indented `Name: value` lines. */
 function headerRules(text: string): Record<string, Record<string, string>> {
@@ -21,9 +21,13 @@ function headerRules(text: string): Record<string, Record<string, string>> {
 }
 
 describe("the host's headers", () => {
-	test("one rule covers every path, with exactly the policy", () => {
+	test("one rule gives every path the policy; the list is cached five minutes and a contract file for good", () => {
 		const rules = headerRules(readFileSync(join(HOST_ROOT, "public/_headers"), "utf8"))
-		expect(rules).toEqual({ "/*": EXPECTED_HEADERS })
+		expect(rules).toEqual({
+			"/*": COMMON_HEADERS,
+			"/v1/list.json": { "cache-control": "public, max-age=300" },
+			"/v1/artifacts/*": { "cache-control": ARTIFACT_CACHE_CONTROL },
+		})
 	})
 })
 

@@ -1,7 +1,8 @@
 import { type PinnedKey, verifyEnvelope } from "./envelope"
 import floor from "./floor.json"
 import { PINNED_KEYS } from "./keys"
-import { PayloadError, parsePayload, selectEntries, type TokenListEntry, type TokenListPair } from "./parse"
+import { BUNDLED_TOKEN_CLASS_IDS } from "./class-ids"
+import { type ListedClass, PayloadError, parsePayload, selectEntries, type TokenListEntry, type TokenListPair } from "./parse"
 import type { PriceFeeds } from "./price-feeds"
 
 export { BUNDLED_TOKEN_CLASS_IDS, TOKEN_METADATA_SLOTS, type TokenMetadataSlots } from "./class-ids"
@@ -19,7 +20,10 @@ export {
 	BN254_FR_MODULUS,
 	checkPriceFeeds,
 	isFieldHex,
+	type ListedClass,
+	MAX_CLASS_BYTES,
 	MAX_ENTRIES_PER_CHAIN,
+	MAX_LISTED_CLASSES,
 	PayloadError,
 	parsePayload,
 	selectEntries,
@@ -55,6 +59,9 @@ export type VerifiedTokenList = {
 	flagged: TokenListPair[]
 	/** The accepted feed of each price id an entry keeps, and no other. */
 	priceFeeds: PriceFeeds
+	/** The class entries whose class an entry keeps, and no other. An entry of one of these classes is
+	 *  usable only once its file has been downloaded and verified against the class entry. */
+	classes: ListedClass[]
 }
 
 /**
@@ -70,7 +77,10 @@ export async function readTokenList(
 	const parsed = parsePayload(payload, "wallet")
 	if (parsed.sequence < floor) throw new PayloadError("payload.sequence")
 	const feeds = parsed.priceFeeds ?? {}
-	const entries = selectEntries(parsed.tokens, feeds)
+	const listed = parsed.classes ?? []
+	const entries = selectEntries(parsed.tokens, feeds, [...BUNDLED_TOKEN_CLASS_IDS, ...listed.map((c) => c.classId)])
 	const priceFeeds = Object.fromEntries(entries.flatMap((e) => (e.priceId === undefined ? [] : [[e.priceId, feeds[e.priceId]]])))
-	return { keyId, sequence: parsed.sequence, issuedAt: parsed.issuedAt, entries, flagged: parsed.flagged, priceFeeds }
+	const kept = new Set(entries.map((e) => e.classId))
+	const classes = listed.filter((c) => kept.has(c.classId))
+	return { keyId, sequence: parsed.sequence, issuedAt: parsed.issuedAt, entries, flagged: parsed.flagged, priceFeeds, classes }
 }
