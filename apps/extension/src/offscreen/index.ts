@@ -7,6 +7,10 @@ import { consoleMethods, LogLevel } from "@/wallet/logger"
 import { documentLogger } from "@/wallet/services/logger/client"
 import { createWalletNodeFactory } from "@/wallet/services/network/node-factory"
 import { ProfileServiceClient } from "@/wallet/services/profile/client"
+import { TokenListServiceClient } from "@/wallet/services/token-list/client"
+import { FAILURE_BACKOFF_MS } from "@/wallet/services/token-list/spec"
+import { ListedArtifacts, OpfsListedFileStore } from "@nulo/aztec-runtime/listed-artifacts"
+import { PXE_ORACLE_MAJOR } from "@nulo/aztec-runtime/oracle-major"
 import { createPxeOffscreen } from "@nulo/aztec-runtime/offscreen/entry"
 import { ProductionPxeFactory, createProvePhaseSink } from "@nulo/aztec-runtime/pxe"
 import { OFFSCREEN_READY_MESSAGE, OFFSCREEN_PONG, shouldRespondPong } from "@/wallet/utils/offscreen"
@@ -85,6 +89,15 @@ const t0 = Date.now()
 // forwards them to the SW, where the coordinator attributes them by proveId.
 const provePhases = createProvePhaseSink()
 const nodeFactory = createWalletNodeFactory()
+const tokenList = new TokenListServiceClient()
+const listedArtifacts = new ListedArtifacts({
+	store: new OpfsListedFileStore(),
+	fetch: (url, init) => fetch(url, init),
+	oracleMajor: PXE_ORACLE_MAJOR,
+	backoffMs: FAILURE_BACKOFF_MS,
+	report: async (verified) => void (await tokenList.reportListedClass(verified)),
+	log: (level, message, details) => logger.log("pxe", level === "warn" ? LogLevel.Warn : LogLevel.Debug, message, details),
+})
 await createPxeOffscreen({
 	profiles: new ProfileServiceClient(),
 	logger: frameLogger(documentLogger()),
@@ -106,6 +119,7 @@ await createPxeOffscreen({
 				})
 			: new ProductionPxeFactory(nodeFactory, { provingMode: "default", onProvePhase: provePhases.emit }),
 	provePhaseSink: provePhases,
+	listed: { artifacts: listedArtifacts, pull: async () => (await tokenList.getListedClasses()) ?? undefined },
 })
 // PXE services are now up — start answering health PINGs with PONG.
 servicesReady = true

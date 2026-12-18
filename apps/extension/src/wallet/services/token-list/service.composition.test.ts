@@ -5,6 +5,7 @@
  * on FakeBrowserApi storage and alarms, against a scripted `fetch` and per-run Ed25519 keys. No PXE,
  * no bb, no network. See `apps/extension/tests/COMPOSITION-TESTS.md`.
  */
+import type { ListedClassSet } from "@nulo/aztec-runtime/listed-artifacts"
 import { BUNDLED_TOKEN_CLASS_IDS, type PinnedKey, SEQUENCE_FLOOR } from "@nulo/token-list"
 import { importSeed, publicKeyOf, signEnvelope } from "@nulo/token-list/envelope"
 import { FakeBrowserApi } from "@nulo/wallet-core/testing"
@@ -79,6 +80,7 @@ function scriptedFetch(answers: Served[]) {
 }
 
 async function makeHarness(opts: { keys: PinnedKey[]; answers?: Served[]; api?: FakeBrowserApi; accepted?: boolean }) {
+	const pushed: ListedClassSet[] = []
 	const api = opts.api ?? new FakeBrowserApi()
 	if (!opts.api) api.reset()
 	const clock = { now: T0 }
@@ -95,6 +97,7 @@ async function makeHarness(opts: { keys: PinnedKey[]; answers?: Served[]; api?: 
 		fetchFn: net.fetchFn,
 		now: () => clock.now,
 		random: () => 0.5,
+		pushListedClasses: async (set) => void pushed.push(set),
 	})
 	const changes: TokenListSnapshot[] = []
 	service.onListChanged.add((snapshot) => changes.push(snapshot))
@@ -105,7 +108,7 @@ async function makeHarness(opts: { keys: PinnedKey[]; answers?: Served[]; api?: 
 	await service.booted
 	const stored = async () => JSON.parse((await api.storage.local.get("nulo:core:token-list"))["nulo:core:token-list"] as string)
 	const alarm = () => fakeBrowser.alarms.get(TOKEN_LIST_REFRESH_ALARM_NAME)
-	return { api, legal, service, clock, calls: net.calls, changes, outcomes, stored, alarm }
+	return { api, legal, service, clock, calls: net.calls, changes, outcomes, stored, alarm, pushed }
 }
 
 afterEach(() => {
@@ -264,6 +267,78 @@ describe("TokenListService commit", () => {
 		await h.service.refresh()
 		expect(h.service.getSnapshot()?.sequence).toBe(aboveFloor(10))
 		expect(h.outcomes).toEqual(["accepted", "oversize"])
+	})
+})
+
+describe("TokenListService listed classes", () => {
+	const CLASS = `0x${"9".padStart(64, "0")}`
+	const withClass = (sha256: string) => ({
+		tokens: [
+			{
+				chainId: 7,
+				address: `0x${"1".padStart(64, "0")}`,
+				classId: BUNDLED_TOKEN_CLASS_IDS[0],
+				symbol: "USDC",
+				decimals: 6,
+				name: "Test",
+			},
+			{ chainId: 7, address: `0x${"3".padStart(64, "0")}`, classId: CLASS, symbol: "NEW", decimals: 6, name: "New" },
+		],
+		classes: [{ classId: CLASS, sha256, bytes: 1000, oracleMajor: 33 }],
+	})
+	const pair = (sha256: string, keyId = "nulo-ci-1") => ({ classId: CLASS, sha256, bytes: 1000, keyId })
+
+	test("pushes the class to the host with its served path, and records only the file the host verified", async () => {
+		const { pinned, sign } = await signer()
+		const h = await makeHarness({
+			keys: [pinned],
+			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
+			accepted: true,
+		})
+		const set = { baseUrl: "https://tokens.example/v1/artifacts/", classes: [{ ...pair("ab".repeat(32)), oracleMajor: 33 }] }
+		expect(h.pushed).toEqual([set])
+		expect(await h.service.getListedClasses()).toEqual(set)
+		expect(await h.service.reportListedClass(pair("ef".repeat(32)))).toBe(false)
+		expect(await h.service.reportListedClass(pair("ab".repeat(32), "nulo-recovery-1"))).toBe(false)
+		expect(await h.service.reportListedClass(pair("ab".repeat(32)))).toBe(true)
+		const record = (await h.api.storage.local.get("nulo:core:listed-classes"))["nulo:core:listed-classes"]
+		expect(JSON.parse(record as string)).toEqual({ classes: { [CLASS]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "nulo-ci-1" } } })
+	})
+
+	test("a later list naming another file for a recorded class drops the class, after a delisting and a restart too", async () => {
+		const { pinned, sign } = await signer()
+		const h = await makeHarness({
+			keys: [pinned],
+			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
+			accepted: true,
+		})
+		await h.service.reportListedClass(pair("ab".repeat(32)))
+		const delisted = await sign(aboveFloor(2))
+		const moved = await sign(aboveFloor(3), "USDC", withClass("ef".repeat(32)))
+		const again = await makeHarness({ keys: [pinned], api: h.api, answers: [{ body: delisted }] })
+		await again.service.refresh()
+		expect(again.service.getSnapshot()?.sequence).toBe(aboveFloor(2))
+		expect((await again.service.getListedClasses())?.classes).toEqual([])
+		const restarted = await makeHarness({ keys: [pinned], api: h.api, answers: [{ body: moved }] })
+		await restarted.service.refresh()
+		expect(restarted.service.getSnapshot()?.sequence).toBe(aboveFloor(3))
+		expect((await restarted.service.getListedClasses())?.classes).toEqual([])
+	})
+
+	test("a release that unpins a key drops that key's pairs, and the genuine file of the same class is then accepted", async () => {
+		const old = await signer("nulo-old-1")
+		const h = await makeHarness({
+			keys: [old.pinned],
+			answers: [{ body: await old.sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
+			accepted: true,
+		})
+		expect(await h.service.reportListedClass(pair("ab".repeat(32), "nulo-old-1"))).toBe(true)
+		const current = await signer()
+		const body = await current.sign(aboveFloor(2), "USDC", withClass("ef".repeat(32)))
+		const released = await makeHarness({ keys: [current.pinned], api: h.api, answers: [{ body }] })
+		await released.service.refresh()
+		expect((await released.service.getListedClasses())?.classes.map((c) => c.sha256)).toEqual(["ef".repeat(32)])
+		expect(await released.service.reportListedClass(pair("ef".repeat(32)))).toBe(true)
 	})
 })
 

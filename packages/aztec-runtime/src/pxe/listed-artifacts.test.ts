@@ -59,10 +59,10 @@ function host(
 	const requests: string[] = []
 	const listed = new ListedArtifacts({
 		store,
-		fetch: (async (url: string, init: RequestInit) => {
+		fetch: async (url, init) => {
 			requests.push(url)
 			return serve(url, init)
-		}) as unknown as typeof fetch,
+		},
 		oracleMajor: PXE_ORACLE_MAJOR,
 		backoffMs: [60_000],
 		report: async (pair) => void reported.push(pair),

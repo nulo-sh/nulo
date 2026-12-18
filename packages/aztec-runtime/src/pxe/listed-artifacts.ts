@@ -219,7 +219,7 @@ type Slot = {
 
 export type ListedArtifactsDeps = {
 	store: ListedFileStore
-	fetch: typeof fetch
+	fetch: (url: string, init: RequestInit) => Promise<Response>
 	/** The oracle major the bundled PXE runs: a class with another is never downloaded. */
 	oracleMajor: number
 	/** Delay after the n-th consecutive failure, n from 1; the last applies after. */

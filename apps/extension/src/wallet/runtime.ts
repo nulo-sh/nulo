@@ -60,6 +60,8 @@ import { AccountIntegrityCoordinator } from "./services/account-integrity/coordi
 import { NetworkResetService } from "./services/network-reset/service"
 import { PriceService } from "./services/price/service"
 import { TokenListService } from "./services/token-list/service"
+import { PxeServiceClient } from "./services/pxe/client"
+import type { ListedClassSet } from "@nulo/aztec-runtime/listed-artifacts"
 import { ProfileService } from "./services/profile/service"
 import {
 	registerPxeGenerationProvider,
@@ -561,7 +563,21 @@ function registerServices(
 		;(globalThis as { __NULO_E2E_TOKEN_LIST_BUILD_STAMP__?: string }).__NULO_E2E_TOKEN_LIST_BUILD_STAMP__ = E2E_TOKEN_LIST_BUILD_STAMP
 	}
 	const tokenListSource = E2E_TOKEN_LIST ? new ChromeStorageTokenListSource() : undefined
-	services.add(new TokenListService(logger, browserApi, tokenListSource ? { getSource: () => tokenListSource.get() } : {}))
+	// One client for every push; it hears the host's answers only once connected.
+	let listedClassesHost: PxeServiceClient | undefined
+	const pushListedClasses = (set: ListedClassSet) => {
+		if (!listedClassesHost) {
+			listedClassesHost = new PxeServiceClient(logger)
+			listedClassesHost.connect()
+		}
+		return listedClassesHost.setListedClasses(set)
+	}
+	services.add(
+		new TokenListService(logger, browserApi, {
+			...(tokenListSource ? { getSource: () => tokenListSource.get() } : {}),
+			pushListedClasses,
+		}),
+	)
 	const profileService = new ProfileService(config, logger, browserApi)
 	services.add(profileService)
 	wirePxeProviders(profileService)
