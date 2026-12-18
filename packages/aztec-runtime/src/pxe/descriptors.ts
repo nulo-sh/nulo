@@ -70,6 +70,8 @@ export const PXE_METHOD_DESCRIPTORS = {
 	clearChainState: { rpc: true, ipxe: false, requiresNetwork: false },
 	clearProfileState: { rpc: true, ipxe: false, requiresNetwork: false },
 	provisionChainStoreKey: { rpc: true, ipxe: false, requiresNetwork: false },
+	setListedClasses: { rpc: true, ipxe: false, requiresNetwork: false },
+	getListedClassState: { rpc: true, ipxe: false, requiresNetwork: false },
 } as const satisfies Record<keyof Methods, PxeMethodDescriptor>
 
 type Descriptors = typeof PXE_METHOD_DESCRIPTORS

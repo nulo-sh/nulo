@@ -2102,6 +2102,33 @@
 				"sealed": "AbA4YvAuVN0u69A/NAl4aeAmpa/V0vVxZxzXIwXqMmTjohx0j6tw2bc7WP4Uq13TLhpxXainxhD8w81rEM83s6+ND74M1cgXDjf4L7PpU3QfE60gpE0kGs/e+1E+Vf0Yg+GJzlDzZml/6Em2NxhnKsSUNjflSqmh4B+MdLTmLISwrbK5XSfN+3RLW5rmBU35Onn3fXFSzJWRMzj5qaGSPtWgv2ySibtjJ3+wa/kC7mDp4Bbd1RCLsAB3wIMbfU+TUnyGyA43VCDiP6d+o/MX/I/nSE3oylPxyO21mjg4ypvcbDjne/ZRhPpstqIjYAYK+vI/YvLRHN7xsSNSnqXd5DqcmSfW0smKN5YolzsT6XSnQV+jFRG/4g8F7UfBVjHg0FuThbe7Ime4qwVAqzIZ3IBqilsqG8PcIGKqqJJ8/Ew5gqe6R+c4hR5jd8ymtdu/5E4k1NqvwApA7VbY+PzzbI+zW8aVatJmJT+V0yELJNrEAqMkQ9iUquU7j77P7QmoCVNxE0h+JmaLIJzJtoFgd/+xa/8Zv8r6sWOvzYJJuA/+HxfuA7fvKGPGvRvR+ES+yH3xXno8Fp95q+ToSebORTHar0aTvXZlmIlYjtWb2aoWe7pSFK0pHEVddzmoMIbLll2x65GOe7kPtoLnRvL3sK+oUC06NcYmuLTwMUKRLxoniGhGawK5Z77gg4xeX0jd9hyIKgDYMkS3kaKP4ONE9dgIpwTC2KQrDXb/NUdGc0HQbGEaqK1tt7WzaP/rKq89ZhuDKOIdaKkCWuoO0/3L8B7O9TAv7zKu+bIPJEljmD0sX6r6X4PTmCBHgmr+WGExgTMijpx+hNhF+f4olDi0aoqQtx4uDzSQ6htqMN0qMNm2tUaWDMkULWY1AY2NWfR0mOY3dTcUwMztAFLTe1eEPNI24054coCz556WIdf7LkBGuxyqUhfGmirbQgUZS6xSUVvQA8P+YEV+g5k7rhrmrg8RMjZVqhOU/teMtLjl4S7MjZ8cV2Cf5GgZn3XL2TZ5e0cjo1vgbJRtNDGkSNuxq3149gh3xeD6hi10OGQX8gzV9GdHls+lxjyhx4mc3zRntBfogTDTR4u5FUcqMN4IQqYROTwKu7ybk/V9qlZAH9DpQbNPxu5TKN+EfpsbQi4BCitzE4rkj/ilSU+OuTFRISzWckXU43wq1L0UdpbB0mrdmNiRei3pPKUrspR6f/W7lMw9n1ph0QazLA79ELCJiKxL0MhJ75x4h1fJI59Qa/mk/9e3s7uzCNgVY4WV4wduQTMIYLU78+5VCaLtbZ33DlpJwm2KDWEo3Qgr3H0lbPPnxDJ9G81cqJBjO0TzWPDlmAQZvO09WKMrK6I="
 			},
 			"sealed": true
+		},
+		{
+			"id": "listedClasses.full",
+			"stamp": 8,
+			"shape": "listedClasses",
+			"key": "nulo:core:listed-classes",
+			"value": {
+				"classes": {
+					"0x1b58e6db3d1d7c14b0f0e8c3c34a0d3a83da6b3cbf2f4f4c9c1bde3c9c1b6a2f": {
+						"sha256": "5f0c3a9e2b7d41c8a6e9f0b1d2c3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1",
+						"bytes": 1465941,
+						"keyId": "nulo-ci-1"
+					},
+					"0x0c2a9e5d8f7b6a4c3e2d1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c": {
+						"sha256": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+						"bytes": 16777216,
+						"keyId": "nulo-recovery-1"
+					}
+				}
+			}
+		},
+		{
+			"id": "listedClasses.minimal",
+			"stamp": 8,
+			"shape": "listedClasses",
+			"key": "nulo:core:listed-classes",
+			"value": { "classes": {} }
 		}
 	]
 }

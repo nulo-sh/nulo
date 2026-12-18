@@ -63,6 +63,7 @@ import { PROFILE_SERVICE_NAME, PROFILE_STORAGE_ROOT, type Profile } from "@/wall
 import { PinMismatchError, type SeedMarkerState, type SeedPreview, SEED_ATTEMPT_CAP } from "@/wallet/services/token/seeder"
 import { CONTRACT, CHAIN_ID, disposeSeeders, makeSeeder, readMarker, skipBackoff } from "@/wallet/services/token/seeder.harness"
 import { type FetchLike, TokenListService, type TokenListStoredState } from "@/wallet/services/token-list/service"
+import type { ListedClassesRecord } from "@/wallet/services/token-list/listed-classes"
 import { TOKEN_LIST_STORAGE_KEY } from "@/wallet/services/token-list/spec"
 import { TEST_LIST_ENTRIES, TEST_PRICE_FEEDS } from "@/wallet/services/token-list/list.fixture"
 import { startUiPreferences } from "@/wallet/services/ui-preference/service.harness"
@@ -85,6 +86,7 @@ import {
 	SendPicksSchema,
 	type StoredShapeName,
 	TokenListStateSchema,
+	ListedClassesRecordSchema,
 } from "./stored-shapes"
 import { isSealedText } from "./sealed-entity-storage"
 import { sealedEntityStorage } from "./stores"
@@ -169,10 +171,34 @@ describe("described schemas match their writers' types", () => {
 			Equivalent<Registered<"tokenIdHighWater">, number>,
 			Equivalent<Registered<"uiWhatsNewSeen">, string>,
 			Equivalent<Out<typeof DiscoveryPolicySchema>, StoredDiscoveryPolicy>,
-		] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]
+			Equivalent<Out<typeof ListedClassesRecordSchema>, ListedClassesRecord>,
+		] = [
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+		]
 		const controls: [Equivalent<{ a: string }, { a?: string }>, Equivalent<{ a: string; b?: string }, { a: string }>] = [false, false]
 		// The check is the typecheck of these two assignments; the run only records that they compiled.
-		expect([checks.length, controls.length]).toEqual([21, 2])
+		expect([checks.length, controls.length]).toEqual([22, 2])
 	})
 
 	// Entries built through `described()` or `engine()` are typed `StoredShape`, whose schema is any
@@ -181,6 +207,7 @@ describe("described schemas match their writers' types", () => {
 		expect(STORED_SHAPES.config.schema).toBe(ConfigSchema)
 		expect(STORED_SHAPES.tokenPrices.schema).toBe(PriceStateSchema)
 		expect(STORED_SHAPES.tokenList.schema).toBe(TokenListStateSchema)
+		expect(STORED_SHAPES.listedClasses.schema).toBe(ListedClassesRecordSchema)
 		expect(STORED_SHAPES.tokenSeeded.schema).toBe(SeedMarkersSchema)
 		expect(STORED_SHAPES.dappRegistrations.schema).toBe(RegistrationCountsSchema)
 		expect(STORED_SHAPES.discoveryPolicy.schema).toBe(DiscoveryPolicySchema)

@@ -161,7 +161,7 @@ describe("sealed contacts and dApp sessions — the real service graph", () => {
 		expect((await worker.contacts.getContacts()).map(({ name }) => name)).toEqual(["Alice"])
 	}, 60_000)
 
-	test("deleting a locked profile in a worker that never opened it removes its rows, sealed or not, and keeps the other's", async () => {
+	test("deleting a locked profile in a worker that never opened it removes its rows, sealed or not, and keeps the other's and the device's", async () => {
 		const api = freshApi()
 		const first = await boot(api)
 		const p = await first.profiles.createProfile("P", PW)
@@ -179,7 +179,14 @@ describe("sealed contacts and dApp sessions — the real service graph", () => {
 		await restarted.profiles.unlockProfile(q.id, PW)
 		await vi.waitFor(async () => expect((await rowsOf(api, q.id)).every(({ value }) => sealedRow(value))).toBe(true))
 		expect(restarted.profiles.rowKeys(p.id)).toBeUndefined()
+		const listed = {
+			"nulo:core:listed-classes": JSON.stringify({
+				classes: { [`0x${"9".padStart(64, "0")}`]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "k" } },
+			}),
+		}
+		await api.storage.local.set(listed)
 		await restarted.profiles.deleteProfile(p.id)
+		expect(await api.storage.local.get("nulo:core:listed-classes")).toEqual(listed)
 
 		expect(await rowsOf(api, p.id)).toEqual([])
 		expect((await restarted.contacts.getContacts()).map(({ name }) => name)).toEqual(["Bob"])

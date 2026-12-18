@@ -17,7 +17,8 @@
 		"./offscreen/entry": "./src/offscreen/entry.ts",
 		"./fee-juice": "./src/fee-juice.ts",
 		"./held-artifacts": "./src/pxe/held-artifacts.ts",
-		"./oracle-major": "./src/pxe/oracle-major.ts"
+		"./oracle-major": "./src/pxe/oracle-major.ts",
+		"./listed-artifacts": "./src/pxe/listed-artifacts.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",
@@ -41,6 +42,7 @@
 		"@aztec-foundation/aztec-standards": "6.0.0",
 		"@nulo/extension-messaging": "workspace:*",
 		"@nulo/wallet-core": "workspace:*",
+		"@nulo/token-list": "workspace:*",
 		"@nulo/wallet-crypto": "workspace:*",
 		"@alejoamiras/private-fee-juice": "6.0.0",
 		"zod": "^4.4.3"

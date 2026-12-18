@@ -211,6 +211,7 @@
         "@aztec-labs/standard-contracts": "6.0.0",
         "@aztec-labs/stdlib": "6.0.0",
         "@nulo/extension-messaging": "workspace:*",
+        "@nulo/token-list": "workspace:*",
         "@nulo/wallet-core": "workspace:*",
         "@nulo/wallet-crypto": "workspace:*",
         "zod": "^4.4.3",

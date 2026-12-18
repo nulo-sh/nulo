@@ -25,6 +25,7 @@ const PLAINTEXT: Partial<Record<StoredShapeName, string>> = {
 	config: "device-wide settings the boot reads before any unlock",
 	tokenPrices: "device-wide prices of listed tokens: public data",
 	tokenList: "the signed public token list",
+	listedClasses: "public class digests the signed list named",
 	activeNetwork: "a random network id, meaningless without its sealed row, read by the pre-unlock gates",
 	legalAccepted: "device-wide terms acceptance, read before unlock and never in a backup",
 	tokenIdHighWater: "the highest token id the device ever reserved, a count kept across every profile's deletion",

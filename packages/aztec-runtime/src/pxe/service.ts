@@ -42,16 +42,25 @@ import { PXE_DATA_DIR_ROOT, chainRegistryKey, chainRegistryKeyPrefix } from "./c
 import { listChainStoreDirs, removeChainStoreDir, removeProfileStoreDirs } from "./opfs-store"
 import { SqliteCorruptionError } from "@aztec-labs/kv-store/sqlite-opfs"
 import { ArtifactRegistry } from "./artifact-registry"
+import {
+	type ListedArtifacts,
+	type ListedClassSet,
+	ListedClassSetSchema,
+	type ListedClassState,
+	listedClassError,
+	listedClassId,
+	sameExecutedCode,
+} from "./listed-artifacts"
 import { PxeLifecycleCoordinator, StoreErasedError } from "./lifecycle-coordinator"
 import { loadProductionKnownArtifacts } from "./known-artifacts"
-import { loadProductionNoteSchemas, type NoteSchema } from "./note-schemas"
+import { listedNoteSchemas, loadProductionNoteSchemas, type NoteSchema } from "./note-schemas"
 import { type Methods, PXE_SERVICE_NAME, type PxeEvents, type RouteSnapshot } from "./spec"
 import type { ProvePhaseSink } from "./prove-phase-sink"
 import { type PrivateEventFilter, PrivateEventFilterSchema } from "@aztec-labs/aztec.js/wallet"
 import { NotesFilterSchema } from "./schemas"
 import { PXE_NOT_SYNCED_DIAGNOSTIC, withStaleAnchorRetry } from "./stale-anchor"
 import { assertScopesRegistered } from "./scope-guard"
-import { ContractAssertionError, PxeScopeUnregisteredError } from "@nulo/extension-messaging/errors"
+import { ContractAssertionError, PxeScopeUnregisteredError, UnsupportedContractClassError } from "@nulo/extension-messaging/errors"
 import { SimulationError } from "@aztec-labs/stdlib/errors"
 import {
 	type PublicEventLogger,
@@ -100,6 +109,10 @@ export interface IProfileReader {
 }
 
 const HASH32 = z.string().regex(HEX_32)
+
+/** How long a registration of a listed class waits for its pending file: under the 90 s offscreen call. */
+const LISTED_REGISTRATION_DEADLINE_MS = 45_000
+
 const SendPickSchema = z.object({ txHash: HASH32, anchorHash: HASH32 }).strict()
 
 export class PxeService extends Service<Methods, PxeEvents> implements ServiceSpec<Methods, PxeEvents> {
@@ -137,6 +150,8 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 		"clearChainState",
 		"clearProfileState",
 		"provisionChainStoreKey",
+		"setListedClasses",
+		"getListedClassState",
 	)
 
 	private readonly profiles: IProfileReader
@@ -197,11 +212,20 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 	 */
 	private readonly profileLifecycles = new Map<string, ProfileLifecycle>()
 
-	public constructor(profiles: IProfileReader, logger: ILogger, factory: PxeFactory, provePhaseSink?: ProvePhaseSink) {
+	private readonly listed?: ListedArtifacts
+
+	public constructor(
+		profiles: IProfileReader,
+		logger: ILogger,
+		factory: PxeFactory,
+		provePhaseSink?: ProvePhaseSink,
+		listed?: ListedArtifacts,
+	) {
 		super(PXE_SERVICE_NAME, logger)
 		this.profiles = profiles
 		this.guardLogger = logger
-		this.artifacts = new ArtifactRegistry(loadProductionKnownArtifacts, { logger })
+		this.listed = listed
+		this.artifacts = new ArtifactRegistry(loadProductionKnownArtifacts, { logger, listed })
 		this.registry = new ChainRuntimeRegistry(factory, (profileId, chainId) => this.emit("onRouteChanged", { profileId, chainId }))
 		// A dead SW loses the event (the transport swallows the rejection); the
 		// journal only ever goes stale, never wrong, so no retry.
@@ -360,6 +384,10 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 		for (const [classId, slots] of schemas) {
 			out[classId] = Object.fromEntries(slots)
 		}
+		for (const [classId, artifact] of this.listed?.verifiedArtifacts() ?? []) {
+			const slots = listedNoteSchemas(artifact)
+			if (slots && !out[classId]) out[classId] = Object.fromEntries(slots)
+		}
 		return out
 	}
 
@@ -414,9 +442,49 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 	}
 
 	public async registerContractClass(network: NetworkInfo, artifact: ContractArtifact): Promise<void> {
-		return this.withPxeWrite("registerContractClass", network, async (pxe) =>
-			pxe.registerContractClass(await ContractArtifactSchema.parseAsync(artifact)),
-		)
+		const parsed = await ContractArtifactSchema.parseAsync(artifact)
+		const classId = this.listed ? await listedClassId(parsed) : undefined
+		if (classId) await this.awaitListed(classId)
+		return this.withPxeWrite("registerContractClass", network, async (pxe) => {
+			const signed = classId ? this.listedNow(classId) : undefined
+			return signed ? this.writeSignedCopy(pxe, signed) : pxe.registerContractClass(parsed)
+		})
+	}
+
+	/** For a class the current list names, waits until its pending attempt ends or the deadline, and
+	 *  refuses with the case's typed error when no verified file results. Awaited outside the write lock,
+	 *  where the wait would stall every other write to the chain. */
+	private async awaitListed(classId: string): Promise<void> {
+		const listed = this.listed
+		if (!listed || listed.state(classId) === "unlisted") return
+		const state = await listed.settled(classId, LISTED_REGISTRATION_DEADLINE_MS)
+		if (!listed.artifact(classId)) throw listedClassError(state)
+	}
+
+	/** Inside the write lock, where the state is read again: a list that named the class, or moved it to
+	 *  another file, while the registration waited gets the current signed copy or its refusal. */
+	private listedNow(classId: string): { classId: Fr; signed: ContractArtifact } | undefined {
+		const state = this.listed?.state(classId) ?? "unlisted"
+		if (state === "unlisted") return undefined
+		const signed = this.listed?.artifact(classId)
+		if (signed) return { classId: Fr.fromHexString(classId), signed }
+		throw listedClassError(state)
+	}
+
+	/** Writes the signed copy, never a supplied one; a store that holds another copy keeps the class
+	 *  unsupported there. */
+	private async writeSignedCopy(pxe: PXE, { classId, signed }: { classId: Fr; signed: ContractArtifact }): Promise<void> {
+		const stored = await pxe.getContractArtifact(classId)
+		if (stored && !sameExecutedCode(stored, signed)) throw new UnsupportedContractClassError()
+		if (!stored) await pxe.registerContractClass(signed)
+	}
+
+	public async setListedClasses(set: ListedClassSet): Promise<void> {
+		this.listed?.setClasses(await ListedClassSetSchema.parseAsync(set))
+	}
+
+	public async getListedClassState(classId: string): Promise<ListedClassState> {
+		return this.listed?.state(await z.string().parseAsync(classId)) ?? "unlisted"
 	}
 
 	public async registerContract(
@@ -428,6 +496,7 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 		// address PREIMAGE and returns the address it derived — asserting it against the supplied
 		// instance's address makes a malformed preimage/address pair fail loudly at registration
 		// instead of surfacing later as a wrong-contract identity.
+		await this.awaitListed((await ContractInstanceWithAddressSchema.parseAsync(contract.instance)).originalContractClassId.toString())
 		return this.withPxeWrite("registerContract", network, async (pxe) => {
 			const instance = await ContractInstanceWithAddressSchema.parseAsync(contract.instance)
 			const artifact = await ContractArtifactSchema.optional().parseAsync(contract.artifact)
@@ -446,7 +515,9 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 					`registerContract address mismatch: PXE derived ${derived.toString()} from the preimage, expected ${instance.address.toString()}`,
 				)
 			}
-			if (artifact) {
+			const signed = this.listedNow(instance.originalContractClassId.toString())
+			if (signed) await this.writeSignedCopy(pxe, signed)
+			else if (artifact) {
 				// A provided artifact serves only a class the wallet has no copy of: its own copy, compiled-in
 				// then stored, is the one written. Resolved on the raw PXE, since the public read would wait
 				// on this write.
@@ -709,7 +780,7 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 		checkpointHash: string,
 	): Promise<PublicTokenClassStatus> {
 		return this.withPxeRead("getPublicTokenClassStatus", network, (_pxe, node) =>
-			resolveTokenClassStatus(node, contract, checkpointHash, this.logPublicEvent),
+			resolveTokenClassStatus(node, contract, checkpointHash, this.logPublicEvent, this.listed),
 		)
 	}
 
