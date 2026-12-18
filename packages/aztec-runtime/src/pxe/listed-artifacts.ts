@@ -4,7 +4,14 @@
  * artifact resolution. A file is used only once its size, digest, oracle major and recomputed class id
  * equal the signed entry's; until then no code of it runs and nothing of it is stored.
  */
-import { FunctionSelector, FunctionType, type ContractArtifact, loadContractArtifact } from "@aztec-labs/stdlib/abi"
+import {
+	FunctionSelector,
+	FunctionType,
+	type ContractArtifact,
+	contractArtifactFromBuffer,
+	contractArtifactToBuffer,
+	loadContractArtifact,
+} from "@aztec-labs/stdlib/abi"
 import {
 	computeArtifactHash,
 	computeArtifactMetadataHash,
@@ -25,12 +32,14 @@ import {
 	ListedClassUnrunnableError,
 	UnsupportedContractClassError,
 } from "@nulo/extension-messaging/errors"
+import { withoutDebugInfo } from "./artifact-debug-info"
 
 /** One class the current list names, as the service worker accepted it. */
 export type ListedClassEntry = { classId: string; sha256: string; bytes: number; oracleMajor: number; keyId: string }
 
-/** The current list's classes and where their files are served (`<baseUrl><sha256>.json`). */
-export type ListedClassSet = { baseUrl: string; classes: readonly ListedClassEntry[] }
+/** The current list's classes and where their files are served (`<baseUrl><sha256>.json`). Without
+ *  `download` the host only reads files it already holds: no request leaves before the Terms are current. */
+export type ListedClassSet = { baseUrl: string; download: boolean; classes: readonly ListedClassEntry[] }
 
 const HEX_64 = /^[0-9a-f]{64}$/
 
@@ -47,6 +56,7 @@ export const ListedClassEntrySchema = z
 export const ListedClassSetSchema = z
 	.object({
 		baseUrl: z.string().regex(/^https?:\/\/[^\s]+\/$/),
+		download: z.boolean(),
 		classes: z.array(ListedClassEntrySchema).max(MAX_LISTED_CLASSES),
 	})
 	.strict()
@@ -126,24 +136,17 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 	return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("")
 }
 
+/** The artifact as a store would hold it, without debug info: one form whichever path it came by. */
+const canonicalForm = (artifact: ContractArtifact): Buffer =>
+	contractArtifactToBuffer(contractArtifactFromBuffer(contractArtifactToBuffer(withoutDebugInfo(artifact))))
+
 /**
- * Whether two artifacts of one class run the same code: each function's kind, bytecode, verification
- * key and parameters. Upstream keeps the first copy a store registered, so a store holding another
- * copy of a listed class keeps executing that one.
+ * Whether two artifacts of one class are the same but for debug info. Upstream keeps the first copy a
+ * store registered and reads every field of it (flags, return and error types, not only bytecode), so a
+ * store holding another copy of a listed class keeps executing that one.
  */
 export function sameExecutedCode(a: ContractArtifact, b: ContractArtifact): boolean {
-	if (a.functions.length !== b.functions.length) return false
-	const byName = new Map(b.functions.map((fn) => [fn.name, fn]))
-	return a.functions.every((fn) => {
-		const other = byName.get(fn.name)
-		return (
-			other !== undefined &&
-			other.functionType === fn.functionType &&
-			Buffer.from(other.bytecode).equals(Buffer.from(fn.bytecode)) &&
-			other.verificationKey === fn.verificationKey &&
-			JSON.stringify(other.parameters) === JSON.stringify(fn.parameters)
-		)
-	})
+	return canonicalForm(a).equals(canonicalForm(b))
 }
 
 export type VerifyDeps = { oracleMajor: number; classIdOf?: (artifact: ContractArtifact) => Promise<string> }
@@ -170,7 +173,7 @@ export async function verifyListedFile(
 	} catch {
 		return { ok: false, reason: "class-id" }
 	}
-	return { ok: true, artifact }
+	return { ok: true, artifact: withoutDebugInfo(artifact) }
 }
 
 /** Where the host keeps the files, by SHA-256. A read returns the bytes as stored; the caller rehashes. */
@@ -234,8 +237,10 @@ type Slot = {
 	failures: number
 	nextAttemptAt: number
 	artifact?: ContractArtifact
-	settled: Promise<void>
-	settle: () => void
+	/** The service worker answered the report of this file under `entry.keyId`. */
+	reported: boolean
+	/** Registrations waiting for this attempt to end. */
+	waiters: (() => void)[]
 }
 
 export type ListedArtifactsDeps = {
@@ -245,7 +250,8 @@ export type ListedArtifactsDeps = {
 	oracleMajor: number
 	/** Delay after the n-th consecutive failure, n from 1; the last applies after. */
 	backoffMs: readonly number[]
-	report?: (verified: VerifiedListedClass) => Promise<void>
+	/** A rejection is retried after the backoff, from the verified artifact. */
+	report?: (verified: VerifiedListedClass) => Promise<unknown>
 	log?: (level: "debug" | "warn", message: string, details?: Record<string, unknown>) => void
 	now?: () => number
 	requestTimeoutMs?: number
@@ -257,8 +263,11 @@ const REQUEST_TIMEOUT_MS = 120_000
 /** The current list's classes on this host: one download at a time, never on the start path. */
 export class ListedArtifacts {
 	private baseUrl = ""
+	private download = false
 	private readonly slots = new Map<string, Slot>()
 	private running: Promise<void> | undefined
+	/** A set arrived during a pass, which walks the set it started with. */
+	private dirty = false
 	private retry: ReturnType<typeof setTimeout> | undefined
 	private received = false
 
@@ -273,28 +282,30 @@ export class ListedArtifacts {
 	public setClasses(set: ListedClassSet): void {
 		this.received = true
 		this.baseUrl = set.baseUrl
+		this.download = set.download
 		const next = new Map<string, Slot>()
 		for (const entry of set.classes) {
 			const was = this.slots.get(entry.classId)
 			const same =
 				was && was.entry.sha256 === entry.sha256 && was.entry.bytes === entry.bytes && was.entry.oracleMajor === entry.oracleMajor
+			if (same && was.entry.keyId !== entry.keyId) Object.assign(was, { reported: false, nextAttemptAt: 0 })
 			if (same) was.entry = entry
 			next.set(entry.classId, same ? was : this.newSlot(entry))
 		}
-		for (const [classId, slot] of this.slots) if (next.get(classId) !== slot) slot.settle()
+		for (const [classId, slot] of this.slots) if (next.get(classId) !== slot) this.release(slot)
 		this.slots.clear()
 		for (const [classId, slot] of next) this.slots.set(classId, slot)
+		this.dirty = true
 		this.kick()
 	}
 
 	private newSlot(entry: ListedClassEntry): Slot {
-		let settle = () => {}
-		const settled = new Promise<void>((resolve) => {
-			settle = resolve
-		})
-		const runnable = entry.oracleMajor === this.deps.oracleMajor
-		if (!runnable) settle()
-		return { entry, state: runnable ? "pending" : "unrunnable", failures: 0, nextAttemptAt: 0, settled, settle }
+		const state = entry.oracleMajor === this.deps.oracleMajor ? "pending" : "unrunnable"
+		return { entry, state, failures: 0, nextAttemptAt: 0, reported: false, waiters: [] }
+	}
+
+	private release(slot: Slot): void {
+		for (const resolve of slot.waiters.splice(0)) resolve()
 	}
 
 	/** The set the host pulled as it started, unless a push already replaced it. */
@@ -302,52 +313,61 @@ export class ListedArtifacts {
 		if (!this.received) this.setClasses(set)
 	}
 
-	public hasClasses(): boolean {
-		return this.slots.size > 0
-	}
-
 	public state(classId: string): ListedClassState {
 		return this.slots.get(classId)?.state ?? "unlisted"
 	}
 
-	/** The verified artifact of a listed class, or undefined while it is not verified. */
 	public artifact(classId: string): ContractArtifact | undefined {
 		const slot = this.slots.get(classId)
 		return slot?.state === "verified" ? slot.artifact : undefined
 	}
 
-	/** Every verified class and its artifact. */
 	public verifiedArtifacts(): [string, ContractArtifact][] {
 		return [...this.slots].flatMap(([classId, slot]) => (slot.state === "verified" && slot.artifact ? [[classId, slot.artifact]] : []))
 	}
 
-	/** The class's state once its pending attempt ends, or at `deadlineMs`, whichever is first. */
+	/** The class's state once its pending attempt ends, or at `deadlineMs`, whichever is first. With
+	 *  downloads off and no pass running, nothing will end it: the state is returned at once. */
 	public async settled(classId: string, deadlineMs: number): Promise<ListedClassState> {
 		const slot = this.slots.get(classId)
-		if (slot?.state === "pending") {
+		if (slot?.state === "pending" && (this.download || this.running)) {
 			let timer: ReturnType<typeof setTimeout> | undefined
-			await Promise.race([slot.settled, new Promise<void>((resolve) => (timer = setTimeout(resolve, deadlineMs)))])
+			await new Promise<void>((resolve) => {
+				slot.waiters.push(resolve)
+				timer = setTimeout(resolve, deadlineMs)
+			})
 			clearTimeout(timer)
 		}
 		return this.state(classId)
 	}
 
-	/** Resolves when the current pass ends. */
 	public idle(): Promise<void> {
 		return this.running ?? Promise.resolve()
 	}
 
 	private kick(): void {
 		if (this.running) return
-		this.running = this.pass().finally(() => {
+		this.running = this.passes().finally(() => {
 			this.running = undefined
 			this.schedule()
 		})
 	}
 
+	private async passes(): Promise<void> {
+		do {
+			this.dirty = false
+			await this.pass()
+		} while (this.dirty)
+	}
+
+	/** A failed download, and a verified file whose report failed, wait for their backoff. */
+	private retrying(slot: Slot): boolean {
+		return slot.state === "failed" || (slot.state === "verified" && !slot.reported)
+	}
+
 	private schedule(): void {
 		clearTimeout(this.retry)
-		const due = [...this.slots.values()].filter((slot) => slot.state === "failed").map((slot) => slot.nextAttemptAt)
+		const due = [...this.slots.values()].filter((slot) => this.retrying(slot)).map((slot) => slot.nextAttemptAt)
 		if (due.length === 0) return
 		this.retry = setTimeout(() => this.kick(), Math.max(0, Math.min(...due) - this.now()))
 	}
@@ -355,8 +375,9 @@ export class ListedArtifacts {
 	private async pass(): Promise<void> {
 		await this.prune()
 		for (const slot of [...this.slots.values()]) {
-			const due = slot.state === "pending" || (slot.state === "failed" && slot.nextAttemptAt <= this.now())
-			if (due && this.slots.get(slot.entry.classId) === slot) await this.attempt(slot)
+			if (this.slots.get(slot.entry.classId) !== slot) continue
+			if (slot.state === "pending" || (slot.state === "failed" && slot.nextAttemptAt <= this.now())) await this.attempt(slot)
+			else if (slot.state === "verified" && !slot.reported && slot.nextAttemptAt <= this.now()) await this.report(slot)
 		}
 	}
 
@@ -369,29 +390,36 @@ export class ListedArtifacts {
 		}
 	}
 
+	/** Every await can meet a new set: a slot it replaced or removed is left alone, and its file is pruned
+	 *  by the pass the new set started. */
 	private async attempt(slot: Slot): Promise<void> {
 		const { entry } = slot
+		const current = () => this.slots.get(entry.classId) === slot
 		const verify = (bytes: Uint8Array) =>
 			verifyListedFile(bytes, entry, { oracleMajor: this.deps.oracleMajor, classIdOf: this.deps.classIdOf })
 		const cached = await this.deps.store.read(entry.sha256).catch(() => undefined)
-		if (cached) {
+		if (cached && current()) {
 			const kept = await verify(cached)
+			if (!current()) return
 			if (kept.ok) return this.verified(slot, kept.artifact)
 			await this.deps.store.remove(entry.sha256).catch(() => {})
 		}
-		const downloaded = await this.download(entry)
-		if (this.slots.get(entry.classId) !== slot) return
+		if (!current()) return
+		if (!this.download) return this.release(slot)
+		const downloaded = await this.fetchFile(entry)
+		if (!current()) return
 		if (typeof downloaded === "string") return this.failed(slot, downloaded)
 		const checked = await verify(downloaded)
+		if (!current()) return
 		if (!checked.ok) return PERMANENT.has(checked.reason) ? this.refused(slot, checked.reason) : this.failed(slot, checked.reason)
 		await this.deps.store.write(entry.sha256, downloaded).catch((error: unknown) => {
 			this.deps.log?.("warn", "A verified contract file could not be stored", { error })
 		})
-		this.verified(slot, checked.artifact)
+		if (current()) await this.verified(slot, checked.artifact)
 	}
 
 	/** The body, read no further than the entry's size, or why there is none. */
-	private async download(entry: ListedClassEntry): Promise<Uint8Array | "status" | "length" | "network"> {
+	private async fetchFile(entry: ListedClassEntry): Promise<Uint8Array | "status" | "length" | "network"> {
 		const signal = AbortSignal.timeout(this.deps.requestTimeoutMs ?? REQUEST_TIMEOUT_MS)
 		try {
 			const response = await this.deps.fetch(`${this.baseUrl}${entry.sha256}.json`, privateFetchInit(signal))
@@ -405,26 +433,39 @@ export class ListedArtifacts {
 		}
 	}
 
-	private verified(slot: Slot, artifact: ContractArtifact): void {
-		Object.assign(slot, { state: "verified", artifact, failures: 0 })
-		slot.settle()
+	private async verified(slot: Slot, artifact: ContractArtifact): Promise<void> {
+		Object.assign(slot, { state: "verified", artifact, failures: 0, reported: false })
+		this.release(slot)
+		await this.report(slot)
+	}
+
+	private async report(slot: Slot): Promise<void> {
 		const { classId, sha256, bytes, keyId } = slot.entry
-		this.deps.report?.({ classId, sha256, bytes, keyId }).catch((error: unknown) => {
+		try {
+			await this.deps.report?.({ classId, sha256, bytes, keyId })
+			if (slot.entry.keyId === keyId) Object.assign(slot, { reported: true, failures: 0 })
+		} catch (error) {
+			this.backOff(slot)
 			this.deps.log?.("warn", "A verified contract file could not be reported", { error })
-		})
+		}
+	}
+
+	private backOff(slot: Slot): void {
+		slot.failures++
+		const backoff = this.deps.backoffMs
+		slot.nextAttemptAt = this.now() + backoff[Math.min(slot.failures, backoff.length) - 1]
 	}
 
 	private failed(slot: Slot, reason: string): void {
-		slot.failures++
-		const backoff = this.deps.backoffMs
-		Object.assign(slot, { state: "failed", nextAttemptAt: this.now() + backoff[Math.min(slot.failures, backoff.length) - 1] })
-		slot.settle()
+		this.backOff(slot)
+		slot.state = "failed"
+		this.release(slot)
 		this.deps.log?.("debug", "A listed contract file was not downloaded", { reason })
 	}
 
 	private refused(slot: Slot, reason: VerifyRefusal): void {
 		slot.state = "unrunnable"
-		slot.settle()
+		this.release(slot)
 		this.deps.log?.("warn", "A listed contract file was refused", { reason })
 	}
 }

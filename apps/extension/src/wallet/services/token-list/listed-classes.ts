@@ -6,7 +6,6 @@
 import { isFieldHex, type ListedClass } from "@nulo/token-list"
 import { isObjectLike } from "@nulo/wallet-core/utils"
 
-/** ValueStorage key of the record. */
 export const LISTED_CLASSES_STORAGE_KEY = "nulo:core:listed-classes"
 
 /** The record never evicts: past this many classes a new one is not admitted. */
@@ -61,6 +60,7 @@ export function recordingOf(
 	admitted: readonly ListedClass[],
 	keyId: string,
 ): ListedClassesRecord | undefined {
+	if (!isObjectLike(pair)) return undefined
 	const named = admitted.some((entry) => entry.classId === pair.classId && entry.sha256 === pair.sha256 && entry.bytes === pair.bytes)
 	const full = Object.keys(record.classes).length >= MAX_RECORDED_CLASSES
 	if (!named || pair.keyId !== keyId || record.classes[pair.classId] || full) return undefined

@@ -295,7 +295,11 @@ describe("TokenListService listed classes", () => {
 			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
 			accepted: true,
 		})
-		const set = { baseUrl: "https://tokens.example/v1/artifacts/", classes: [{ ...pair("ab".repeat(32)), oracleMajor: 33 }] }
+		const set = {
+			baseUrl: "https://tokens.example/v1/artifacts/",
+			download: true,
+			classes: [{ ...pair("ab".repeat(32)), oracleMajor: 33 }],
+		}
 		const symbols = () => h.service.getSnapshot()?.entries.map((e) => e.symbol)
 		const changes: string[][] = []
 		h.service.onListChanged.add((list) => changes.push(list.entries.map((e) => e.symbol)))
@@ -304,6 +308,7 @@ describe("TokenListService listed classes", () => {
 		expect(symbols()).toEqual(["USDC"])
 		expect(await h.service.reportListedClass(pair("ef".repeat(32)))).toBe(false)
 		expect(await h.service.reportListedClass(pair("ab".repeat(32), "nulo-recovery-1"))).toBe(false)
+		expect(await h.service.reportListedClass(null as never)).toBe(false)
 		expect(changes).toEqual([])
 		expect(await h.service.reportListedClass(pair("ab".repeat(32)))).toBe(true)
 		expect(symbols()).toEqual(["USDC", "NEW"])
@@ -312,7 +317,7 @@ describe("TokenListService listed classes", () => {
 		expect(JSON.parse(record as string)).toEqual({ classes: { [CLASS]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "nulo-ci-1" } } })
 	})
 
-	test("without current Terms the host is handed only the classes this device verified, and the rest on acceptance", async () => {
+	test("without current Terms the host is told to download nothing, and to download once they are accepted", async () => {
 		const { pinned, sign } = await signer()
 		const h = await makeHarness({
 			keys: [pinned],
@@ -320,16 +325,71 @@ describe("TokenListService listed classes", () => {
 			accepted: true,
 		})
 		const status = vi.spyOn(h.legal, "getStatus").mockResolvedValue("stale")
-		expect((await h.service.getListedClasses())?.classes).toEqual([])
-		status.mockResolvedValue("current")
-		expect(await h.service.reportListedClass(pair("ab".repeat(32)))).toBe(true)
-		status.mockResolvedValue("stale")
-		expect((await h.service.getListedClasses())?.classes.map((c) => c.classId)).toEqual([CLASS])
+		expect(await h.service.getListedClasses()).toMatchObject({ download: false, classes: [{ classId: CLASS }] })
 		status.mockRestore()
 		const pushes = h.pushed.length
 		await h.legal.accept("onboarding")
 		await vi.waitFor(() => expect(h.pushed.length).toBeGreaterThan(pushes))
-		expect(h.pushed.at(-1)?.classes.map((c) => c.classId)).toEqual([CLASS])
+		expect(h.pushed.at(-1)).toMatchObject({ download: true, classes: [{ classId: CLASS }] })
+	})
+
+	test("after a failed read of the record nothing is recorded until a read succeeds, so its pins survive", async () => {
+		const { pinned, sign } = await signer()
+		const OTHER = `0x${"8".padStart(64, "0")}`
+		const api = new FakeBrowserApi()
+		api.reset()
+		const KEY = "nulo:core:listed-classes"
+		await api.storage.local.set({
+			[KEY]: JSON.stringify({ classes: { [OTHER]: { sha256: "cd".repeat(32), bytes: 1000, keyId: "nulo-ci-1" } } }),
+		})
+		const area = api.storage.local
+		const realGet = area.get.bind(area)
+		let failing = true
+		vi.spyOn(area, "get").mockImplementation(async (...args: Parameters<typeof area.get>) => {
+			if (args[0] === KEY && failing) throw new Error("IO error")
+			return realGet(...args)
+		})
+		const h = await makeHarness({
+			keys: [pinned],
+			api,
+			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
+			accepted: true,
+		})
+		await expect(h.service.reportListedClass(pair("ab".repeat(32)))).rejects.toThrow()
+		failing = false
+		expect(await h.service.reportListedClass(pair("ab".repeat(32)))).toBe(true)
+		const record = JSON.parse((await realGet(KEY))[KEY] as string)
+		expect(Object.keys(record.classes).sort()).toEqual([CLASS, OTHER].sort())
+	})
+
+	test("a class recorded while a refresh writes its state is kept in the list that refresh adopts", async () => {
+		const { pinned, sign } = await signer()
+		const h = await makeHarness({
+			keys: [pinned],
+			answers: [
+				{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) },
+				{ body: await sign(aboveFloor(2), "USDC", withClass("ab".repeat(32))) },
+			],
+			accepted: true,
+		})
+		const area = h.api.storage.local
+		const realSet = area.set.bind(area)
+		let release = () => {}
+		const gate = new Promise<void>((resolve) => (release = resolve))
+		let paused = false
+		vi.spyOn(area, "set").mockImplementation(async (...args: Parameters<typeof area.set>) => {
+			if ("nulo:core:token-list" in args[0]) {
+				paused = true
+				await gate
+			}
+			return realSet(...args)
+		})
+		const refreshed = h.service.refresh()
+		await vi.waitFor(() => expect(paused).toBe(true))
+		expect(await h.service.reportListedClass(pair("ab".repeat(32)))).toBe(true)
+		release()
+		expect(await refreshed).toBe("accepted")
+		expect(h.service.getSnapshot()?.entries.map((e) => e.symbol)).toEqual(["USDC", "NEW"])
 	})
 
 	test("a later list naming another file for a recorded class drops the class, after a delisting and a restart too", async () => {

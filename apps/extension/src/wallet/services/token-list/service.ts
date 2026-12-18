@@ -117,6 +117,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	private readonly recordStorage: ValueStorage<ListedClassesRecord>
 	private readonly pushListedClasses?: (set: ListedClassSet) => Promise<void>
 	private record: ListedClassesRecord = { classes: {} }
+	private recordRead = false
 	private list: VerifiedTokenList | undefined
 	private classes: readonly ListedClass[] = []
 	private baseUrl: string | undefined
@@ -157,8 +158,9 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		this.booted = this.refreshIfDue().catch((error) => this.log(LogLevel.Warn, "token list boot failed", { error }))
 	}
 
-	/** The record as stored, without the pairs of keys no longer pinned. A failed read starts empty:
-	 *  the record only ever drops a list's class, so an empty one admits what a full one would. */
+	/** The record as stored, without the pairs of keys no longer pinned. After a failed read the record
+	 *  is empty, so no listed class is admitted, and nothing is recorded until a read succeeds: a write
+	 *  over the stored record would drop its pins. */
 	private async loadRecord(): Promise<void> {
 		const source = await this.getSource()
 		let stored: ListedClassesRecord
@@ -168,6 +170,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 			this.log(LogLevel.Warn, "listed class record unreadable", { error })
 			return
 		}
+		this.recordRead = true
 		this.record = source
 			? withoutUnpinned(
 					stored,
@@ -181,13 +184,11 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		return this.listedClassSet((await this.legal.getStatus()) === "current")
 	}
 
-	/** Without current Terms the host gets only the classes this device already verified, so it
-	 *  downloads nothing new, yet still reads the tokens it holds. */
+	/** Without current Terms the host reads the files it holds and downloads none. */
 	private listedClassSet(termsCurrent: boolean): ListedClassSet | null {
 		const snapshot = this.snapshot
 		if (!snapshot || !this.baseUrl) return null
-		const classes = termsCurrent ? this.classes : this.classes.filter((entry) => this.record.classes[entry.classId])
-		return { baseUrl: this.baseUrl, classes: classes.map((entry) => listedEntry(entry, snapshot.keyId)) }
+		return { baseUrl: this.baseUrl, download: termsCurrent, classes: this.classes.map((entry) => listedEntry(entry, snapshot.keyId)) }
 	}
 
 	/** The set is read after the status, so overlapping pushes each send the latest one. */
@@ -202,6 +203,8 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	/** A newly recorded class's tokens join the entries at once, as a list change. */
 	public reportListedClass(verified: VerifiedListedClass): Promise<boolean> {
 		const report = this.recording.then(async () => {
+			if (!this.recordRead) await this.loadRecord()
+			if (!this.recordRead) throw new Error("listed class record unreadable")
 			const snapshot = this.snapshot
 			const next = snapshot && recordingOf(this.record, verified, this.classes, snapshot.keyId)
 			if (!next) return false
@@ -316,7 +319,8 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		await this.storage.set(next)
 		await this.dispatcher.create({ when: next.nextAttemptAt })
 		this.log(SUSPECT.has(outcome) ? LogLevel.Warn : LogLevel.Debug, "token list refresh", { outcome, failures })
-		if (list) this.adopt(list)
+		// A report may have recorded a class while the writes above ran.
+		if (list) this.adopt(this.held(list.list))
 		return outcome
 	}
 
