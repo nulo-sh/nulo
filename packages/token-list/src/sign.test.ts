@@ -90,6 +90,30 @@ describe("signList and price feeds", () => {
 		)
 	})
 
+	test("signs the class entries into the list, and refuses a class set the approver was not shown", async () => {
+		const { seedHex, pinned } = await freshKey("nulo-ci-1")
+		const LISTED = `0x${"0".repeat(60)}1234`
+		const klass = {
+			classId: LISTED,
+			release: "@aztec-foundation/aztec-standards@6.2.0",
+			sha256: "ab".repeat(32),
+			bytes: 5_098_645,
+			oracleMajor: 33,
+			metadataSlots: { symbol: 3, decimals: 5 },
+		}
+		const tokens = [...SOURCE.tokens, { ...SOURCE.tokens[0], address: `0x${"0".repeat(63)}2`, classId: LISTED, symbol: "NEW" }]
+		const sourceText = `${JSON.stringify({ tokens, classes: [klass] }, null, "\t")}\n`
+		const base = { sourceText, seedHex, keyId: "nulo-ci-1", nowMs: NOW, keys: [pinned] }
+		const withoutClasses = await listSha256({ tokens, flagged: [] })
+		await expect(signList({ ...base, expectTokensSha256: withoutClasses })).rejects.toThrow("approver was shown")
+		const edited = await listSha256({ tokens, flagged: [], classes: [{ ...klass, sha256: "cd".repeat(32) }] })
+		await expect(signList({ ...base, expectTokensSha256: edited })).rejects.toThrow("approver was shown")
+		const shown = await listSha256({ tokens, flagged: [], classes: [klass] })
+		const result = await signList({ ...base, expectTokensSha256: shown })
+		const { release: _, metadataSlots: __, ...walletFields } = klass
+		expect((await readTokenList(result.envelopeText, [pinned])).classes).toEqual([walletFields])
+	})
+
 	test("signs the feeds into the list, and refuses a feed set the approver was not shown", async () => {
 		const { seedHex, pinned } = await freshKey("nulo-ci-1")
 		const base = {
