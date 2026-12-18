@@ -162,21 +162,26 @@ const fetchSession = async () => {
 	}
 }
 
+// Counts every limit write, so a read that started before one never replaces what the write returned.
+let limitWrites = 0
+
 /** A read that fails keeps what the page shows; a session with no app address or chain id counts
  *  nothing, so its first read leaves the section away. */
 async function fetchRegistrationUse() {
+	const writes = limitWrites
 	let use
 	try {
 		use = await dappSessionService.getRegistrationUse(route.params.id)
 	} catch {
 		return
 	}
-	if (!unmounted) registrationUse.value = use
+	if (!unmounted && writes === limitWrites) registrationUse.value = use
 }
 
 async function writeLimit(limit) {
 	if (isSavingLimit.value) return
 	isSavingLimit.value = true
+	limitWrites++
 	try {
 		const use = await dappSessionService.setRegistrationShare(session.value.id, limit)
 		if (!unmounted) registrationUse.value = use
@@ -188,10 +193,12 @@ async function writeLimit(limit) {
 }
 
 /** Apps keep registering while the page is open, so the raise reads the counts again before it asks:
- *  with the network's 128 used by then, it asks nothing and the page shows why. */
+ *  with the network's 128 used by then, it asks nothing and the page shows why. A write that lands
+ *  during the read stands, and the raise asks nothing. */
 async function raiseLimit() {
+	const writes = limitWrites
 	await fetchRegistrationUse()
-	if (unmounted || !canRaiseLimit.value || networkRegistrationsUsed.value) return
+	if (unmounted || writes !== limitWrites || !canRaiseLimit.value || networkRegistrationsUsed.value) return
 	const limit = registrationUse.value.limit + APP_REGISTRATIONS_PER_CHAIN
 	const raised = await askConfirm({
 		title: `Raise this app's limit to ${limit}?`,

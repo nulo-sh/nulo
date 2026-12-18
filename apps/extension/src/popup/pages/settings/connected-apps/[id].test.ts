@@ -641,6 +641,23 @@ describe("Settings › Connected app › Registrations", () => {
 		expect(shows(w, "network-full")).toBe(true)
 	})
 
+	test("a set back that lands during the raise's read stands: the older read neither replaces it nor asks", async () => {
+		const w = await mountWith(use(40, 64, 51))
+		const cache = useCacheStore()
+		const before = cache.confirm
+		mocks.getRegistrationUse.mockImplementationOnce(() => clients.HOLD)
+		await w.find(RAISE).trigger("click")
+		expect(clients.held).toHaveLength(1)
+		mocks.setRegistrationShare.mockResolvedValueOnce(use(40, 32, 51))
+		await w.find(LOWER).trigger("click")
+		await flushPromises()
+		clients.held[0].resolve(use(40, 64, 51))
+		await flushPromises()
+		expect(sentence(w)).toMatch(/of its 32 registrations/)
+		expect(cache.confirm).toBe(before)
+		expect(mocks.setRegistrationShare).toHaveBeenCalledTimes(1)
+	})
+
 	test("setting back applies at once; past the lowered limit the sentence keeps the true figures and the meter reads used up", async () => {
 		const w = await mountWith(use(45, 64, 60))
 		const cache = useCacheStore()
