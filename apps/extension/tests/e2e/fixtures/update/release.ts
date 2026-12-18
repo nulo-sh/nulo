@@ -31,6 +31,10 @@ export const RELEASE_DIGESTS: Readonly<Record<string, Readonly<Record<BrowserKin
 		chrome: "5ba54bb3895ca6882fa5b05a71dccbcf2ce20f3175b070edb06b8af57ab336a3",
 		firefox: "e678479fc2542188f7c67bfb7f0b61cf721d70bca281cf74056b57986fe2ca40",
 	},
+	"v1.4.0": {
+		chrome: "4635135a8d851c8f05be42e24e9f78b416ea7d69ba9cb29037ff5db5b605312e",
+		firefox: "c782a837c04d3269ddf51f02dc106f7099a76c26f96cd03854a994cec3e8a630",
+	},
 }
 
 /**
@@ -91,6 +95,14 @@ export const RELEASE_TRAITS: Readonly<Record<string, ReleaseTraits>> = {
 		send: "one-form",
 	},
 	"v1.3.0": {
+		storage: "sealed",
+		connect: "own-window",
+		passkey: "unlocks",
+		testnetHost: "aztec-testnet.drpc.org",
+		sponsor: "listed-chains",
+		send: "person-first",
+	},
+	"v1.4.0": {
 		storage: "sealed",
 		connect: "own-window",
 		passkey: "unlocks",
