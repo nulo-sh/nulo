@@ -10,6 +10,14 @@ describe("isValidatedTokenClass", () => {
 		expect(isValidatedTokenClass(`0x${bundled.slice(2).toUpperCase()}`)).toBe(true)
 	})
 
+	test("a listed class the active store runs from its signed file is in; outside that set it is out", () => {
+		const listed = `0x${"2".repeat(64)}`
+		expect(isValidatedTokenClass(listed, [listed])).toBe(true)
+		expect(isValidatedTokenClass(`0x${"2".repeat(64).toUpperCase()}`, [listed])).toBe(true)
+		expect(isValidatedTokenClass(listed, [])).toBe(false)
+		expect(isValidatedTokenClass(undefined, [listed])).toBe(false)
+	})
+
 	test("another class, and a row with none, are out", () => {
 		expect(isValidatedTokenClass(`0x${"1".repeat(64)}`)).toBe(false)
 		expect(isValidatedTokenClass(undefined)).toBe(false)

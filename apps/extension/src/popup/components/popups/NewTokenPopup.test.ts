@@ -8,7 +8,16 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils"
 import { ref } from "vue"
-import { ChainNotSupportedError, ContractNotFoundError, WalletError, walletErrorFromPayload } from "@nulo/extension-messaging/errors"
+import {
+	ChainNotSupportedError,
+	ContractNotFoundError,
+	ListedClassDownloadError,
+	ListedClassPendingError,
+	ListedClassUnrunnableError,
+	UnsupportedContractClassError,
+	WalletError,
+	walletErrorFromPayload,
+} from "@nulo/extension-messaging/errors"
 import { EventHandler } from "@nulo/wallet-core/utils"
 import { listKeyOf } from "@/utils/token-flag"
 import { ABOVE_MODULUS, BELOW_MODULUS, DIGITS_63, MODULUS } from "../../../../tests/helpers/field-modulus"
@@ -325,6 +334,26 @@ describe("NewTokenPopup", () => {
 			"There is no token at this address on this network.",
 		],
 		["a quarantined chain", walletErrorFromPayload(new ChainNotSupportedError().toPayload()), "Something went wrong. Try again."],
+		[
+			"a listed contract file that failed to download",
+			walletErrorFromPayload(new ListedClassDownloadError().toPayload()),
+			"Couldn't download this token's contract. Check your connection and try again.",
+		],
+		[
+			"a listed contract this version cannot run",
+			walletErrorFromPayload(new ListedClassUnrunnableError().toPayload()),
+			"This token needs a newer version of Nulo.",
+		],
+		[
+			"a contract neither compiled in nor listed",
+			walletErrorFromPayload(new UnsupportedContractClassError().toPayload()),
+			"Nulo doesn't support this token's contract version yet.",
+		],
+		[
+			"a listed contract file still downloading",
+			walletErrorFromPayload(new ListedClassPendingError().toPayload()),
+			"Something went wrong. Try again.",
+		],
 	])("%s reads its line under Submit, never the error's own text, and goes to the debug log", async (_, refusal, line) => {
 		const debug = vi.spyOn(console, "debug").mockImplementation(() => {})
 		const { message } = refusal

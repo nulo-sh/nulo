@@ -113,7 +113,13 @@ vi.mock("@/utils/hero-ruler", () => ({
 	rulerWidth: (el: Element, scale: number) => standInWidth(el.textContent ?? "") * scale,
 }))
 
-import { ContractNotFoundError } from "@nulo/extension-messaging/errors"
+import {
+	ContractNotFoundError,
+	ListedClassDownloadError,
+	ListedClassUnrunnableError,
+	UnsupportedContractClassError,
+	walletErrorFromPayload,
+} from "@nulo/extension-messaging/errors"
 import { CHAIN_IDS } from "@/utils/chain-ids"
 import { listKeyOf } from "@/utils/token-flag"
 import { ContentKind } from "@/wallet/services/task/client"
@@ -844,6 +850,21 @@ describe("holdings page — Add imports in one press", () => {
 			"no contract at the address",
 			() => tokenCalls.parseTokenInterface.mockRejectedValue(new ContractNotFoundError()),
 			"There is no token at this address on this network.",
+		],
+		[
+			"a listed contract file that failed to download",
+			() => tokenCalls.parseTokenInterface.mockRejectedValue(walletErrorFromPayload(new ListedClassDownloadError().toPayload())),
+			"Couldn't download this token's contract. Check your connection and try again.",
+		],
+		[
+			"a listed contract this version cannot run",
+			() => tokenCalls.parseTokenInterface.mockRejectedValue(walletErrorFromPayload(new ListedClassUnrunnableError().toPayload())),
+			"This token needs a newer version of Nulo.",
+		],
+		[
+			"a contract neither compiled in nor listed",
+			() => tokenCalls.parseTokenInterface.mockRejectedValue(walletErrorFromPayload(new UnsupportedContractClassError().toPayload())),
+			"Nulo doesn't support this token's contract version yet.",
 		],
 		[
 			"any other failure",

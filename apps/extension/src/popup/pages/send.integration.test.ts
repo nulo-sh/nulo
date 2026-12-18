@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
 	getGasBalances: vi.fn(),
 	getFpcs: vi.fn(),
 	getTokens: vi.fn(),
+	getSignedListedClasses: vi.fn(async (): Promise<string[]> => []),
 	getTokenBalances: vi.fn(),
 	getContacts: vi.fn(async () => []),
 	getOperations: vi.fn(async (_filter: unknown): Promise<unknown[]> => []),
@@ -87,6 +88,7 @@ vi.mock("@/wallet/services/token/client", () => ({
 			onTokenUpdated: new EventHandler(),
 			onTokenDeleted: new EventHandler(),
 			getTokens: mocks.getTokens,
+			getSignedListedClasses: mocks.getSignedListedClasses,
 		}
 	}),
 }))
@@ -428,6 +430,7 @@ const submittedFigures = () => mocks.executeTransfer.mock.calls[0]?.slice(8)
 beforeEach(() => {
 	document.body.innerHTML = '<div id="popup"></div>'
 	mocks.getTokens.mockResolvedValue([TOKEN])
+	mocks.getSignedListedClasses.mockResolvedValue([])
 	mocks.getTokenBalances.mockResolvedValue([BALANCE])
 	mocks.getContacts.mockResolvedValue([])
 	mocks.getOperations.mockResolvedValue([])
@@ -544,6 +547,20 @@ describe("send page — the caveat under the token row for a token outside the v
 		expect(w.find("[data-you]").exists()).toBe(true)
 		expect(caveat(w).text()).toBe("Nulo can't check this token's contract. What a send publishes depends on its code.")
 		expect(caveat(w).element.previousElementSibling?.getAttribute("data-testid")).toBe("stub-token-card")
+		w.unmount()
+	})
+
+	test.each([
+		["runs from its signed file carries none", [`0x${"2".repeat(64)}`], false],
+		["is held in another copy by the active store keeps it", [], true],
+	])("a token of a listed class the store %s", async (_case, signed, caveated) => {
+		const LISTED = `0x${"2".repeat(64)}`
+		mocks.getSignedListedClasses.mockResolvedValue(signed)
+		mocks.getTokens.mockResolvedValue([{ ...TOKEN, classId: LISTED }])
+		const { w } = await mountSend(FUNDING["public Fee Juice only"])
+		await toForm(w)
+		expect(mocks.getSignedListedClasses).toHaveBeenCalled()
+		expect(caveat(w).exists()).toBe(caveated)
 		w.unmount()
 	})
 
