@@ -390,6 +390,50 @@ describe("TokenListService listed classes", () => {
 		expect(await h.service.reportListedClass(pair("ab".repeat(32)))).toBe(false)
 	})
 
+	test("a slow read of the record that overlaps a report cannot put back a record without the new pin", async () => {
+		const { pinned, sign } = await signer()
+		const api = new FakeBrowserApi()
+		api.reset()
+		const KEY = "nulo:core:listed-classes"
+		const area = api.storage.local
+		const realGet = area.get.bind(area)
+		let reads = 0
+		let release = () => {}
+		const gate = new Promise<void>((resolve) => (release = resolve))
+		vi.spyOn(area, "get").mockImplementation(async (...args: Parameters<typeof area.get>) => {
+			if (args[0] === KEY) {
+				reads++
+				// The start's read and the boot refresh's fail; the next one is slow.
+				if (reads <= 2) throw new Error("IO error")
+				if (reads === 3) {
+					const value = await realGet(...args)
+					await gate
+					return value
+				}
+			}
+			return realGet(...args)
+		})
+		const h = await makeHarness({
+			keys: [pinned],
+			api,
+			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
+			accepted: true,
+		})
+		const pause = () => new Promise((resolve) => setTimeout(resolve, 50))
+		const pulled = h.service.getListedClasses()
+		await vi.waitFor(() => expect(reads).toBeGreaterThanOrEqual(3))
+		const reported = h.service.reportListedClass(pair("ab".repeat(32)))
+		// Time for a report that does not wait on the slow read to read, record and adopt first, and then
+		// for the slow read to end.
+		await pause()
+		release()
+		await pulled
+		expect(await reported).toBe(true)
+		await pause()
+		expect(h.service.getSnapshot()?.entries.map((e) => e.symbol)).toEqual(["USDC", "NEW"])
+		expect(Object.keys(JSON.parse((await realGet(KEY))[KEY] as string).classes)).toEqual([CLASS])
+	})
+
 	test("a class recorded while a refresh writes its state is kept in the list that refresh adopts", async () => {
 		const { pinned, sign } = await signer()
 		const h = await makeHarness({

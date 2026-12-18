@@ -303,6 +303,22 @@ describe("the host's downloads", () => {
 		expect(await waiting).toBe("pending")
 	})
 
+	test("with downloads off, a registration arriving at any turn of the passes' end is answered at once", async () => {
+		vi.useFakeTimers()
+		const MISSING = `0x${"0".repeat(63)}8`
+		for (let turns = 0; turns < 40; turns++) {
+			const { listed } = host(() => new Response(""))
+			listed.setClasses({ baseUrl: BASE, download: false, classes: [entryOf(fakeFile(), { classId: MISSING })] })
+			for (let i = 0; i < turns; i++) await Promise.resolve()
+			let answer: string | undefined
+			void listed.settled(MISSING, 60_000).then((state) => {
+				answer = state
+			})
+			await vi.advanceTimersByTimeAsync(1_000)
+			expect(answer, `after ${turns} turns`).toBe("pending")
+		}
+	})
+
 	test("a report that fails is retried after the backoff with no second download, and a new signing key reports again", async () => {
 		vi.useFakeTimers()
 		const bytes = fakeFile()

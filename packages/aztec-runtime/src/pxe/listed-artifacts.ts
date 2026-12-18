@@ -347,19 +347,20 @@ export class ListedArtifacts {
 
 	private kick(): void {
 		if (this.running) return
+		// With downloads off nothing else ends a pending slot's wait. Released after `running` clears, in
+		// the same turn, so a registration arriving later sees no pass and is answered at once.
 		this.running = this.passes().finally(() => {
 			this.running = undefined
+			if (!this.download) for (const slot of this.slots.values()) if (slot.state === "pending") this.release(slot)
 			this.schedule()
 		})
 	}
 
-	/** With downloads off, a pending slot's waiters are released when the passes end: nothing else will. */
 	private async passes(): Promise<void> {
 		do {
 			this.dirty = false
 			await this.pass()
 		} while (this.dirty)
-		if (!this.download) for (const slot of this.slots.values()) if (slot.state === "pending") this.release(slot)
 	}
 
 	/** A failed download, and a verified file whose report failed, wait for their backoff; with downloads

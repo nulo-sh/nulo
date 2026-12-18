@@ -118,6 +118,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	private readonly pushListedClasses?: (set: ListedClassSet) => Promise<void>
 	private record: ListedClassesRecord = { classes: {} }
 	private recordRead = false
+	private recordLoad: Promise<void> | undefined
 	private list: VerifiedTokenList | undefined
 	private classes: readonly ListedClass[] = []
 	private baseUrl: string | undefined
@@ -169,6 +170,8 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 			this.log(LogLevel.Warn, "listed class record unreadable", { error })
 			return
 		}
+		// A read that ends after another succeeded would replace pins recorded since.
+		if (this.recordRead) return
 		this.recordRead = true
 		this.record = source
 			? withoutUnpinned(
@@ -184,11 +187,18 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		return this.listedClassSet((await this.legal.getStatus()) === "current")
 	}
 
-	/** Retries a failed read of the record; on success the held list's classes are admitted anew. */
-	private async ensureRecord(): Promise<void> {
-		if (this.recordRead) return
-		await this.loadRecord()
-		if (this.recordRead && this.list) this.adopt(this.held(this.list))
+	/** Retries a failed read of the record, one read at a time; on success the held list's classes are
+	 *  admitted anew. */
+	private ensureRecord(): Promise<void> {
+		if (this.recordRead) return Promise.resolve()
+		this.recordLoad ??= this.loadRecord()
+			.then(() => {
+				if (this.recordRead && this.list) this.adopt(this.held(this.list))
+			})
+			.finally(() => {
+				this.recordLoad = undefined
+			})
+		return this.recordLoad
 	}
 
 	/** Without current Terms the host reads the files it holds and downloads none. */
