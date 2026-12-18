@@ -1,6 +1,7 @@
 ---
 plan: reg-refusal-1
 tier: light
+status: delivered (one draft PR against dev, #2085, merge pending)
 driver: claude-code
 claude_model: opus
 codex_model: sol
@@ -11,6 +12,20 @@ eli5_mode: skipped (orchestrator-owned)
 base: origin/dev 7f5d8a937
 issues: "#2083, #2076"
 ---
+
+## Outcome
+
+- **Date:** 2026-12-18.
+- **Status:** delivered as the single draft PR #2085 against `dev`, with this close-out as its final commits; it merges on the orchestrator's word. It closes neither issue: #2083's remaining refusal is the per-app figure (item 1), and #2076 changes no figure here; each got a comment.
+- **Shipped:** items 2 and 3 of decision page 218. A sender on the app's own list is admitted free, even used up; a new one spends one and joins the list in the same locked write (D1), in an optional `senders` field of the sealed counts row, additive stamp 8, read only from a sealed row (D4). Removing a sender returns one count to each app that paid for it, refund first under the session fence, then the PXE removal (D2). Running out answers `-32005` `REGISTRATIONS_USED_UP`, "This app has no registrations left on this network.", from a new `RegistrationsUsedUpError` that crosses every typed hop and logs at `debug` (D3, D5). Keyed counts unchanged.
+- **Review:** as § Audit verdicts records: Codex and Gemini on the plan, Codex and Gemini on the build, each resumed once to approve.
+- **Gates:** `lint`, `typecheck:all`, `test:all` and `check:plans` green locally; red proofs in `lessons/phase-1.md`. The network specs `senders-advanced` and `data-registerSender` did not run locally (`lessons/phase-1.md`); CI's network lanes run them on both browsers.
+- **Deviations:** `biome.json` raises `files.maxSize` to 4 MiB (§ Audit verdicts (diff)).
+- **Dispositions:** D1-D6 as the ledger records. A PXE read for "already holds", senders on the keyed list, PXE removal first, an in-memory removal map, one ordering boundary across admission and removal, and an off-curve pre-check rejected (D1, D2, D6). The `sealLegacy` check-then-seal window not taken (§ Audit verdicts (diff)). OA-1 built as option A, the subset of every option.
+- **Known limits:** #2086 (a removed sender's count can come back while the wallet still holds it), closed as not planned. A sender registered before this build has no record: #2061, extended.
+- **Open items:** OA-1, on #2076 (owner-decision).
+- **Lessons:** none promoted; `lessons.md` stands at 8,148 of 8,192 bytes, and the one gotcha (Biome skips a file past `files.maxSize`) is specific to the stored-shape snapshot, which `biome.json` now covers.
+- **Seeds retired:** this plan carries no seed prompts; never run the `/goal` and `/loop` templates its Seeds section names.
 
 # A repeat sender spends no registration, and running out answers with its own error
 
