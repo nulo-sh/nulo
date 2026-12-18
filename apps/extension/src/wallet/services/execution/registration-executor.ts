@@ -15,6 +15,7 @@ import {
 } from "@aztec-labs/stdlib/contract"
 import { ContractNotRegisteredError, InvalidWalletArgumentsError, SessionEndedError } from "@nulo/extension-messaging/errors"
 import { assertArtifactClassId, assertInstanceArtifactClassId } from "@nulo/aztec-runtime/pxe"
+import type { ListedRegistration } from "@/wallet/services/dapp-session/registration-allowance"
 import type { DappSessionService } from "@/wallet/services/dapp-session/service"
 import type { NetworkService } from "@/wallet/services/network/service"
 import { networkInfoFrom } from "@/wallet/services/network/spec"
@@ -157,16 +158,18 @@ export class RegistrationExecutor {
 	}
 
 	/** Before anything is written (`dapp-session/registration-allowance.ts`). */
-	private async admitDappRegistration(registrant: Registrant | undefined, network: Network, keyed?: AztecAddress): Promise<void> {
+	private async admitDappRegistration(registrant: Registrant | undefined, network: Network, listed: ListedRegistration): Promise<void> {
 		if (!registrant) return
 		if (registrant.fence.profileId !== network.profileId) throw new SessionEndedError()
-		await this.deps.dappSessionService.admitDappRegistration(registrant.origin, registrant.fence, network.chainId, keyed?.toString())
+		await this.deps.dappSessionService.admitDappRegistration(registrant.origin, registrant.fence, network.chainId, listed)
 	}
 
 	public async executeAztecRegisterSender(op: AztecRegisterSenderOperation, registrant?: Registrant): Promise<AztecAddress> {
 		const network = await this.deps.networkService.getNetwork(op.networkId)
-		await this.admitDappRegistration(registrant, network)
-		return this.deps.pxeService.registerSender(networkInfoFrom(network), op.address)
+		// The dispatcher hands the wire string the schema checked; the count is keyed on the canonical form.
+		const sender = AztecAddress.fromStringUnsafe(op.address.toString())
+		await this.admitDappRegistration(registrant, network, { kind: "senders", address: sender.toString() })
+		return this.deps.pxeService.registerSender(networkInfoFrom(network), sender)
 	}
 
 	// Resolves to void: the dApp-side proxy validates the response with z.void(), so any value
@@ -217,7 +220,7 @@ export class RegistrationExecutor {
 		// contract. The app's list records a verified key, not a completed registration: a key the PXE
 		// lacks fails the PXE's scope guard.
 		if (op.secretKey && account) {
-			await this.admitDappRegistration(registrant, network, account.address)
+			await this.admitDappRegistration(registrant, network, { kind: "keyed", address: account.address.toString() })
 			await this.deps.pxeService.registerAccount(networkInfoFrom(network), op.secretKey, account.partialAddress)
 		}
 

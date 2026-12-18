@@ -27,6 +27,7 @@ import { AccountStateService, SENDER_PROBE_TIMEOUT_MS } from "./service"
 import { FakeFenceProfileService, LIVE_FENCE } from "./fence.fixtures"
 import { svc } from "@/wallet/services/composition-harness"
 import { PROFILE_SERVICE_NAME } from "@/wallet/services/profile/spec"
+import { DAPP_SESSION_SERVICE_NAME } from "@/wallet/services/dapp-session/spec"
 
 // The fixtures carry stub instances and artifacts; the class-id check has its own real-data tests.
 vi.mock("@nulo/aztec-runtime/pxe", async (importOriginal) => ({
@@ -883,6 +884,54 @@ describe("AccountStateService.addSender under a run fence", () => {
 		const refused = await accountStateService.addSender("net-a", SENDER, FENCE).catch((e: unknown) => e)
 		expect(refused instanceof SessionEndedError).toBe(!liveAfter)
 		expect(logError).toHaveBeenCalledTimes(liveAfter ? 1 : 0)
+	})
+})
+
+describe("AccountStateService.deleteSender gives back the apps' counts", () => {
+	const FENCE = { profileId: "p1", epoch: 3, session: 1 }
+	const SENDER = "0x01904dba18e847d163097ce15dcd8597e763fb11fe19ef1273d266d6e959ec4a"
+
+	async function removalService(refund: () => Promise<void> = async () => {}, profileId = "p1") {
+		const order: string[] = []
+		const returnSenderRegistration = vi.fn(async (..._args: unknown[]) => {
+			order.push("refund")
+			await refund()
+		})
+		const services = new ServiceCollection()
+		services.add(svc(PROFILE_SERVICE_NAME, { captureExecutionFence: async () => FENCE }))
+		services.add(svc(DAPP_SESSION_SERVICE_NAME, { returnSenderRegistration }))
+		services.add(new FakeNetworkService())
+		const accountStateService = new AccountStateService(new LoggerStore(new ConfigStore()))
+		services.add(accountStateService)
+		await services.start()
+		const removeSender = vi.fn(async () => {
+			order.push("removeSender")
+		})
+		const network = { ...makeNetwork("net-a", 7), endpoints: [{ id: "primary", rpcUrl: "https://a.example/" }], profileId }
+		Object.assign(accountStateService, { networkService: { getNetwork: async () => network }, pxeService: { removeSender } })
+		accountStateService.onSenderDeleted.add(() => order.push("emit"))
+		return { accountStateService, order, returnSenderRegistration }
+	}
+
+	test("refunds under the captured fence, by canonical address, before the PXE removal", async () => {
+		const { accountStateService, order, returnSenderRegistration } = await removalService()
+		await expect(accountStateService.deleteSender("net-a", SENDER.toUpperCase().replace("0X", "0x"))).resolves.toBeDefined()
+		expect(order).toEqual(["refund", "removeSender", "emit"])
+		expect(returnSenderRegistration).toHaveBeenCalledWith(FENCE, 7, SENDER)
+	})
+
+	test("a failed refund removes nothing, so the sender stays listed to remove again", async () => {
+		const { accountStateService, order } = await removalService(async () => {
+			throw new Error("storage unavailable")
+		})
+		await expect(accountStateService.deleteSender("net-a", SENDER)).rejects.toThrow("storage unavailable")
+		expect(order).toEqual(["refund"])
+	})
+
+	test("a network of another profile than the fence's is refused before anything", async () => {
+		const { accountStateService, order } = await removalService(undefined, "p2")
+		await expect(accountStateService.deleteSender("net-a", SENDER)).rejects.toBeInstanceOf(SessionEndedError)
+		expect(order).toEqual([])
 	})
 })
 

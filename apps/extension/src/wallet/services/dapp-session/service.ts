@@ -15,7 +15,7 @@ import { nextRandomId } from "@/wallet/services/id-allocators"
 import { sealedEntityStorage } from "@/wallet/storage/stores"
 import { DappSessionMacStorage } from "./mac-storage"
 import { DiscoveryPolicy } from "./discovery-policy"
-import { RegistrationAllowance } from "./registration-allowance"
+import { type ListedRegistration, RegistrationAllowance } from "./registration-allowance"
 import { Lock } from "@/wallet/utils"
 import { EventHandler } from "@nulo/wallet-core/utils"
 import type { BrowserApi } from "@nulo/wallet-core/ports"
@@ -149,10 +149,18 @@ export class DappSessionService extends Service<Methods, Events> implements Serv
 
 	/** `RegistrationAllowance.admit` under the fence's profile; a fence a deletion overtook writes
 	 *  nothing. Not an RPC method. */
-	public async admitDappRegistration(origin: string, fence: ExecutionFence, chainId: number, keyed?: string): Promise<void> {
+	public async admitDappRegistration(origin: string, fence: ExecutionFence, chainId: number, listed?: ListedRegistration): Promise<void> {
 		await this.ensureInitialized()
 		const deletion = this.profileService.getDeletionState()
-		await this.registrations.admit(fence.profileId, chainId, origin, () => deletion.assertCurrent(fence.profileId, fence.epoch), keyed)
+		await this.registrations.admit(fence.profileId, chainId, origin, () => deletion.assertCurrent(fence.profileId, fence.epoch), listed)
+	}
+
+	/** `RegistrationAllowance.returnSender` under the fence's profile, for a sender the person is
+	 *  removing; a fence a deletion overtook writes nothing. Not an RPC method. */
+	public async returnSenderRegistration(fence: ExecutionFence, chainId: number, address: string): Promise<void> {
+		await this.ensureInitialized()
+		const deletion = this.profileService.getDeletionState()
+		await this.registrations.returnSender(fence.profileId, chainId, address, () => deletion.assertCurrent(fence.profileId, fence.epoch))
 	}
 
 	/** The contracts `origin` registered with their own secret key on the profile's chain. Not an

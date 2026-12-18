@@ -55,6 +55,7 @@ import {
 	SessionEndedError,
 	TermsAcceptanceRequiredError,
 	TooManyPendingError,
+	RegistrationsUsedUpError,
 	UnsupportedMethodError,
 } from "@nulo/extension-messaging/errors"
 import { isFeeAmount, JobCancelledSentinel } from "@nulo/wallet-core/jobs"
@@ -1078,6 +1079,8 @@ export class ExecutionService extends Service<Methods, Events> implements Servic
 			this.logDebug(`[${traceId}] executeOperations: ${kind} refused: invalid arguments`, ...tag)
 		} else if (classified.code === TooManyPendingError.CODE) {
 			this.logDebug(`[${traceId}] executeOperations: ${kind} refused: too many pending`, ...tag)
+		} else if (classified.code === RegistrationsUsedUpError.CODE) {
+			this.logDebug(`[${traceId}] executeOperations: ${kind} refused: no registrations left`, ...tag)
 		} else if (classified.code === UnsupportedMethodError.CODE) {
 			this.logDebug(`[${traceId}] executeOperations: ${kind} refused: unsupported method`, ...tag)
 		} else {

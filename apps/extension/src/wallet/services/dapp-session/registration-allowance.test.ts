@@ -1,18 +1,18 @@
 import { describe, expect, test, vi } from "vitest"
-import { ScopeViolationError } from "@nulo/extension-messaging/errors"
+import { RegistrationsUsedUpError } from "@nulo/extension-messaging/errors"
 import { MemoryStorageArea } from "@nulo/wallet-core/storage"
 import { isSealedText } from "@/wallet/storage/sealed-entity-storage"
 import { rowKeysForEveryProfile } from "@/wallet/storage/sealed-entity-storage.testing"
 import { sealedEntityStorage } from "@/wallet/storage/stores"
-import {
-	APP_REGISTRATIONS_PER_CHAIN,
-	DAPP_REGISTRATIONS_PER_CHAIN,
-	RegistrationAllowance,
-	REGISTRATIONS_USED_UP,
-} from "./registration-allowance"
+import { APP_REGISTRATIONS_PER_CHAIN, DAPP_REGISTRATIONS_PER_CHAIN, RegistrationAllowance } from "./registration-allowance"
 
 const APP = "https://app.example"
+const OTHER = "https://other.example"
 const KEY = "nulo:core:dappRegistrations@p1"
+const ESCROW = `0x${"0e".repeat(32)}`
+const SENDER = `0x${"05".repeat(32)}`
+const keyed = (address = ESCROW) => ({ kind: "keyed" as const, address })
+const sender = (address = SENDER) => ({ kind: "senders" as const, address })
 
 /** One key for every profile, as an unlocked worker holds it. */
 const ROW_KEYS = await rowKeysForEveryProfile()
@@ -35,8 +35,7 @@ function setup() {
 }
 
 function expectUsedUp(error: unknown) {
-	expect(error).toBeInstanceOf(ScopeViolationError)
-	expect((error as Error).message).toBe(REGISTRATIONS_USED_UP)
+	expect(error).toBeInstanceOf(RegistrationsUsedUpError)
 }
 
 describe("RegistrationAllowance", () => {
@@ -94,26 +93,96 @@ describe("RegistrationAllowance", () => {
 
 	test("a keyed registration joins the app's list on its chain; a repeat of it spends nothing, even used up", async () => {
 		const { allowance, spend, stored, refusal } = setup()
-		const escrow = `0x${"0e".repeat(32)}`
-		await allowance.admit("p1", 1, APP, undefined, escrow)
+		await allowance.admit("p1", 1, APP, undefined, keyed())
 		await spend(APP_REGISTRATIONS_PER_CHAIN - 1)
 		expectUsedUp(await refusal())
 
-		await allowance.admit("p1", 1, APP, undefined, escrow)
+		await allowance.admit("p1", 1, APP, undefined, keyed())
 
 		expect(await stored()).toEqual({
-			"1": { total: APP_REGISTRATIONS_PER_CHAIN, apps: { [APP]: APP_REGISTRATIONS_PER_CHAIN }, keyed: { [APP]: [escrow] } },
+			"1": { total: APP_REGISTRATIONS_PER_CHAIN, apps: { [APP]: APP_REGISTRATIONS_PER_CHAIN }, keyed: { [APP]: [ESCROW] } },
 		})
-		expect(await allowance.keyedOf("p1", 1, APP)).toEqual([escrow])
+		expect(await allowance.keyedOf("p1", 1, APP)).toEqual([ESCROW])
 		expect(await allowance.keyedOf("p1", 1, "https://other.example")).toEqual([])
 		expect(await allowance.keyedOf("p1", 2, APP)).toEqual([])
 	})
 
-	test("a plaintext row's keyed list is never read nor sealed; its counts are, and a write drops the list", async () => {
-		const { area, allowance, spend, stored } = setup()
-		const escrow = `0x${"0e".repeat(32)}`
-		await area.set({ [KEY]: JSON.stringify({ "1": { total: 1, apps: { [APP]: 1 }, keyed: { [APP]: [escrow] } } }) })
+	test("a sender joins the app's own list: its repeat spends nothing, even used up; another app's first one spends", async () => {
+		const { allowance, spend, stored, refusal } = setup()
+		await allowance.admit("p1", 1, APP, undefined, sender())
+		await spend(APP_REGISTRATIONS_PER_CHAIN - 1)
+		expectUsedUp(await refusal())
+
+		await allowance.admit("p1", 1, APP, undefined, sender())
+		await allowance.admit("p1", 1, OTHER, undefined, sender())
 		expect(await allowance.keyedOf("p1", 1, APP)).toEqual([])
+		expect(await stored()).toEqual({
+			"1": {
+				total: APP_REGISTRATIONS_PER_CHAIN + 1,
+				apps: { [APP]: APP_REGISTRATIONS_PER_CHAIN, [OTHER]: 1 },
+				senders: { [APP]: [SENDER], [OTHER]: [SENDER] },
+			},
+		})
+	})
+
+	test("two calls racing to register one new sender spend once", async () => {
+		const { allowance, stored } = setup()
+		await Promise.all([allowance.admit("p1", 1, APP, undefined, sender()), allowance.admit("p1", 1, APP, undefined, sender())])
+		expect(await stored()).toEqual({ "1": { total: 1, apps: { [APP]: 1 }, senders: { [APP]: [SENDER] } } })
+	})
+
+	test("a removed sender gives each app that spent on it its count back, and nothing else", async () => {
+		const { allowance, spend, stored } = setup()
+		const kept = `0x${"06".repeat(32)}`
+		await allowance.admit("p1", 1, APP, undefined, sender())
+		await allowance.admit("p1", 1, APP, undefined, sender(kept))
+		await allowance.admit("p1", 1, APP, undefined, keyed(SENDER))
+		await allowance.admit("p1", 1, OTHER, undefined, sender())
+		await spend(1, APP, 2)
+
+		await allowance.returnSender("p1", 1, SENDER)
+
+		expect(await stored()).toEqual({
+			"1": { total: 2, apps: { [APP]: 2, [OTHER]: 0 }, keyed: { [APP]: [SENDER] }, senders: { [APP]: [kept] } },
+			"2": { total: 1, apps: { [APP]: 1 } },
+		})
+		const before = await stored()
+		await allowance.returnSender("p1", 1, SENDER)
+		await allowance.returnSender("p1", 3, SENDER)
+		expect(await stored()).toEqual(before)
+		await allowance.admit("p1", 1, APP, undefined, sender())
+		expect((await stored())["1"].apps[APP]).toBe(3)
+	})
+
+	test("a return its liveness check refuses writes nothing", async () => {
+		const { allowance, stored } = setup()
+		await allowance.admit("p1", 1, APP, undefined, sender())
+		const before = await stored()
+		const refused = await allowance
+			.returnSender("p1", 1, SENDER, () => {
+				throw new Error("deleted")
+			})
+			.catch((e: unknown) => e)
+		expect(refused).toBeInstanceOf(Error)
+		expect(await stored()).toEqual(before)
+	})
+
+	test("a return never takes a count below zero, and the total drops only by what an app gave back", async () => {
+		const { area, allowance, stored } = setup()
+		await sealedEntityStorage("dappRegistrations", area, ROW_KEYS.rowKeys).set("p1", {
+			"1": { total: 5, apps: { [OTHER]: 5 }, senders: { [APP]: [SENDER] } },
+		})
+		await allowance.returnSender("p1", 1, SENDER)
+		expect(await stored()).toEqual({ "1": { total: 5, apps: { [OTHER]: 5, [APP]: 0 } } })
+	})
+
+	test("a plaintext row's lists are never read nor sealed; its counts are, and a write drops them", async () => {
+		const { area, allowance, spend, stored } = setup()
+		await area.set({
+			[KEY]: JSON.stringify({ "1": { total: 1, apps: { [APP]: 1 }, keyed: { [APP]: [ESCROW] }, senders: { [APP]: [SENDER] } } }),
+		})
+		expect(await allowance.keyedOf("p1", 1, APP)).toEqual([])
+		await allowance.returnSender("p1", 1, SENDER)
 		expect(await allowance.sealLegacy("p1")).toBe(0)
 		expect(isSealedText((await area.get(KEY))[KEY])).toBe(false)
 		expect(await allowance.keyedOf("p1", 1, APP)).toEqual([])
@@ -125,7 +194,7 @@ describe("RegistrationAllowance", () => {
 	test("clearChain removes one chain's counts and purgeProfile one profile's", async () => {
 		const { allowance, spend, stored } = setup()
 		await spend(2, APP, 1)
-		await allowance.admit("p1", 1, APP, undefined, `0x${"0e".repeat(32)}`)
+		await allowance.admit("p1", 1, APP, undefined, keyed())
 		await spend(1, APP, 2)
 		await spend(1, APP, 1, "p2")
 		await allowance.clearChain("p1", 1)
