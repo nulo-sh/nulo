@@ -25,16 +25,8 @@ export interface ListedArtifactSource {
 const STOP = null
 
 /**
- * Artifact resolution: the compiled-in bundle first, then this PXE.
- *
- * Holds the compiled-in "known" artifacts + the SponsoredFPC instance,
- * loaded lazily via the injected `KnownArtifactsLoader`.
- *
- * Resolution sources are bounded to what the wallet ships with or has
- * already registered for this profile — `pxe-local` (already in this
- * PXE) and `known` (compiled-in standards bundle). The HTTP artifact
- * registry was removed; dApps must pass artifacts for non-bundled
- * contracts via `aztec_registerContract({ artifact })`.
+ * Artifact resolution: the compiled-in bundle, then the signed list's verified files, then what this
+ * PXE already holds; any other class needs a dApp to pass its artifact at registration.
  */
 export class ArtifactRegistry {
 	private known: KnownArtifacts | null = null

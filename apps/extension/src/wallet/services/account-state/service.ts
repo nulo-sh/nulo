@@ -570,7 +570,8 @@ export class AccountStateService extends Service<Methods, Events> implements Ser
 	}
 
 	/** The wallet's own copy of the class of an entry the file left without code: the compiled-in
-	 *  catalog, else a copy the PXE store already holds, each class-id checked by the lookup. Looked up
+	 *  catalog, else the signed list's verified file, else a copy the PXE store already holds, each
+	 *  class-id checked by the lookup. Looked up
 	 *  once per class per network, so its instances share one object, and written in the wire form a
 	 *  file's artifacts have: the registration's class-id check parses its artifact, and a parsed
 	 *  artifact does not parse again. Undefined for a listed class with no verified file yet: the

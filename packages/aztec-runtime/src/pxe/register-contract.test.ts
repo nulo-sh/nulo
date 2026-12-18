@@ -20,7 +20,8 @@ import { NuloAccount } from "../account/nulo-account"
 import { ChainRuntime, endpointsKey, type NetworkInfo, type PxeFactory } from "./chain-runtime"
 import { type IProfileReader, PxeService } from "./service"
 import type { ListedArtifacts, ListedClassState } from "./listed-artifacts"
-import { ContractArtifactSchema } from "@aztec-labs/stdlib/abi"
+import { ContractArtifactSchema, contractArtifactFromBuffer, contractArtifactToBuffer } from "@aztec-labs/stdlib/abi"
+import { withoutDebugInfo } from "./artifact-debug-info"
 import {
 	ListedClassDownloadError,
 	ListedClassPendingError,
@@ -167,21 +168,25 @@ describe("PxeService.registerContract writes a listed class's signed copy or ref
 		vi.unstubAllGlobals()
 	})
 
-	/** The account's class as a listed one, in `state`, its verified file the frozen artifact. */
-	async function listedAs(state: ListedClassState) {
-		const signed = await ContractArtifactSchema.parseAsync(WIRE_ARTIFACT)
+	/** The account's class as a listed one, in `state` (each read takes the next of a sequence), its
+	 *  verified file the frozen artifact without debug info, as the host serves it. */
+	async function listedAs(...states: ListedClassState[]) {
+		const signed = withoutDebugInfo(await ContractArtifactSchema.parseAsync(WIRE_ARTIFACT))
 		const classId = (await genuineInstance()).originalContractClassId as string
+		let reads = 0
+		const stateNow = () => states[Math.min(reads++, states.length - 1)]
+		const state = states[states.length - 1]
 		const listed = {
-			hasClasses: () => true,
-			state: (id: string) => (id === classId ? state : "unlisted"),
+			state: (id: string) => (id === classId ? stateNow() : "unlisted"),
 			settled: async (id: string) => (id === classId ? state : "unlisted"),
 			artifact: (id: string) => (id === classId && state === "verified" ? signed : undefined),
 		} as unknown as ListedArtifacts
 		return { listed, signed, classId }
 	}
-	const altered = () => {
+	const altered = (change: "bytecode" | "flag" = "bytecode") => {
 		const copy = JSON.parse(JSON.stringify(WIRE_ARTIFACT))
-		copy.functions[0].bytecode = Buffer.from("altered").toString("base64")
+		if (change === "bytecode") copy.functions[0].bytecode = Buffer.from("altered").toString("base64")
+		else copy.functions[0].isStatic = !copy.functions[0].isStatic
 		return copy
 	}
 
@@ -214,13 +219,38 @@ describe("PxeService.registerContract writes a listed class's signed copy or ref
 		expect((registeredClasses[0] as { name: string }).name).toBe(FrozenSchnorrAccountArtifact.name)
 	})
 
-	test("a store already holding another copy keeps the class unsupported there", async () => {
+	test.each(["bytecode", "flag"] as const)(
+		"a store already holding a copy with another %s keeps the class unsupported there",
+		async (change) => {
+			const { listed, classId } = await listedAs("verified")
+			const stored = new Map([[classId, await ContractArtifactSchema.parseAsync(altered(change))]])
+			const { service, writes } = makeHarness(stored, listed)
+			await expect(service.registerContract(network, { instance: (await genuineInstance()) as never })).rejects.toBeInstanceOf(
+				UnsupportedContractClassError,
+			)
+			expect(writes).toEqual([])
+		},
+	)
+
+	test("a store holding the same copy, debug info and all, as its own store reads it back, keeps it", async () => {
 		const { listed, classId } = await listedAs("verified")
-		const stored = new Map([[classId, await ContractArtifactSchema.parseAsync(altered())]])
-		const { service, writes } = makeHarness(stored, listed)
-		await expect(service.registerContract(network, { instance: (await genuineInstance()) as never })).rejects.toBeInstanceOf(
-			UnsupportedContractClassError,
-		)
-		expect(writes).toEqual([])
+		const roundTripped = contractArtifactFromBuffer(contractArtifactToBuffer(await ContractArtifactSchema.parseAsync(WIRE_ARTIFACT)))
+		const { service, writes } = makeHarness(new Map([[classId, roundTripped]]), listed)
+		await service.registerContract(network, { instance: (await genuineInstance()) as never })
+		expect(writes).toEqual(["registerContract"])
 	})
+
+	test.each(["registerContract", "registerContractClass"] as const)(
+		"%s: a class the list names by the time the write lock is held refuses the supplied copy",
+		async (entry) => {
+			const { listed } = await listedAs("unlisted", "failed")
+			const { service, writes } = makeHarness(new Map(), listed)
+			const register =
+				entry === "registerContract"
+					? service.registerContract(network, { instance: (await genuineInstance()) as never, artifact: WIRE_ARTIFACT })
+					: service.registerContractClass(network, WIRE_ARTIFACT as never)
+			await expect(register).rejects.toBeInstanceOf(ListedClassDownloadError)
+			expect(writes).toEqual([])
+		},
+	)
 })

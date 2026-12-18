@@ -95,7 +95,7 @@ const listedArtifacts = new ListedArtifacts({
 	fetch: (url, init) => fetch(url, init),
 	oracleMajor: PXE_ORACLE_MAJOR,
 	backoffMs: FAILURE_BACKOFF_MS,
-	report: async (verified) => void (await tokenList.reportListedClass(verified)),
+	report: (verified) => tokenList.reportListedClass(verified),
 	log: (level, message, details) => logger.log("pxe", level === "warn" ? LogLevel.Warn : LogLevel.Debug, message, details),
 })
 await createPxeOffscreen({

@@ -1,5 +1,6 @@
 /**
- * Public `Transfer` event indexing for the bundled aztec-standards Token.
+ * Public `Transfer` event indexing for the bundled aztec-standards Token, and for listed classes whose
+ * verified file emits the same event.
  *
  * This is the offscreen-side (node-facing) core of the incoming-PUBLIC-transfer
  * feature. It owns:
@@ -111,9 +112,10 @@ export interface PublicScanTips {
 }
 
 /**
- * Node-direct class-gate verdict. `unresolved` = transient (node threw / no instance at
- * finalized) → fail closed for this tick but DO NOT cache; `non-standard` = a resolved instance
- * whose original or current class is not the bundled Token → fail closed, cacheable.
+ * Node-direct class-gate verdict. `unresolved` = transient (node threw, no instance at finalized, or a
+ * listed class whose file is still pending) → fail closed for this tick but DO NOT cache;
+ * `non-standard` = a resolved instance whose class is neither the bundled Token nor a verified listed
+ * class with its Transfer event → fail closed, cacheable.
  */
 export type PublicTokenClassStatus = "standard" | "non-standard" | "unresolved"
 
