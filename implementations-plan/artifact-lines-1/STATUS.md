@@ -27,3 +27,4 @@
 - 2026-12-18T19:34:56Z arc 4: phase 4.3 declarations committed (privacy 1.4, store texts word for word); host Terms gap fixed in 50e653f15; gate G green but the publish-packages timing tests; arc 4 review next
 - 2026-12-18T20:21:39Z arc 4: review closed after round 3 (codex reject x3, each round's findings fixed with failing-first tests; gemini answered round 1, quota-limited rounds 2-3); gate G green but the publish-packages timing tests
 - 2026-12-18T21:24:09Z arc 4: listed-class e2e red on both CI lanes at its first run; cause the fixture's rename (getters lost their ABI), fixed in 88b9a5a5e; green locally on Chrome and Firefox against a private aztec 6.0.0
+- 2026-12-18T21:24:30Z arc 5: phase 5a committed (owner's three refusal texts, Send's note for signed listed classes); gates G, B, Storybook and smoke send/token-list/rows on Chrome green; arc 5 review next
