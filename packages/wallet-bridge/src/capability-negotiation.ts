@@ -113,8 +113,10 @@ function projectData(cap: Record<string, unknown>): Record<string, unknown> {
 		return { contracts: addressListOf(holder.contracts) }
 	})
 	// Asking for neither would open a window with no data row and record a rejection nobody chose.
-	if (addressBook.addressBook !== true && !asksPrivateEvents(privateEvents)) malformed()
-	return { type: "data", ...addressBook, ...privateEvents }
+	const asksEvents = asksPrivateEvents(privateEvents)
+	if (addressBook.addressBook !== true && !asksEvents) malformed()
+	// An empty list asks for nothing, so no request, addition or held record carries one.
+	return { type: "data", ...addressBook, ...(asksEvents ? privateEvents : {}) }
 }
 
 /** Copies only the fields the window, the predicates and the checkers read, validated and kept

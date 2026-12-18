@@ -64,3 +64,15 @@
     showed a "0 contracts" row and a selection of it failed the projection. One `asksPrivateEvents`
     predicate now serves the projection, the coverage and the selection reader.
   - minor: a decision naming one type several times stored several marks; the writer keeps one.
+
+## Review round 3 (arc 1, at 49dfaf2ab)
+
+- Codex (resumed): `approve`, no finding.
+- Gemini (fresh, focused prompt): `GEMINI: answered (neon high rev=49dfaf2 in=147596 out=39251 cached=1579315 tools=32 5m21s)`;
+  `approve-with-fixes`, two minor from one cause: an empty private-events list survived the
+  projection, so the join stored it (33 bytes, enough to trip the ceiling preflight on a request
+  whose approval would store nothing more) and a held row drew "0 contracts". `projectData` now drops
+  an empty list, which covers requests, additions and held rows, and `joinData` leaves one out of the
+  normal form. A row stored before with an empty list still draws that row in Settings until a
+  decision rewrites it, as it did before this change.
+- Round 3 was the loop's last; its fix is verified in the cross-arc pass.

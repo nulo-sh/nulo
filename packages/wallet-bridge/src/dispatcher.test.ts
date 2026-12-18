@@ -22,7 +22,7 @@ import { computeCapabilityDelta, mergeGrantsAndRejections, storedGrantAnswer } f
 import { dataFieldsCovered, projectKnownCapability, ungrantedAccounts, unwrapOperationResult, WalletSdkDispatcher } from "./dispatcher"
 import type { Capability, DataCapability, GrantedCapabilityRecord, RejectedCapabilityRecord } from "./capabilities"
 import type { CapabilityParams, CapabilityResult } from "./dapp-interaction-protocol"
-import { GRANTS_CEILING_BYTES, grantsBytes } from "./grant-join"
+import { GRANTS_CEILING_BYTES, grantsBytes, grantsChanged, joinGrants } from "./grant-join"
 import { authorizationsEffective } from "./method-scope-checkers"
 import type { AztecGetContractMetadataOperation, Operation } from "./operation"
 import type { OperationResult } from "./operation-result"
@@ -4662,6 +4662,12 @@ describe("a data request whose private-events list is empty", () => {
 		const decision = mergeGrantsAndRejections({ granted: [{ type: "data", privateEvents: true }] } as CapabilityResult, plan)
 		expect(decision.additions).toEqual([])
 		expect(() => applyCapabilityDecisionTo({ capabilityGrants: [] }, decision, 1)).not.toThrow()
+	})
+
+	test("is projected without the list, and joining it into a held address book changes nothing", () => {
+		expect(projectKnownCapability(asked)).toEqual({ type: "data", addressBook: true })
+		const held = [{ capability: { type: "data", addressBook: true } as DataCapability, grantedAt: 7 }]
+		expect(grantsChanged(held, joinGrants(held, [asked], 9))).toBe(false)
 	})
 })
 

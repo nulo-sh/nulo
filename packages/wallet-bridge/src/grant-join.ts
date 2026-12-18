@@ -275,7 +275,10 @@ function joinClasses(records: readonly ContractClassesCapability[]): ContractCla
 function joinData(records: readonly DataCapability[]): DataCapability {
 	const out: Record<string, unknown> = { type: "data" }
 	if (records.some((record) => record.addressBook !== undefined)) out.addressBook = records.some((record) => record.addressBook === true)
-	const lists = records.flatMap((record) => (record.privateEvents ? [record.privateEvents.contracts] : []))
+	const lists = records.flatMap((record) => {
+		const list = record.privateEvents?.contracts
+		return asksNothing(list) ? [] : [list as List]
+	})
 	if (lists.length > 0) out.privateEvents = { contracts: unionLists(lists) }
 	return out as DataCapability
 }
