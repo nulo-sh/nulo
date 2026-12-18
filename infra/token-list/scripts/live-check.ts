@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { isFieldHex, TOKEN_METADATA_SLOTS, type TokenListEntry } from "@nulo/token-list"
+import { isFieldHex, type ListedClass, TOKEN_METADATA_SLOTS, type TokenListEntry, type TokenMetadataSlots } from "@nulo/token-list"
 import { checkSource } from "@nulo/token-list/parse"
 import { HOST_ROOT, SOURCE } from "./check"
 import { cell } from "./summary"
@@ -97,14 +97,22 @@ function decodeSymbol(field: string): string {
 
 const shownSymbol = (symbol: string, field: string) => (PRINTABLE_ASCII.test(symbol) ? cell(symbol) : `\`${field}\``)
 
-async function checkEntry(url: string, block: number, entry: TokenListEntry, io: LiveCheckIO): Promise<string> {
+/** A bundled class's slots, else the ones its class entry gives. */
+type SlotsOf = (classId: string) => TokenMetadataSlots | undefined
+
+export const slotsFrom =
+	(classes: readonly ListedClass[] = []): SlotsOf =>
+	(classId) =>
+		TOKEN_METADATA_SLOTS[classId] ?? classes.find((entry) => entry.classId === classId)?.metadataSlots
+
+async function checkEntry(url: string, block: number, entry: TokenListEntry, io: LiveCheckIO, slotsOf: SlotsOf): Promise<string> {
 	const instance = await read(url, "aztec_getContract", [entry.address, block], io)
 	if (instance === null) return "differs: not deployed"
 	if (!isRecord(instance) || !isFieldHex(instance.address) || !isFieldHex(instance.currentContractClassId)) throw unexpected()
 	if (instance.address !== entry.address) return `differs: the node answered for \`${instance.address}\``
 	if (instance.currentContractClassId !== entry.classId)
 		return `differs: class \`${instance.currentContractClassId}\`, list \`${entry.classId}\``
-	const slots = TOKEN_METADATA_SLOTS[entry.classId]
+	const slots = slotsOf(entry.classId)
 	if (!slots) return "not checked: no storage layout for the class"
 	const symbolField = await readField(url, block, entry.address, slots.symbol, io)
 	const decimals = BigInt(await readField(url, block, entry.address, slots.decimals, io))
@@ -122,7 +130,13 @@ const faultOf = (error: unknown): NodeFault => {
 }
 
 /** Fills the rows of the entries on this node's chain that no earlier node took; returns the node's line. */
-async function checkNode(url: string, entries: readonly TokenListEntry[], results: (string | undefined)[], io: LiveCheckIO) {
+async function checkNode(
+	url: string,
+	entries: readonly TokenListEntry[],
+	results: (string | undefined)[],
+	io: LiveCheckIO,
+	slotsOf: SlotsOf,
+) {
 	const origin = cell(new URL(url).origin)
 	let node: NodeIdentity
 	try {
@@ -138,7 +152,7 @@ async function checkNode(url: string, entries: readonly TokenListEntry[], result
 			continue
 		}
 		try {
-			results[index] = await checkEntry(url, node.block, entry, io)
+			results[index] = await checkEntry(url, node.block, entry, io, slotsOf)
 		} catch (error) {
 			const fault = faultOf(error)
 			results[index] = `not checked: ${fault.category}`
@@ -153,10 +167,11 @@ export async function liveCheck(
 	entries: readonly TokenListEntry[],
 	urls: readonly string[],
 	io: LiveCheckIO,
+	slotsOf: SlotsOf = slotsFrom(),
 ): Promise<{ text: string; ok: boolean }> {
 	const results: (string | undefined)[] = entries.map(() => undefined)
 	const nodes: string[] = []
-	for (const url of urls) nodes.push(await checkNode(url, entries, results, io))
+	for (const url of urls) nodes.push(await checkNode(url, entries, results, io, slotsOf))
 	const rows = entries.map((entry, index) => {
 		const result = results[index] ?? `not checked: no node read for chain ${entry.chainId}`
 		return { line: `| ${entry.chainId} | \`${entry.address}\` | ${cell(entry.symbol)} | ${result} |`, matches: result === "matches" }
@@ -188,8 +203,8 @@ if (import.meta.main) {
 		process.exit(1)
 	}
 	try {
-		const { tokens } = checkSource(JSON.parse(readFileSync(source, "utf8")))
-		const { text, ok } = await liveCheck(tokens, urls, { fetch, deadline: AbortSignal.timeout(BUDGET_MS) })
+		const { tokens, classes } = checkSource(JSON.parse(readFileSync(source, "utf8")))
+		const { text, ok } = await liveCheck(tokens, urls, { fetch, deadline: AbortSignal.timeout(BUDGET_MS) }, slotsFrom(classes))
 		process.stdout.write(text)
 		process.exitCode = ok ? 0 : 1
 	} catch {

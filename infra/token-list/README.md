@@ -8,13 +8,16 @@ verifier are [`@nulo/token-list`](../../packages/token-list/README.md).
 
 | File | Purpose |
 |---|---|
-| `list.source.json` | The tokens and, once there is one, the `flagged` pairs; nothing else. Edit this in a PR; the sequence is assigned at signing. |
+| `list.source.json` | The tokens and, once there are any, the `flagged` pairs, price feeds and `classes`; nothing else. Edit this in a PR; the sequence is assigned at signing. |
 | `public/v1/list.json` | The signed envelope. Written only by the publish PR; absent until the first publish. |
-| `public/_headers` | The response policy (CORS `*`, `max-age=300`, `nosniff`, CSP `default-src 'none'`, HSTS, `no-referrer`). Parsed by wrangler, never served. |
+| `public/v1/artifacts/<sha256>.json` | A token class's contract file, the npm release's bytes exactly, named by its SHA-256 and recorded in § Artifacts. Never edited or removed. |
+| `public/_headers` | The response policy (CORS `*`, `nosniff`, CSP `default-src 'none'`, HSTS, `no-referrer`; the list `max-age=300`, a contract file `immutable`). Parsed by wrangler, never served. |
 | `wrangler.jsonc` | Static assets only, `workers_dev` and preview URLs off, observability off. |
 | `keys.env.example` | Keyed-run template for the key ceremony. |
 | `scripts/check.ts` | The tree invariants (`bun run check`), the picture rules of § Pictures included; `test/tree.test.ts` asserts them. |
-| `scripts/summary.ts` | The `prepare` job's review summary and its tokens, flags and price feeds digest. |
+| `scripts/summary.ts` | The `prepare` job's review summary and its tokens, flags, price feeds and classes digest. |
+| `scripts/add-artifact.ts` | Copies a contract file out of an npm tarball into `public/v1/artifacts/` and prints its § Artifacts row and source class entry. |
+| `scripts/tarball-check.ts` | The `prepare` job's blocking check: each class new against the served list has the file its npm release ships. |
 | `scripts/live-check.ts` | The `prepare` job's advisory live check: each entry's instance, class, symbol and decimals as a public node holds them. |
 | `scripts/price-check.ts` | The `prepare` job's advisory price feed check: whether CoinGecko's quote for each feed sits inside its band. |
 | `scripts/open-publish-pr.ts` | The `publish-pr` job: branch, commit, PR, close older publish PRs. |
@@ -34,8 +37,13 @@ verifier are [`@nulo/token-list`](../../packages/token-list/README.md).
   retired as a served one would be; one that cannot be read raises the floor too.
 - **The tree tests are strict** (`bun run test`, in `test:all`): the source passes the strict rules in
   canonical form, and every entry carries a picture § Pictures records, as does every bridge picture an entry carries; every pinned key is real (a placeholder fails) and is the one `FORMAT.md` publishes;
-  `public/` holds `_headers` and `v1/list.json` only; a committed envelope is canonical, verifies and
-  parses strictly; the floor is canonical, at least 1 and at most the committed list's sequence.
+  `public/` holds `_headers`, `v1/list.json` and the files § Artifacts records only; a committed
+  envelope is canonical, verifies and parses strictly; the floor is canonical, at least 1 and at most
+  the committed list's sequence.
+- **A contract file is forever.** Each file under `public/v1/artifacts/` is named by its own SHA-256,
+  is at most 16 MiB, has one § Artifacts row, and is never edited or removed: a wallet that verified it
+  accepts no other file for its class. A class the served list names keeps its file, size and release
+  in every later source, and leaves the list only with its last token.
 - **One name.** `tokens.nulo.sh` only: no workers.dev origin, no preview URLs, no route in the file.
 
 ## Publishing a change
@@ -94,6 +102,28 @@ so changing either means changing its row; a picture is never bundled in the ext
 | ETH diamond (purple), transparent background | cWETH | Ethereum Foundation (Stiftung Ethereum) | `https://ethereum.org/assets/`, "ETH diamond (purple)" → `https://ethereum.org/images/assets/svgs/eth-diamond-purple.svg` | ethereum.org's Terms of use (`https://ethereum.org/terms-of-use/`): "Unless otherwise marked", images on its sites are "licensed under the Creative Commons Attribution 4.0 International License"; the assets page carries no notice of its own (checked 2026-11-10). The same terms reserve "the Foundation logo and all related names, logos" to the Foundation's "prior written permission", and CC BY 4.0 licenses no trademark; not altered | `7320e64e211db747308cc3e546e5360d42f3790b7a14fba0504573790e17f124` |
 | Shield app icon | badge on cUSDC, cWETH | human.tech, as published | `https://shield.human.tech/icon.svg` | human.tech's permission to show it as a badge on cUSDC and cWETH, given to the owner and recorded 2026-11-19; over cUSDC's USDC token logo, Circle's permission, recorded 2026-11-19; over cWETH's diamond, its CC BY 4.0 terms (above), on the owner's decision of 2026-11-19; not altered | `843e3ec276d66b719423d783965d0d14c4058fb604a9200b80aba141d440027c` |
 | Raven House raven on a white disc | badge on rUSDC | Nulo, cut from Raven House's wordmark: its raven paths, scaled to 70 % on a white disc | `https://ravenhouse.xyz/img/logo.svg` | Raven House's permission to show this file as a badge on rUSDC, given to the owner and recorded 2026-11-19; over rUSDC's USDC token logo, Circle's permission, recorded 2026-11-19 | `5ab5cf883f138a66752ef76423d00a8b426d3a341e615ca8b16ba19e8d73b022` |
+
+## Artifacts
+
+A class entry lets every wallet that runs its oracle major download the file it names and run its
+code for each listed token of the class, with no click: the routine key signs it like the rest of the
+list, and no second key or person stands between an approved run and that code. So a class is listed
+only for a token release whose oracle major the shipped wallet runs, and its file is the npm release's,
+byte for byte:
+
+1. Pack the release (`npm pack <name>@<version>`) after `npm audit signatures` and the release's
+   provenance check.
+2. `bun infra/token-list/scripts/add-artifact.ts <tarball> <path-in-package> --class-id <0x…> --checked "<the checks>"`,
+   the class id being the one the listed tokens' instances present on chain. It writes the file and
+   prints its row and its class entry.
+3. Append the row below, add the entry to `list.source.json` `classes` with the tokens that name it, and
+   run `bun run --cwd apps/extension test listed-artifacts` (it recomputes the class id and checks the
+   token functions, the Transfer event and the oracle major against the wallet's) and the tree tests.
+4. Publish as above. `prepare` refetches the tarball, refuses a file that differs from it, and the
+   summary names each new class with what approving it does.
+
+| Release | npm integrity | Path in the package | SHA-256 | Class id | Oracle | Added | Checked before packing |
+|---|---|---|---|---|---|---|---|
 
 ## Keys
 

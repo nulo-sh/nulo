@@ -3,10 +3,10 @@ run-name: "publish-token-list ← ${{ github.event_name }} at ${{ github.sha }}"
 
 # Signs infra/token-list/list.source.json into the envelope tokens.nulo.sh serves, and opens the PR
 # that commits it; Workers Builds deploys it once the owner merges.
-# - `prepare` holds no secret: it runs the tree invariants and writes the review summary (token, flag
-#   and price feed diffs, the digest `sign` will hold to, and every signing-relevant change since the
-#   last publish). The `token-list` environment approves a run, not its code: read the summary before
-#   approving. Its advisory live check reads each entry from a keyless public node of the entry's
+# - `prepare` holds no secret: it runs the tree invariants, refuses a new class whose committed file
+#   is not its npm release's, and writes the review summary (token, flag, price feed and class diffs,
+#   the digest `sign` will hold to, and every signing-relevant change since the last publish). The
+#   `token-list` environment approves a run, not its code: read the summary before approving. Its advisory live check reads each entry from a keyless public node of the entry's
 #   chain, and its advisory price feed check asks CoinGecko, keyless, whether each feed's quote sits
 #   in its band; no failure of either blocks `sign`, which they delay by at most their 5 and 2 min
 #   timeouts.
@@ -53,6 +53,9 @@ jobs:
           cache: "false"
       - name: Tree invariants
         run: bun run --cwd infra/token-list check
+      - name: Class files against npm
+        timeout-minutes: 5
+        run: bun infra/token-list/scripts/tarball-check.ts >> "$GITHUB_STEP_SUMMARY"
       - name: Review summary
         id: summary
         run: bun infra/token-list/scripts/summary.ts >> "$GITHUB_STEP_SUMMARY"

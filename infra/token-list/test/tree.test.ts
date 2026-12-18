@@ -7,6 +7,7 @@ import { importSeed, publicKeyOf } from "@nulo/token-list/envelope"
 import { main as signCli } from "@nulo/token-list/sign-cli"
 import { afterAll, describe, expect, test } from "vitest"
 import {
+	artifactFindings,
 	canonical,
 	ENVELOPE,
 	envelopeFindings,
@@ -67,7 +68,14 @@ describe("the host tree", () => {
 		const { root, pinned } = await signedTree("signed")
 		expect(await treeFindings(root, [pinned])).toEqual([])
 		writeFileSync(join(root, "public/index.html"), "<p>hi</p>")
-		expect(await treeFindings(root, [pinned])).toEqual(["public/index.html: the host serves _headers and v1/list.json only"])
+		expect(await treeFindings(root, [pinned])).toEqual([
+			"public/index.html: the host serves _headers, v1/list.json and v1/artifacts/<sha256>.json only",
+		])
+		mkdirSync(join(root, "public/v1/artifacts"))
+		writeFileSync(join(root, "public/v1/artifacts/token.json"), "{}")
+		expect(await treeFindings(root, [pinned])).toContain(
+			"public/v1/artifacts/token.json: the host serves _headers, v1/list.json and v1/artifacts/<sha256>.json only",
+		)
 	})
 
 	test("refuses a tampered, re-indented or foreign-key envelope", async () => {
@@ -165,5 +173,63 @@ describe("the host tree", () => {
 		expect(formatFindings(keyTable(tableRow(a), tableRow(b).slice(2)), [a])).toEqual(refused)
 		const fenced = `${keyTable(`| \`${a.keyId}\`  | \`${b.publicKey}\` | signs |\n`)}\n\`\`\`\n${tableRow(a)}\`\`\`\n`
 		expect(formatFindings(fenced, [a])).toEqual(refused)
+	})
+})
+
+describe("contract files", () => {
+	const FILE = '{"name":"Token"}'
+	const DIGEST = sha256Hex(new TextEncoder().encode(FILE))
+	const CLASS_ID = `0x${"0".repeat(60)}1234`
+	const RELEASE = "@aztec-foundation/aztec-standards@6.2.0"
+	const row = (sha256 = DIGEST, classId = CLASS_ID) =>
+		`| \`${RELEASE}\` | \`sha512-${"A".repeat(86)}==\` | \`artifacts/target/token_contract-Token.json\` | \`${sha256}\` | \`${classId}\` | 33 | 2026-12-18 | npm audit signatures |`
+	const readme = (...rows: string[]) =>
+		`# Host\n\n## Artifacts\n\n| Release | npm integrity | Path | SHA-256 | Class id | Oracle | Added | Checked |\n|---|---|---|---|---|---|---|---|\n${rows.join("\n")}\n\n## Keys\n`
+	const entry = { classId: CLASS_ID, release: RELEASE, sha256: DIGEST, bytes: FILE.length, oracleMajor: 33 }
+	const host = (name: string, files: Record<string, string> = { [`${DIGEST}.json`]: FILE }) => {
+		const root = join(work, name)
+		mkdirSync(join(root, "public/v1/artifacts"), { recursive: true })
+		for (const [file, text] of Object.entries(files)) writeFileSync(join(root, "public/v1/artifacts", file), text)
+		return root
+	}
+
+	test("a file named by its digest, with its row and a source entry that agrees, has no finding", () => {
+		expect(artifactFindings(host("agrees"), readme(row()), [entry], [entry])).toEqual([])
+	})
+
+	test("refuses a file with no row, a file not named by its digest, and a row whose file is gone", () => {
+		expect(artifactFindings(host("unrowed"), readme(), [])).toEqual([
+			`public/v1/artifacts/${DIGEST}.json: no row in README.md § Artifacts`,
+		])
+		const other = "f".repeat(64)
+		expect(artifactFindings(host("misnamed", { [`${other}.json`]: FILE }), readme(row(other)), [])).toEqual([
+			`public/v1/artifacts/${other}.json: its SHA-256 is not its name`,
+		])
+		expect(artifactFindings(host("removed", {}), readme(row()), [])).toEqual([
+			`README.md § Artifacts: ${DIGEST} has no file; a served file is never removed`,
+		])
+		expect(artifactFindings(host("twice"), readme(row(), row(DIGEST, `0x${"0".repeat(60)}5678`)), [])).toEqual([
+			"README.md § Artifacts: a file or a class has two rows",
+		])
+	})
+
+	test("refuses a source entry that differs from its row or its file", () => {
+		const root = host("differs")
+		expect(artifactFindings(root, readme(row()), [{ ...entry, oracleMajor: 34 }])).toEqual([
+			"list.source.json: classes[0] differs from its README.md § Artifacts row, or has none",
+		])
+		expect(artifactFindings(root, readme(row()), [{ ...entry, bytes: FILE.length + 1 }])).toEqual([
+			"list.source.json: classes[0].bytes is not its file's size",
+		])
+	})
+
+	test("refuses a source that changes a served class's file, and accepts one that drops the class", () => {
+		const root = host("served", { [`${DIGEST}.json`]: FILE, [`${sha256Hex(new TextEncoder().encode("{}"))}.json`]: "{}" })
+		const moved = { ...entry, sha256: sha256Hex(new TextEncoder().encode("{}")), bytes: 2 }
+		const rows = readme(row(), row(moved.sha256, `0x${"0".repeat(60)}5678`))
+		expect(artifactFindings(root, rows.replace(`\`0x${"0".repeat(60)}5678\``, `\`${CLASS_ID}\``), [moved], [entry])).toContain(
+			`list.source.json: class ${CLASS_ID} changes its file, size or release from the served list's`,
+		)
+		expect(artifactFindings(host("dropped"), readme(row()), [], [entry])).toEqual([])
 	})
 })

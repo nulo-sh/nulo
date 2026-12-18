@@ -2058,6 +2058,17 @@ describe("token-list publish", () => {
 		expect(wf.jobs.prepare.outputs.tokens_sha256).toBe("${{ steps.summary.outputs.tokens_sha256 }}")
 	})
 
+	test("prepare refuses a new class whose file is not its npm release's, blocking, before the summary", () => {
+		const steps = wf.jobs.prepare.steps
+		const at = steps.findIndex((step: { id?: string }) => step.id === "summary")
+		expect(steps[at - 1]).toEqual({
+			name: "Class files against npm",
+			"timeout-minutes": 5,
+			run: 'bun infra/token-list/scripts/tarball-check.ts >> "$GITHUB_STEP_SUMMARY"',
+		})
+		expect(steps[at - 2].run).toBe("bun run --cwd infra/token-list check")
+	})
+
 	// The node URLs are part of the pinned line, one per chain the list holds: a keyed endpoint would
 	// leak at commit, before any run, so each is written as a bare https origin, which has no place
 	// for a key (the raw text, since URL parsing drops `user@`, `/key/..` and stray whitespace).
