@@ -225,3 +225,71 @@ backups; the driver checked each cited line):
   `approve`, editorial carryovers applied.
 - The plan had cited closed known limit #355 (large dApp registrations over the secure-message bound) as
   if it covered the service worker ↔ host messaging; it does not. Read the issue before citing it.
+
+## The answers of 2026-12-18 (recorded at dev `7f5d8a937`)
+
+The owner answered O13, Chrome's declaration and the Privacy Policy version in chat, and the rest on
+decision page 217 (signed 14:40Z). Quotes are in `OWNER-ASKS.md` § Answered and the ledger (D25–D30).
+Evidence gathered for the record (scratch under the lane's cache dir; nothing committed but this file
+and the plan):
+
+- **The signed sentences equal § g.** Each of the fifteen sentences on the page was searched in § g with
+  whitespace and backticks normalized: thirteen match as one string, and the two composite ones (the
+  Firefox note that "gains" a sentence, and privacy § 2's replacement) match in their parts.
+- **The three sample contracts, measured.** `@aztec-labs/noir-contracts.js@6.0.0` as installed: Token
+  7,513,407 B raw (132 runner home paths in `file_map`), NFT 2,762,539 B (128), FPC 1,796,600 B (102);
+  12,072,546 B together. Stripped as `withoutDebugInfo` strips (raw deflate, level 6): 3,977,569 →
+  2,365,995 B, 646,020 → 316,592 B, 250,075 → 122,648 B; 4,873,664 B unpacked, 2,805,235 B compressed.
+  v1.4.0's Chrome zip (37,164,329 B, sha256 matching the release's `SHASUMS256.txt`) ships them as one
+  chunk each: Token 3,942,876 / 2,366,612 B (stripped by the build), NFT 2,274,414 / 758,219 B and FPC
+  1,556,515 / 437,456 B (not stripped); 7,773,805 B unpacked, 3,562,287 B compressed (9.6 % of the zip).
+  The only production importer of the three is `pxe/artifact-catalog.ts`, so copies that replace those
+  imports leave the bundle's size unchanged while the line is 6.0.0.
+- **Why the samples cannot be held like aztec-standards.** `noir-contracts.js@6.0.0` declares
+  `dependencies: { "@aztec-labs/aztec.js": "6.0.0", tslib }`, so holding or aliasing it at 6.0.0 beside a
+  later line locks a second Aztec generation, which `scripts/aztec-hold-residue-check.ts` refuses
+  (`HELD_ROOTS` empty; the header names the prover path's `instanceof` check). aztec-standards declares no
+  dependency, which is why Arc 2 could hold it (revision 2, b).
+- **Notices.** A file copied under a workspace's `src/` is first-party to the module walk
+  (`packages/third-party-notices/src/packages.ts:40-44`), so it needs a `DERIVED` record
+  (`packages/third-party-notices/README.md` § Known limits); the package's own `OVERRIDES` entry names the
+  aztec-node `LICENSE` at `v6.0.0` and the existing `aztec-node.Apache-2.0.txt`.
+- **O13 A against revision 3's review.** The 8 MiB ceiling was the review's answer to an artifact crossing
+  the service worker ↔ host messaging (§ Revision 3 review); 16 MiB is not shown to fail, so Phase 4.1
+  measures it and stops for the owner on a red rather than lowering his ceiling.
+- **Home already draws pending rows from the list.** `seedsFromList` (`default-tokens.ts:31`) passes every
+  snapshot entry to the seeder, whose status (`seeder.ts:683`) Home turns into a pending row named from
+  the list's entry (`home-slots.ts:87-91`) until the token lands; Holdings reads no seed status. So a
+  listed-class token would show on Home as soon as Phase 3.1 keeps it, whatever its class: Phase 4.2 keeps
+  it out of `getSeeds()` until its class verified, and Phase 5b widens that only for runnable classes in
+  flight. The page's item 6 said a listed token appears "once Nulo has checked it"; on Home a default of
+  the bundled class already shows before the check.
+
+### Review of the record (one prompt file to both legs)
+
+- Codex (`gpt-6.1-sol`, high, read-only), session `01a289ac-ce92-…`: conditional approve. Should-fix, all
+  verified and applied: the release-order rule let a wallet on an Arc 4 release without Arc 5 meet the
+  declined refusal once a later list named a class (Arc 4 now merges together with Arc 5); Arc 6 claimed
+  the chunk rule and the registration-size scan already cover copied files (`vendor-chunks.ts:20` and
+  `content-script-validator.test.ts:297` read `node_modules` only; both are extended); "no canary" said a
+  sample class runs only on a dApp's call (a person's add by address runs it too, `useTokenImport.ts:159`),
+  and Known limit 3's retirement implied the pins prove execution (I1 says they do not).
+- Gemini: `GEMINI: answered (neon high rev=22d83d1-dirty in=256626 out=58268 cached=3572313 tools=81 7m56s tree=changed)`.
+  `tree=changed` attributed: the driver applied Codex's findings to `plan.md` and `OWNER-ASKS.md` during
+  the call; `git status` shows no other path and the config, `info/exclude` and hooks listing found
+  nothing (`config.worktree` never existed). Conditional approve, eleven findings, each opened at its
+  cited lines. Applied: D30 cited D29, which the owner never saw (now D25–D28), and Arc 6 was cleared to
+  start although his O3 reason names contracts that are not the samples (O15, Arc 6 waits on it); Send's
+  note dropped on the device-wide verified set, against § c's per-store rule (5a takes a per-store set);
+  Home's existing pending rows would show unrunnable and pending listed classes (4.2 filters `getSeeds()`);
+  the strip plugin fails the build on a listed file it never transforms, and `SOURCE-BUILD.md` lists
+  vendored inputs; § c's prefetch join conflicted with the caller-owned wait (the add path does not
+  join); three tests that read the package, the `DERIVED` name and literal tag, the nested allowlist
+  glob; two leftover phrases. Duplicate of Codex: the release order. Not applied: the quotation marks on
+  items 5 and 7, which are the page's own option labels (`items.json`), verbatim.
+- Round 2 (both resumed once on one follow-up file): Gemini
+  `GEMINI: answered (neon high rev=22d83d1-dirty in=43008 out=7031 cached=835809 tools=5 1m3s)`, `approve`,
+  one carryover (the index line still read Arc 6 as ready). Codex conditional approve: the same index
+  line, and O15's option A promised that sample NFTs stay addable by address, which the add screen refuses
+  for any contract without a decimals getter (`token/utils.ts:21`, `useTokenImport.ts:163`). Both applied;
+  not re-verified by a third call (two rounds, as briefed).

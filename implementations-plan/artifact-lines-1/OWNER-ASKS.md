@@ -1,11 +1,12 @@
 # Owner asks — artifact-lines-1
 
-Revision 3 of the plan, after your answers of 2026-12-14 and 2026-12-15. The freeze work (Arcs 1–2) is
-on `dev`: #2067 pinned the frozen PrivateFPC file and proved it pays a fee with real proofs; #2070 held
-the 6.0.0 token contract and read its class from the pinned file. The download work (Arcs 3–4) is
-re-cut for your answers and starts once you re-confirm this revision and answer O13. Open asks, in the
-order they block: **O13** (a size ceiling), **the public sentences** (the second half of O11), **O12**
-(six screen texts, with pictures), then **O2** and **O3**.
+Revision 3 of the plan, after your answers of 2026-12-14, 2026-12-15 and 2026-12-18. The freeze work
+(Arcs 1–2) is on `dev`: #2067 pinned the frozen PrivateFPC file and proved it pays a fee with real proofs;
+#2070 held the 6.0.0 token contract and read its class from the pinned file. On 2026-12-18 you answered
+every open ask (three in chat, the rest on decision page 217, signed at 14:40Z) and made revision 3 the
+plan of record. Two asks are open: **O14**, the loading state you asked for, which comes back to you as
+pictures before any of it ships, and **O15**, a check on your O3 answer before its files enter the
+repository for good.
 
 ## Answered
 
@@ -36,6 +37,35 @@ order they block: **O13** (a size ceiling), **the public sentences** (the second
 - **O11, when the wallet downloads.** First (2026-12-14): "Only when added". Superseded by your later
   words of 2026-12-15 above: every wallet downloads every listed contract it can run, soon after a list
   naming a new one arrives.
+- **O13, the ceiling on what one list can make every wallet download (2026-12-18, chat).** "A: 8
+  versions, 16 MiB each". At most 8 contract versions of at most 16 MiB each, 128 MiB per device; the
+  recommended B (4 × 8 MiB) and C (B plus a 7-day wait) declined.
+- **Chrome's "remote code" question (2026-12-18, chat).** "No, with full disclosure (Recommended)". The
+  declaration stays "No", with the justification that states what the list delivers.
+- **The Privacy Policy version (2026-12-18, chat).** "Minor, 1.3.2 to 1.4 (Recommended)". 1.4 is live at
+  `nulo.sh/privacy` before the release that downloads reaches users.
+- **The fifteen public sentences (page 217, item 8, 2026-12-18).** Approved by your signature, as shown;
+  they ship word for word.
+- **Adding a token whose contract is still downloading (page 217, item 1, 2026-12-18).** No option picked;
+  your note: "Why not put a loading while it downloads? I feel the UX can be much better here, we can take
+  care of the user in a much better way." None of the three refusal texts ships; the screen waits with a
+  loading state instead. Its design is O14, below.
+- **The download failed or the device is offline (item 2).** A: "Couldn't download this token's contract.
+  Check your connection and try again."
+- **A contract this Nulo cannot run (item 3).** A: "This token needs a newer version of Nulo."
+- **O2, a contract Nulo neither ships nor gets from its list (item 4).** B: "Nulo doesn't support this
+  token's contract version yet."
+- **Send's note for tokens whose contract comes from the list (item 5).** A: "Drop the note for these
+  tokens, as for tokens whose contract is built in."
+- **Listed tokens of a new contract version (item 6).** B: "Show the row at once, with its balance
+  loading." (the recommendation was no change). What the row shows if its download fails is part of O14.
+- **Tokens the list names that this Nulo cannot show (item 7).** A: "Nothing, as today."
+- **O3, the three sample contracts (item 9).** B: "Freeze today's three and keep each later release's
+  beside them." Your note: "This has a reason: The fee payer contract was deployed @ 6.0.0 and has not
+  been updated, tokens for now I think will be mostly 6.0.0, etc." (the recommendation was to follow each
+  release). The plan's Arc 6 does it, once O15 confirms it.
+- **Revision 3 as the plan of record (item 10).** Approved by your signature: Arcs 3 to 5 build as the plan
+  writes them, with the answers above.
 
 ## Withdrawn
 
@@ -58,121 +88,78 @@ order they block: **O13** (a size ceiling), **the public sentences** (the second
   the profiles that loaded it keep that copy (Aztec's private store keeps the first copy it is given), so
   the genuine file of that version stays unusable there until that network's data is reset. The plan
   records this as a known limit rather than build a repair path for an event that has not happened.
+- **Where the frozen sample contracts live** (if O15 keeps the freeze). Copies of today's three files,
+  byte for byte, in the repository beside the account contract's, pinned so no Aztec update can change
+  them; each later release's three are copied the same way when the release after it arrives. Keeping
+  the npm package at 6.0.0 instead would install a second copy of the whole Aztec toolkit, which the
+  repository's one-version gate refuses (two copies in one bundle silently break proving). Measured on
+  v1.4.0: the three take 3.56 MB of its 37.16 MB Chrome download, so each later release adds about that
+  much (2.81 MB if all three were stripped of debug data, as the token already is), and the repository
+  about 12 MB per frozen release.
+- **If 16 MiB proves too big for the wallet's internal messaging.** The plan measures a 16 MiB file early in
+  the download work; if it fails, the work stops and the numbers come back to you, rather than the plan
+  lowering your ceiling.
+- **The download work and the screens you picked ship together.** The first release that can download a
+  contract version also carries the screens you picked, the loading state included, so nobody meets the
+  old refusal or rows that appear late.
 
-## O13. A ceiling on what one list can make every wallet download (new)
+## O14. The loading state (open; pictures first, nothing ships before you have seen them)
 
-With the usual key signing code, nothing but the list's own limits caps how much a bad list (a stolen key,
-or a publish gone wrong) makes every device download and keep. Revision 2 allowed up to 8 contract
-versions of up to 16 MiB each: 128 MiB per device. One contract version is about 5 MB, and about one new
-version arrives per Aztec release.
+You asked for a loading state instead of a refusal when a person adds a token whose contract is still
+downloading, and picked rows that show at once, their balance loading, for a new contract version's
+listed tokens. The plan's Phase 5b builds options in the real screens, light and dark, and brings you
+pictures. What they must answer:
 
-- **A: keep revision 2's ceilings.** 8 versions, 16 MiB each.
-- **B (recommended): at most 4 versions of at most 8 MiB each.** The largest contract file measured is
-  7.5 MB. A quarter of A's worst case, and half the size one file can put through the wallet's internal
-  messaging; nothing a person sees changes, and four versions leave room for several Aztec releases at once.
-- **C: B, plus a 7-day wait.** A device runs a newly listed contract only after its list has named it for
-  7 days on that device, the same gate you set on npm packages. A stolen key's code then waits a week,
-  which gives a chance to ship a Nulo release that drops the key first (store review usually takes days,
-  never guaranteed). The cost: tokens of a new contract version
-  appear a week late, and on a new device a week after install, which includes the default tokens on a
-  network whose tokens all use a listed contract.
+- **How the wait looks and reads**, in Holdings and in the New token popup.
+- **What it does when the download fails, the file fails its check, or the popup closes.**
+- **How long it waits.**
+- **What a row shown at once becomes** if its file fails or can never run here.
 
-B is recommended because it costs nothing a person sees and matches your "Auto" answer; C is the only
-option that changes what a stolen key achieves, and it does so by delaying what you chose to be automatic.
+Already fixed by your answers and the plan: the failed-download and "needs a newer version" texts for
+those cases; nothing shown for tokens this version cannot show; a listed token's row shown at once takes
+its name and symbol from the signed list; no code of a contract runs before its file is verified; no
+download beyond what the signed Privacy Policy sentences describe.
 
-## The public sentences (the second half of O11)
+The three directions Phase 5b will draw (nothing is picked until you have seen them):
+- **A. The add waits in place.** The Add button turns into a spinner until the file arrives (the token is
+  then added) or the download fails (the failed-download text). Closing the popup drops the add; the
+  download goes on. A row shown at once whose file fails shows an empty balance.
+- **B. The token is added at once as a pending row (recommended)**, the kind of row your item 6 pick
+  shows for listed tokens, balance loading, but showing the address entered until the contract can give
+  its name and symbol; a normal row once the file is verified. A failed download says so on the row with
+  the picked text and a way to retry; a file this Nulo can never run removes the row with the "needs a
+  newer version" text. Closing the popup loses nothing. One pending state for both cases, and a person's
+  add is never lost; the cost is a small stored record of the pending add, which is your call too.
+- **C. As B, but a failed row disappears quietly** and the picked text shows only on the add screen while
+  it is open.
 
-Your answers change what Nulo tells both stores and its users: the token list can now name contract code,
-signed with the usual key, which runs when the wallet reads a listed token, with no prompt. Every public
-text that says otherwise changes together, so none contradicts another. The plan's § g holds the exact
-drafts, for your sign-off sentence by sentence; no file changes before it:
+## O15. Confirm O3 before the sample contracts are frozen (open)
 
-- **First, Chrome's yes-or-no "Are you using remote code?".** Both stores define remote code as script or
-  WebAssembly the browser runs, which the list never sends; Chrome's rules also forbid "an interpreter to
-  run complex commands fetched from a remote source, even if those commands are fetched as data", which
-  is the case a reviewer may read the list as. Recommended: keep "No", with the justification below saying
-  plainly what the list delivers. "Yes" asks Chrome, whose current rules admit no remotely hosted code, to
-  refuse the update. Either way you accepted the rejection risk in O7.
+You picked O3's B, freezing the three sample contracts (a sample token, a sample NFT and a sample fee
+payer that ship with each Aztec release), with this reason: "This has a reason: The fee payer contract
+was deployed @ 6.0.0 and has not been updated, tokens for now I think will be mostly 6.0.0, etc." The
+contracts that reason most likely means are not the samples. The fee payer deployed at 6.0.0 is your
+PrivateFPC, whose file the wallet already freezes and pins (#2067), or the Testnet sponsor, a separate
+contract whose question comes at the bump (below); the token contract most tokens use is the 6.0.0
+standards token, already held (#2070). The sample fee payer is a template apps deploy themselves; no Nulo
+feature uses it. Freezing the samples puts about 12 MB into the repository's history for good, and adds
+about 3.56 MB to every download at each later Aztec release.
 
-- **`store/remote-code.md`** (the repository note both store declarations point to): a list can name which
-  contract versions every wallet downloads and runs; the same key signs them; the wallet keeps a file only
-  if its size, fingerprint and contract id match the list, and runs it in the bundled sandbox. A new line
-  says listed tokens run their contract's code under the person's account with no window.
-- **Chrome's remote-code justification** (if you keep "No"): adds
-  that the signed token list names contract files, and that the bytecode it names runs without a user action
-  when the wallet reads a listed token.
-- **Firefox's reviewer notes**: the same, in their words, and "loads no code from the network" becomes
-  "loads no JavaScript or WebAssembly from the network".
-- **`store/listing.md`**: a data-table row for the contract files (where they live, that the device's
-  copy is in no backup while a profile's registered copy travels in its backup like other contract code,
-  downloaded from `tokens.nulo.sh`, never uploaded), and the storage permission's reason names them.
-- **Privacy Policy § 5.11**: the list can name contract files; the wallet downloads each one it can run
-  and does not already hold, keeps it for every profile, uses it only if it matches; reading listed tokens runs that code without
-  a prompt. "Every wallet requests the same file" becomes "every wallet of the same version requests the
-  same files". §§ 2 and 3, the legal basis and the appendix say the same in their places.
-- **Privacy Policy § 13**: "loads no remote code" stays, made precise (no JavaScript or WebAssembly comes
-  from the network); contract code arrives from connected apps and from the list, runs in the sandbox, for
-  a listed token without a prompt; it cannot reach storage, pages or any host but your node, but can carry
-  what it reads about your account in that contract in the queries it makes to that node.
-- **Minor or patch: minor (recommended), 1.3.2 → 1.4.** A new download is "what leaves the device", which
-  the legal README calls material. It blocks nobody (acceptance follows the Terms alone) and shows the
-  usual notice in Settings → About. The policy promises notice before new processing begins, so 1.4 goes
-  live at `nulo.sh/privacy` before the release that downloads reaches users. A patch would claim the change
-  is only wording.
+- **A. Keep the freeze, as you picked.** The plan's Arc 6 copies the three, pins them and keeps each later
+  release's beside them. What it buys: Nulo keeps the 6.0.0 samples' code across the bump, so a sample
+  token deployed at 6.0.0 on Testnet stays addable by address, and apps that lean on Nulo's copy of any
+  of the three keep working, as long as the later Aztec release still runs 6.0.0 code.
+- **B. Let the samples follow each release after all (recommended).** Everything your note names is
+  frozen already or decided at the bump, and nobody is known to hold value in a sample contract; nothing
+  enters the history.
+- **C. Keep the freeze, and answer the Testnet sponsor now too:** at the bump, keep the 6.0.0 sponsor
+  beside the new line's.
 
-## O12. What a person sees (Arc 5; nothing is built until you pick)
-
-Pictures of each option, drawn with the real screens, are on the picture page. Today every case 1–3 below
-shows "Something went wrong. Try again." when adding a token by address, in Holdings and in the New token
-popup.
-
-1. **Adding a token whose contract file is still downloading.**
-   - "Getting this token's contract. Try again in a minute." (recommended)
-   - "Nulo is still downloading support for this token. Try again shortly."
-   - "This token needs a file Nulo is still downloading."
-2. **The download failed or the device is offline.**
-   - "Couldn't download this token's contract. Check your connection and try again." (recommended)
-   - "Nulo couldn't get support for this token. Try again when you're online."
-   - "This token's contract file didn't download. Try again later."
-3. **The list names a contract this version of Nulo cannot run** (a newer Aztec version, or a file that
-   failed its check).
-   - "This token needs a newer version of Nulo." (recommended: the common case is a newer Aztec version)
-   - "Nulo can't run this token's contract version."
-   - "Nulo doesn't support this token's contract version yet."
-4. **Send's note "Nulo can't check this token's contract. What a send publishes depends on its code."**
-   for tokens of a listed contract.
-   - **Drop it, as for the built-in token (recommended, for a new reason).** Revision 2 recommended
-     dropping it because you would sign each contract with a second key. With no second key, dropping it
-     means trusting a contract your approved list names the way a release's built-in contract is trusted:
-     what a send publishes still depends on that contract's code, which your approval chose. The note
-     cannot tell a contract you approved from one a stolen key listed; it would read the same on both, and
-     on every default token of a new release, teaching people to skip the one line that matters for
-     tokens nobody vouched for.
-   - Keep it as it is.
-   - Reword it: "This token's contract comes from Nulo's token list."
-5. **Listed tokens of a new release appear a few minutes after the others** (once their file is in).
-   - No change: they appear when ready (recommended).
-   - Show the row at once with its balance loading.
-   - A one-time note "New tokens were added to your list."
-6. **The list names tokens this version cannot show.**
-   - Nothing, as today (recommended).
-   - A line in Settings → Tokens: "Some listed tokens need a newer version of Nulo."
-   - The same line under the token list in Holdings.
-
-## Still open from revision 1
-
-- **O2, the refusal for a token whose contract Nulo has neither built in nor listed.** Keep "Something
-  went wrong. Try again."; say what happened, "Nulo doesn't support this token's contract version yet."
-  (recommended); or add what to do, "Nulo doesn't support this token's contract version yet. Open the
-  token's app once to add it." If you pick the same words for O12-3, the two cases read alike, which is
-  true from the person's side: neither can be added from Nulo alone.
-- **O3, the three sample contracts in the bundle** (a sample token, NFT and fee payer that ship with each
-  Aztec release, which apps can use without sending their code). Keep them following each Aztec release
-  (recommended: nobody is known to hold value in them on a public network); freeze today's three and keep
-  each later release's beside them; or drop them (all three, or only the sample fee payer).
+Until you answer, Arc 6 is planned in full and not started.
 
 ## At the bump, not now
 
 - **The Testnet sponsor.** If the Testnet still funds the 6.0.0 SponsoredFPC when the wallet moves to
   6.2.0: a frozen Testnet sponsor beside the line's for the Local Network, or no sponsor on Testnet. A
-  read-only Testnet probe comes first.
+  read-only Testnet probe comes first. O3 does not answer it: the Testnet sponsor is not one of the three
+  sample contracts (O15's C answers it now, if you prefer).

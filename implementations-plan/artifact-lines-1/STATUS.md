@@ -19,3 +19,5 @@
 - 2026-12-14T14:53:46Z arc 2: review round 1 (codex, gemini: conditional approve) fixed; gate G green
 - 2026-12-14T14:56:15Z arc 2: review converged (round 2: codex approve, gemini approve)
 - 2026-12-15T18:05:34Z revision 3: O9-O11 answers recorded (D20-D24); security R3 restated; Arcs 3-4 re-cut; O13 added; review closed (gemini approve; codex conditional, applied); awaiting owner
+- 2026-12-18T15:01:26Z owner answers of 2026-12-18 recorded (D25-D30): O13 A, public texts signed, screens picked, O3 B (Arc 6), revision 3 plan of record; O14 (the loading design) open; review next
+- 2026-12-18T15:15:57Z record review closed: round 1 codex and gemini conditional (applied; O15 added, Arc 6 waits on it), round 2 gemini approve, codex conditional (applied)

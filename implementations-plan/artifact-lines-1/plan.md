@@ -1,8 +1,8 @@
 ---
 plan: artifact-lines-1
 tier: deep
-status: Revision 3. Arcs 1-2 on dev (#2067, #2070). O9-O11 answered 2026-12-14/15. Arcs 3-4 wait for the owner to re-confirm this revision and answer O13; Phase 4.3 ships only the sentences he signs; Arc 5 only as O12 picks
-base: dev @ d43142b30 (facts re-read at dev 9e0609210; Arcs 1-2 built on dev 0b37c28e8; revision 3 at dev e18514c70)
+status: Revision 3 is the plan of record (owner's signature, 2026-12-18). Arcs 1-2 on dev (#2067, #2070). Open: O14 (the loading design), O15 (confirm O3). Arcs 3 and 4 may start, Arc 4 merging with Arc 5; Phase 5a builds on Arc 4; Phase 5b returns pictures and ships nothing before the owner has seen them; Arc 6 waits on O15
+base: dev @ d43142b30 (facts re-read at dev 9e0609210; Arcs 1-2 built on dev 0b37c28e8; revision 3 at dev e18514c70; the answers of 2026-12-18 recorded at dev 7f5d8a937)
 trunk: dev
 driver: claude-code
 claude_model: opus
@@ -41,16 +41,31 @@ Recorded as D21–D23: **O9** no second key and no hold-until-added; the routine
 entries; listed tokens of a new contract version appear on their own; the stated risk accepted
 (2026-12-15). **O10** A, one shared copy outside every profile (2026-12-14). **O11** A, every wallet
 downloads every listed contract it can run (2026-12-15); the first answer, "Only when added"
-(2026-12-14), is superseded by his own later words. Still open: O12 (six screen texts), the store and
-Privacy Policy sentences (§ g, the second half of O11), O13 (a ceiling this revision found, § Security),
-O2 and O3. Arcs 3–4 start on this revision re-confirmed by the owner with O13 answered; Phase 4.3 ships
-only the sentences he signs.
+(2026-12-14), is superseded by his own later words.
+
+**The answers of 2026-12-18** (three in chat, the rest on decision page 217, signed at 14:40Z; quotes in
+`OWNER-ASKS.md` § Answered):
+- **O13** A, 8 classes of at most 16 MiB each, against the recommended B (D25).
+- **The public texts.** Chrome's declaration stays "No" with full disclosure; the fifteen sentences of § g
+  are approved as shown; the Privacy Policy goes 1.3.2 → 1.4, material (D26).
+- **The screens (O12, O2).** No refusal for a token whose contract is still downloading: the screen waits
+  with a loading state. Picked texts for a failed download, a contract this version cannot run and one
+  neither compiled in nor listed; Send's note dropped for listed classes; a new class's rows shown at once
+  with the balance loading, against the recommendation; nothing for tokens this version cannot show
+  (D27). The loading state, and what a row shown at once does when its file fails, are **O14**: Phase 5b
+  draws options and nothing of it ships before he has seen them.
+- **O3** B, the three sample contracts frozen at 6.0.0 with each later line's beside them, against the
+  recommendation (D28; Arc 6). His note gives as the reason a fee payer "deployed @ 6.0.0", which the
+  sample fee payer is not (the PrivateFPC is, frozen by #2067, and the Testnet sponsor, the question at the
+  bump); **O15** asks him to confirm the pick before Arc 6 starts, since its copies enter the history
+  for good.
+- **Revision 3 is the plan of record** (D30): Arcs 3 to 5 build as written here.
 
 ## Summary
 
 The wallet takes every contract artifact from npm packages on the Aztec line, so a line bump replaces
 all of them. That is right for code that must agree with the network, and wrong for bytecode an address
-or a deployed instance commits to. Five arcs, in order:
+or a deployed instance commits to. Six arcs; Arc 6 is independent of Arcs 3–5:
 
 1. **Arc 1 — PrivateFPC pins and native canary.** ✓ #2067.
 2. **Arc 2 — the 6.0.0 Token freeze.** ✓ #2070.
@@ -60,10 +75,12 @@ or a deployed instance commits to. Five arcs, in order:
 4. **Arc 4 — the download path.** Every wallet fetches, verifies and keeps every listed class it can run,
    one copy per device; listed tokens of it seed on their own; store declarations and the Privacy Policy
    change in the same release.
-5. **Arc 5 — screens**, only as O12 picks.
+5. **Arc 5 — screens** (D27): the signed texts and Send's note (5a); the loading design, O14 (5b).
+6. **Arc 6 — the sample contracts frozen** (O3 B, once O15 confirms it): today's three vendored
+   byte-exact and pinned; each later line's beside them.
 
-Size: about 700 lines against the deep target of 600. The excess is § g's drafts and § Security R3, which
-the owner signs or accepts in full and which are not cut to fit.
+Size: about 860 lines against the deep target of 600. The excess is § g's signed sentences, § Security R3
+and Arc 6, which the owner signed, accepted or chose in full and which are not cut to fit.
 
 ## Outcome & Quality Bar
 
@@ -87,7 +104,7 @@ the owner signs or accepts in full and which are not cut to fit.
 | Later token classes | their class ids | tokens deployed from later standards releases | not supported unless a dApp registers the artifact | none | **list-delivered** (Arcs 3–4) |
 | SponsoredFPC (`noir-contracts.js`, salt 0) | `0x2d8fff…69d3` on Testnet | sponsored fees, stored sponsor rows | moves at 6.1.0 | `protocol-fpcs.test.ts` | decide at the bump |
 | Protocol and standard contracts | protocol and preloaded classes | the network, authwits, entrypoint | unchanged 6.0.0 → 6.1.0 | rollupVersion probe, `pxe-provided.test.ts`, canaries | follow the line |
-| Sample Token, NFT, FPC (`noir-contracts.js`) | sample classes | dApps that skip registration; note labels | every class moves at 6.1.0 | none | follow the line (O3) |
+| Sample Token, NFT, FPC (`noir-contracts.js`) | sample classes | dApps that skip registration; note labels | every class moves at 6.1.0 | Arc 6's pins | **frozen at 6.0.0, each later line's beside them** (O3 B, Arc 6 after O15) |
 
 ## Architecture & Implementation
 
@@ -121,7 +138,7 @@ revision of `nulo-token-list/1`, not `/v2/`: today's reader ignores an unknown p
 (`parse.ts:90-96`) and skips an entry whose class it does not bundle before the 16-per-chain cap
 (`parse.ts:304-307`), while an unknown `format` refuses the whole list (`parse.ts:244`). A wallet that
 predates the revision reads a newer list exactly as today and downloads nothing. The payload gains
-`classes`, an optional array of at most 4 (O13):
+`classes`, an optional array of at most 8 (O13 A):
 
 ```json
 { "classId": "0x…", "release": "@aztec-foundation/aztec-standards@6.2.0", "sha256": "…64 hex…",
@@ -133,8 +150,8 @@ predates the revision reads a newer list exactly as today and downloads nothing.
 - The file is served at `https://tokens.nulo.sh/v1/artifacts/<sha256>.json`; the wallet derives the path
   from the digest, so the list names no URL and no host. Each class appears once; a token entry's `classId`
   is bundled or named in `classes`; a `classes` entry names no bundled class and is named by at least one
-  token; `bytes` is at most 8 MiB, a compiled-in ceiling (O13; the largest artifact measured is 7.51 MB
-  raw, the standards Token 5.10 MB), so four entries name at most 32 MiB.
+  token; `bytes` is at most 16 MiB, a compiled-in ceiling (O13 A; the largest artifact measured is
+  7.51 MB raw, the standards Token 5.10 MB), so eight entries name at most 128 MiB.
 - The file is the upstream artifact **byte for byte**, as its npm tarball ships it: its sha256 equals the
   tarball file's, which anyone can check with `npm pack`, and the wallet reads the oracle major and the
   private-address sentinel from its own `file_map` rather than trusting a field. The cost is 0.8 MB on the
@@ -176,7 +193,7 @@ profile, in two parts (D20):
   never evicts.
 - **The files**: the origin-private file system, `listed-artifacts/<sha256>.json` beside `pxe/`, written and
   read by the PXE host (the offscreen document has no `chrome.storage`, `offscreen/index.ts:94`). A file is
-  kept only while the current list names its class, so at most 4 files and 32 MiB; each read rehashes it.
+  kept only while the current list names its class, so at most 8 files and 128 MiB; each read rehashes it.
 - **Stored-shape consequences.** The record is a new key family: an entry in `stored-shapes.ts` (described,
   JSON), built through `stores.ts`; plaintext, on `root-census.test.ts`'s reviewed list ("public class
   digests the signed list named"), since a device-wide root has no profile key to seal it under; `full` and
@@ -198,7 +215,9 @@ profile, in two parts (D20):
   reports each verified pair back for the record.
 - **Resolution.** The `ArtifactRegistry` gains a `listed` source between `known` and `pxe-local`
   (`artifact-registry.ts:15`): it reads the file, rechecks its digest, parses it and recomputes the class id
-  once per object; a named class with no file first joins the running prefetch (f), with a deadline.
+  once per object. For registration and restore a named class with no file first joins the running
+  prefetch (f), with a deadline; adding a token by address asks without joining and gets the typed
+  pending error at once (Phase 4.1), so how long a person waits is the screen's (O14).
   `registerContract` and `registerContractClass` (`pxe/service.ts:416-420,449-455`) and a restore's class
   lookup (`account-state/service.ts:557,583-593`) go through it. Today `registerContract` writes
   `own ?? artifact`; for a class the current list names it writes the signed copy or refuses, never the
@@ -208,8 +227,8 @@ profile, in two parts (D20):
 - **The runtime message bound.** A listed artifact crosses the service worker ↔ host messaging exactly as a
   bundled one does today: `parseTokenInterface` reads it and registers it back (`token/service.ts:808,813`,
   `pxe/client.ts:373`), and an `account-state` export and restore round-trip it
-  (`account-state/service.ts:299,562`). The 8 MiB file ceiling bounds it (stripped in memory, smaller);
-  Phase 4.1 measures the largest admitted file over the real transport on both browsers.
+  (`account-state/service.ts:299,562`). The 16 MiB file ceiling (O13 A) bounds it (stripped in memory,
+  smaller); Phase 4.1 measures a file at that ceiling over the real transport on both browsers.
 - **A PXE store that already holds the class.** Upstream keeps the first copy registered
   (`contract_store.js:85-100,133-147`), so on first use of a listed class in a store the wallet compares
   the store's copy with the signed one; if they differ, the class stays unsupported in that store (its
@@ -225,21 +244,23 @@ body is read as bytes, capped at the entry's `bytes`; length and SHA-256 are che
 (a bytes reader beside `readBodyCapped`, `read-capped.ts:15-39`, which returns decoded text). Parsing and
 the class-id recomputation run once per file, off the start path but on the host's thread, which answers
 the service worker's health check within 3 s or is torn down (`wallet/utils/offscreen.ts:15`). Phase 4.1
-gates on it: the longest blocking stretch of verifying an 8 MiB file stays under 1 s on both browsers, or
+gates on it: the longest blocking stretch of verifying a 16 MiB file stays under 1 s on both browsers, or
 the verification moves into a worker the host starts.
 
 **e. What the list key gains** is § Security R3, stated for the decision as taken.
 
-**g. The store declarations and the Privacy Policy** (drafts for the owner's sign-off, the second half of
-O11; no file changes before it). Every public text that says the list cannot carry code changes together,
-so none contradicts another: `remote-code.md` (§ The token list, `:93-94` and its end), `store/listing.md`
-(Chrome `:150-153`, `unlimitedStorage` `:73-76`, the data table `:56`, Firefox `:264-268`) and
-`legal/privacy.md` (§ 2 `:43`, § 3's table `:77`, § 5.11, § 13, the appendix `:491`).
-- **The Chrome declaration itself** goes back to the owner: both stores define remote code as script or
-  WebAssembly the browser executes, which the list never supplies, while Chrome's Manifest V3 policy names
-  "an interpreter to run complex commands fetched from a remote source, even if those commands are fetched
-  as data" as a violation. Recommended: keep "No, I am not using remote code" with the justification below,
-  which states what the list delivers; "Yes" asks Manifest V3, which admits no remotely hosted code, to refuse.
+**g. The store declarations and the Privacy Policy** (signed by the owner on 2026-12-18, D26: the
+fifteen sentences below approved as shown on page 217; Phase 4.3 ships them word for word). Every public
+text that says the list cannot carry code changes together, so none contradicts another: `remote-code.md`
+(§ The token list, `:93-94` and its end), `store/listing.md` (Chrome `:150-153`, `unlimitedStorage`
+`:73-76`, the data table `:56`, Firefox `:264-268`) and `legal/privacy.md` (§ 2 `:43`, § 3's table `:77`,
+§ 5.11, § 13, the appendix `:491`).
+- **The Chrome declaration** stays "No, I am not using remote code", with the justification below, which
+  states what the list delivers (the owner: "No, with full disclosure (Recommended)"). Both stores define
+  remote code as script or WebAssembly the browser executes, which the list never supplies, while Chrome's
+  Manifest V3 policy names "an interpreter to run complex commands fetched from a remote source, even if
+  those commands are fetched as data" as a violation; "Yes" would ask Manifest V3, which admits no
+  remotely hosted code, to refuse. The rejection risk is O7's, accepted.
 - `remote-code.md`: § The token list's "Of its entries it keeps only those whose class is one the package
   bundles an artifact for" becomes "Of its entries it keeps those whose class the package bundles, or whose
   class the list names with a file the wallet verified"; its last sentence becomes "So a list can name
@@ -299,7 +320,7 @@ so none contradicts another: `remote-code.md` (§ The token list, `:93-94` and i
   your account in it and carry that in the queries it makes to that node." The appendix row "Token list"
   becomes "Token list and the contract files it names | Downloaded from `tokens.nulo.sh` (§ 5.11); the
   requests carry no wallet data".
-- **Minor, recommended**: 1.3.2 → 1.4, `material: true`. A new download is "what leaves the device"
+- **Minor** (the owner: "Minor, 1.3.2 to 1.4 (Recommended)"): 1.3.2 → 1.4, `material: true`. A new download is "what leaves the device"
   (`legal/README.md` § Changing these documents). Status derives from the Terms alone (CLAUDE.md § Terms
   acceptance), so it blocks nobody and shows the non-blocking notice in Settings → About. § 14 promises
   notice "before the new processing begins": publish the version at `nulo.sh/privacy` before the release
@@ -312,23 +333,33 @@ fetched from a remote source, even if those commands are fetched as data"; its m
 remotely hosted code as what the browser executes, "JavaScript and WASM", not "data or things like JSON".
 Firefox: "Add-ons must be self-contained and not load remote code for execution", and external resources
 must not obscure "the functionality of the code". A list artifact runs in every wallet with nobody
-connecting an application, the case those clauses describe most directly; the drafts state it plainly. A
+connecting an application, the case those clauses describe most directly; the signed texts state it plainly. A
 rejected update blocks every later one until withdrawn. O7: the owner accepts that risk.
 
-**h. UI impact.** Arcs 3 and 4.1 change no screen. Phase 4.2 shows listed tokens of a listed class on Home
-and Holdings with no action, as listed tokens of the bundled class appear today (O9). Phase 4.3 adds a
-privacy version, whose notice in Settings → About already exists. Everything else stays as today until
-O12: the add-token refusal "Something went wrong. Try again." (`useTokenImport.ts:59`), and Send's note
-`TOKEN_CAVEAT` (`utils/fee/publish-facts.ts:65`, `send.vue:451,956`), which shows for a listed class
-because `isValidatedTokenClass` reads the compiled-in set. The six surfaces O12 decides:
-1–3. Holdings and the New token popup, adding a token of a listed class whose file is downloading, failed
-   or offline, or that this version cannot run (another oracle major, a refused file).
-4. Send's note for a listed class: keep, drop or reword. 5. Home and Holdings: a new class's tokens appear
-   once its file is verified, after the rest. 6. The list names tokens this version cannot show, today silent.
+**h. UI impact** (the owner's picks of 2026-12-18, D27). Arcs 3, 4.1 and 6 change no screen. Phase 4.2
+shows listed tokens of a listed class on Home and Holdings with no action, as listed tokens of the bundled
+class appear today (O9). Phase 4.3 adds a privacy version, whose notice in Settings → About already
+exists. Arc 5 changes, in Holdings and the New token popup where today every case shows "Something went
+wrong. Try again." (`useTokenImport.ts:59`), each for its own case only:
+1. Adding a token of a listed class whose file is still downloading: no refusal; the screen waits with a
+   loading state. How it looks and reads, what it does when the download fails or the popup closes, and
+   how long it waits are O14 (5b).
+2. The download failed or the device is offline: "Couldn't download this token's contract. Check your
+   connection and try again."
+3. A contract this version cannot run (another oracle major, a refused file): "This token needs a newer
+   version of Nulo."
+4. (O2) A contract neither compiled in nor listed: "Nulo doesn't support this token's contract version yet."
+5. Send's note `TOKEN_CAVEAT` (`utils/fee/publish-facts.ts:65`, `send.vue:451,956`) is dropped for a
+   verified listed class, as for the compiled-in one.
+6. Home and Holdings: a new class's listed tokens show at once, the balance loading, against the
+   recommendation; what the row shows if its file fails is O14 (5b).
+7. The list names tokens this version cannot show: nothing, as today.
 
 ### Trade-offs and alternatives not taken
 
-Vendoring, every class from the list, a `/v2/` list and stripped files: rejected in revision 2 (b, d).
+Vendoring the token or PrivateFPC files, every class from the list, a `/v2/` list and stripped files:
+rejected in revision 2 (b, d); the sample contracts are copied (Arc 6, D29) because their package cannot
+be held.
 Files in each PXE store (O10's B) or a sealed entry per profile (O10's C): declined by the owner. A second
 offline key, holding listed classes until a person adds a token, or a compiled-in allowlist (O9's limits):
 declined by the owner. The record in the file system beside the files (revision 2): it would be persisted
@@ -348,10 +379,17 @@ Chrome's exemption: no extension APIs there; a rewrite for one feature.
 
 Their phases, gates and measurements: `lessons/phase-1.md`, `lessons/phase-2.md`.
 
+### Order
+
+Revision 3 is the plan of record (D30). **Start now:** Arc 3 and Arc 4. **After Arc 4:** Phase 5a.
+**Waits on the owner:** Phase 5b, the loading design (O14): its options are built and shown to him, and
+none of it merges before his pick; Arc 6, until O15 confirms O3. Arc 4 merges together with Arc 5
+(Delivery), so no released wallet downloads a class without the screens he picked: no person meets the
+refusal he declined for a downloading contract, or rows that appear late.
+
 ### Arc 3 — class entries on the signed list
 
-Starts on this revision re-confirmed by the owner, with O13 answered (the ceilings below are its
-recommendation).
+Starts now, with O13's ceilings (A: 8 classes, 16 MiB each).
 
 **Phase 3.1 — format and parser.** `FORMAT.md` § Revisions gains "Contract classes" (d), signed by the
 envelope's key like every other field. `packages/token-list/src/parse.ts`: `classes` in `PAYLOAD_KEYS`;
@@ -391,7 +429,11 @@ writer case (`stored-shapes.writers.test.ts`), goldens, stamp and pin; `packages
 the file cache, the download (f) with a bytes reader in `wallet-core`, the ceilings; the push of class
 entries at host start and on list change, and the report of verified pairs; the `listed` source;
 `registerContract`, `registerContractClass` and restore through it, failing closed (c); the store-copy
-comparison; note-schema rows from `storageLayout`; the three-tier `removalOrder`.
+comparison; note-schema rows from `storageLayout`; the three-tier `removalOrder`. Adding a token whose
+artifact is missing refuses with one typed error per case the signed screens tell apart (h: file pending,
+download failed, class this version cannot run, class neither compiled in nor listed), in place of
+today's plain `Error("contract artifact not found")` (`token/service.ts`); the add path does not join the
+prefetch (c), so how long a person's add waits on a pending file is the caller's, set by O14.
 Tests: `Dripper` downloads, verifies and resolves; a dApp's and a backup's altered copy of a listed class is
 never written, with the file cached and with it missing or failed (refused, nothing written); a delisted
 class whose file is gone restores from a backup's copy after a chain reset; a store
@@ -400,18 +442,20 @@ wrong digest, over a ceiling, class id mismatch, oracle major mismatch, malforme
 digest (never recorded), a second digest for a recorded class after delisting and restart; a release that
 unpins a key drops that key's pairs, and the genuine file of the same class is then accepted; at 256
 entries a new class is refused and nothing is evicted; a stalled body ends at its deadline and the host
-keeps serving; a backup with listed, app and own classes sheds them in that order and a restore takes the
+keeps serving; adding a token raises the typed error of each of the four cases, one test each; a backup with listed, app and own classes sheds them in that order and a restore takes the
 listed one from the list (`normalize.test.ts`); the record survives a profile deletion and a network reset
 (composition).
 - UI impact: none.
 - Gate: G, B; `stored-shapes/snapshot.test.ts` R1–R5, `root-census.test.ts` and `stored-shapes.scan.test.ts`
   green with the one additive stamp and no edited pin or golden. Two measurements, recorded in
   `lessons/` on both browsers with the largest real artifact (the noir-contracts Token, 7.51 MB, the most
-  functions measured) and a synthetic 8 MiB one made of function bytecode, each signed by a test key
-  (scratch, not committed): the longest blocking stretch of verification in the PXE host stays
-  under 1 s, or the verification moves into a worker the host starts before the phase is ✓; and the
+  functions measured) and a synthetic 16 MiB one (O13 A's ceiling) made of function bytecode, each signed
+  by a test key (scratch, not committed): the longest blocking stretch of verification in the PXE host
+  stays under 1 s, or the verification moves into a worker the host starts before the phase is ✓; and the
   stripped artifact's round trip through `parseTokenInterface` completes within its 90 s call timeout
-  (`extension-messaging/src/offscreen/client.ts:22`), or the ceiling drops to what passes.
+  (`extension-messaging/src/offscreen/client.ts:22`). If the 16 MiB round trip fails, the phase stops and
+  the measured figures go to the owner: lowering the ceiling would undo his O13 pick, so the plan does
+  not do it on its own.
 
 **Phase 4.2 — consumers (O9: automatic).** The supported class set becomes compiled-in ∪ verified listed:
 the seeder seeds a listed-class token into every profile once its file is verified, skipping it until then
@@ -419,10 +463,16 @@ and retrying after, as it seeds a bundled-class token today; `public-events.ts` 
 the cacheable `non-standard` (`public-events.ts:113-117`), for a listed class whose file is pending, admits
 the set, keeps
 original == current at each anchor, requires the same class at both anchors, and admits a listed class only
-if its Transfer ABI equals the compiled-in one; `isValidatedTokenClass` unchanged until O12-4. Four
-`public-events.test.ts` cases over an injected two-class set (a second class accepted; original ≠ current
-refused; different classes at the two anchors refused; a pending listed class not cached as non-standard).
-- UI impact: listed tokens of a listed class appear on Home and Holdings with no action (O9); nothing else.
+if its Transfer ABI equals the compiled-in one; `isValidatedTokenClass` changes in Phase 5a, not here.
+Four `public-events.test.ts` cases over an injected two-class set (a second class accepted; original ≠
+current refused; different classes at the two anchors refused; a pending listed class not cached as
+non-standard). The seeding rule stands: no token of a listed class is stored, and no code of its class
+runs, before its file verified. `getSeeds()` (`seedsFromList`, `default-tokens.ts:31`), which Home's
+pending rows read through the seed status (`seeder.ts:683`, `home-slots.ts:87-91`), admits a listed-class
+token only once its class verified, so a class this version cannot run never shows (h 7) and a pending
+one shows nothing before Phase 5b.
+- UI impact: listed tokens of a listed class appear on Home and Holdings with no action (O9); shown at
+  once, the balance loading, only with Phase 5b (h 6).
 - Gate: G, B; proverless `NULO_E2E_PROVERLESS=1 bun run e2e:agent tests/e2e/network/public-events-capability.test.ts
   tests/e2e/network/receive-unregistered.test.ts tests/e2e/network/incoming-public-transfers.test.ts` and
   prover-ON `tests/e2e/network/transfers.test.ts`; a new network scenario, `tests/e2e/network/listed-class.test.ts`: the
@@ -433,25 +483,112 @@ refused; different classes at the two anchors refused; a pending listed class no
   downloaded class does not seed or run in the real PXE; composition tests cannot simulate or prove.
   Estimate 4–6 min per browser; Chrome and Firefox (a fetch in the PXE host).
 
-**Phase 4.3 — declarations.** Only the sentences the owner signs (g): `remote-code.md`,
-`store/listing.md` (the Chrome declaration and justification, `unlimitedStorage`, the Firefox notes, the
-data table), `legal/privacy.md` §§ 2, 3, 5.11, 13 and the appendix with its version, history row, archive copy and `@nulo/legal` manifest entry, `ARCHITECTURE.md`'s artifact
-paragraph. Ships in the release with 4.1–4.2, never after it.
+**Phase 4.3 — declarations.** The sentences the owner signed on 2026-12-18 (g), word for word:
+`remote-code.md`, `store/listing.md` (the Chrome declaration kept "No" and its justification,
+`unlimitedStorage`, the Firefox notes, the data table), `legal/privacy.md` §§ 2, 3, 5.11, 13 and the
+appendix with version 1.4 (`material: true`), its history row, archive copy and `@nulo/legal` manifest
+entry, `ARCHITECTURE.md`'s artifact paragraph. Ships in the release with 4.1–4.2, never after it; 1.4 is
+live at `nulo.sh/privacy` before that release reaches users (g).
 - UI impact: Settings → About's existing privacy notice shows the new version.
 - Gate: G; `bun run check:plans`; `scripts/store-listing.test.ts` and `packages/legal` tests green.
 
-### Arc 5 — screens (only as O12 picks)
+### Arc 5 — screens (D27)
 
-Each picked surface of (h) with its component test on a wire-shaped fixture and a screenshot in the PR.
-If O12 picks no change, Arc 5 does not exist.
+**Phase 5a — the signed picks**, after Arc 4. (h) 2, 3 and 4: each text on its typed error from 4.1, in
+Holdings and the New token popup; (h) 5: Send's note drops for a listed class only where it runs from the
+signed file, that is verified on the device and not held in another copy by the active PXE store (§ c:
+there the class stays unsupported and the note stays), so `isValidatedTokenClass` (`utils/token-class.ts`,
+today a pure check of the compiled-in set) takes that per-store set; (h) 7 builds nothing.
+- UI impact: (h) 2–5, each with its component test on a wire-shaped fixture and a screenshot in the PR;
+  one test keeps the note where the active store holds another copy.
+- Gate: G, B; the smoke specs that reach the add-token and Send surfaces (`git grep` their testids under
+  `apps/extension/tests/e2e`).
+
+**Phase 5b — the loading design (O14, open).** Adding a token whose contract file is still downloading
+(h 1) and a new class's row shown at once (h 6). The phase builds options in the real screens, light and
+dark, and returns pictures; the owner picks; nothing of it merges before. Home already draws a pending row
+from the list's entry for every default not yet seeded (`home-slots.ts:87-91`); Holdings reads no seed
+status today; 5b extends the pending feed to runnable classes whose file is in flight, never to one this
+version cannot run. What the design settles: how
+the state looks and reads; what it does when the download fails, the file is refused, or the popup
+closes; how long it waits; what a row shown at once becomes in each of those cases. What is fixed already:
+(h) 2's and 3's texts for the cases they name; (h) 7's silence for a class this version cannot run; a
+listed token's row shown at once is drawn from the signed list's entry (name, symbol, decimals), and
+4.2's seeding rule stands; no code of a class runs before its file verified; any stored state the design
+needs for a person's pending add (h 1) goes to the owner with the pictures; the design adds no request
+beyond those § g's signed sentences describe; focus and keyboard follow CLAUDE.md § Keyboard & focus
+order (the accessibility delegation).
+- UI impact: (h) 1 and 6, as the owner picks from the pictures.
+- Gate: as 5a, plus the smoke specs of Home and Holdings.
+
+### Arc 6 — the sample contracts frozen (O3 B, D28–D29)
+
+Independent of Arcs 3–5; one PR off `dev`; starts once O15 confirms O3. The catalog reads `noir-contracts.js`'s Token, NFT
+and FPC today (`pxe/artifact-catalog.ts`), so a bump replaces all three classes (6.0.0 → 6.1.0 moves each,
+`recon.md`). The SponsoredFPC is not one of the three: it stays the decision at the bump.
+- **Where they live (D29).** Byte-exact copies of the 6.0.0 package's `artifacts/token_contract-Token.json`,
+  `nft_contract-NFT.json` and `fpc_contract-FPC.json` under `packages/aztec-runtime/src/pxe/frozen-samples/6.0.0/`,
+  with a `PROVENANCE.md` (the `bun.lock` tarball integrity, the publisher, the copy command, each file's
+  sha256 and class id): the account artifact's pattern (`account/artifacts/`). Holding the package, Arc 2's
+  way, is not available: `noir-contracts.js@6.0.0` depends on `@aztec-labs/aztec.js` `6.0.0` exactly, so
+  holding it, or installing it again under an alias, puts a second Aztec generation in the lockfile,
+  which the single-generation gate refuses for the prover path's sake (`scripts/aztec-hold-residue-check.ts`,
+  `HELD_ROOTS` empty), and one package name cannot carry the line's release beside it.
+- **Pinned.** A test pins each file's raw sha256, loaded class id (6.0.0: Token `0x067df4dd…`, NFT
+  `0x16d2…`, FPC `0x1edc…`, full values from the files) and oracle major against the installed PXE's, and,
+  while the line is 6.0.0, equality with the installed package's file. The catalog's `token`, `nft` and
+  `fpc` read the copies, so no line bump moves those bytes; the note schemas stay keyed by those class ids.
+- **Beside them.** At each bump the line's three enter the catalog under new keys from the package, as
+  today, with note-schema rows whose slots are read from their `storageLayout`; at the bump after, that
+  line's three are copied into `frozen-samples/<version>/` the same way, before the package moves (an
+  `aztec-update` skill step). Class ids keep the copies apart in the registry, in `walletClassIds` and in
+  backups (the wallet's own tier).
+- **What it weighs (measured 2026-12-18).** v1.4.0's Chrome zip is 37,164,329 B, of which the three take
+  3,562,287 B compressed and 7,773,805 B unpacked (the build strips the Token's debug info, not the NFT's
+  or the FPC's). The copies add nothing while the line is 6.0.0, since they replace the package's files in
+  the bundle. Each later line adds its three: about 3.56 MB to the zip (9.6 % of today's) and 7.77 MB
+  unpacked as shipped today, or 2.81 MB and 4.87 MB if the build stripped all three. The repository grows
+  by the raw files, 12,072,546 B per frozen line.
+- **Build and guards.** `debugStrippedArtifacts` names the copied Token in place of the package's (the
+  strip plugin fails the build on a listed file it never transformed, `strip-artifact-debug-info.ts:47-51`);
+  at the bump the line's Token joins it. `vendor-chunks.ts`'s artifact
+  rule matches only paths under `node_modules/` (`:20`), so it is extended to `frozen-samples/`, each copy
+  a chunk named by its version and file. The parse-limit guard (4.5 MiB a file) holds (in v1.4.0 the
+  three ship as 3.94, 2.27 and 1.56 MB). Biome excludes the JSON there, as it does `account/artifacts`,
+  with any `.ts` loader kept outside the directory; `scripts/check-no-local-paths.sh` allowlists
+  `frozen-samples/*/*.json` (the files carry 132, 128 and 102 runner home paths in `file_map`);
+  `apps/extension/store/SOURCE-BUILD.md`'s list of vendored inputs names them beside `SchnorrAccount.json`.
+  The registration-size test in `content-script-validator.test.ts` reads installed package
+  directories only (`:297`), so it adds every `frozen-samples/<version>/`, or after a bump it stops
+  checking the frozen files.
+- **Third-party notices.** A copied file is first-party to the module walk (`packages/third-party-notices/README.md`
+  § Known limits), so one `DERIVED` record names the three: Apache-2.0, the aztec-node `LICENSE` at the
+  `v6.0.0` tag, the existing `aztec-node.Apache-2.0.txt`, a note with the package version and tarball
+  integrity. Its name is not the package's (the generator adds `DERIVED` records without deduplicating
+  against bundled packages, `generate.ts:290-291`, and the package stays bundled for the SponsoredFPC),
+  and its source URL names the tag literally, not through `AZTEC_NODE_TAG`, which moves with the line.
+  Each later frozen line adds a record at its own tag; the package's `OVERRIDES` entry stays for the
+  line's copy.
+- **Tests that read the package.** `known-artifacts-order.test.ts` (whose identity check, `toBe`, then
+  compares loaded copies as it does the two held artifacts), `note-schemas.test.ts` (the slots) and
+  `note-owner-scope.sources.test.ts` (the noir-contracts Token's sources) read the copies, so they pin
+  what ships.
+- **No canary.** The pins prove the bytes and the oracle major, not that a later PXE runs them (I1). A
+  sample class runs when a dApp calls it or a person adds a token of it by address (`useTokenImport.ts`,
+  `parseTokenInterface` through the `known` source); if a later PXE could not run a frozen sample, its
+  tokens would be as unusable as following the line leaves them today, so a canary is the bump's call,
+  weighed against the owner's O3 note, not this arc's.
+- UI impact: none (the same note labels).
+- Gate: G, B; `bun run --cwd packages/third-party-notices test`; the build's notices pass with the new
+  record and no other policy change.
 
 ## The bump afterwards (not an arc)
 
 Once `@aztec-labs/aztec.js` 6.2.0 is published, beyond today's runbook: Phase 0 compares every held or
 listed artifact's oracle major with the new PXE's (a different major holds the bump) and probes the Testnet
 read-only (is `0x2d8fff…69d3` deployed and funded?); the package's release for the new line is taken (D19)
-with every pin green unedited, aztec-standards stays at `6.0.0`, Presto moves; the SponsoredFPC is an owner
-decision then; the four canaries run prover-ON on both browsers and a red one holds the bump; a later
+with every pin green unedited, aztec-standards stays at `6.0.0`, Presto moves; the frozen 6.0.0 samples
+stay and the line's three join them (Arc 6); the SponsoredFPC is an owner decision then; the four canaries run prover-ON on both browsers and a red one holds the bump; a later
 standards class is listed by Arc 3's procedure once its oracle major runs on the shipped PXE, never
 replacing the 6.0.0 class.
 
@@ -560,21 +697,18 @@ store is reset (Known limit 7).
 | The `classId → sha256` record: once a file verified on a device, no other file for that class is accepted there, after delisting, restart and resets, while the key that named it stays pinned | wallet code (D17, D20) |
 | A supplied artifact is never written for a class the current list names; registration refuses while the signed file is unavailable | wallet code (D18) |
 | A class entry may not name a compiled-in class; bundled classes run only shipped bytes | wallet code |
-| At most 4 classes of at most 8 MiB (O13), 16 tokens a chain, a 64 KiB envelope | wallet code |
+| At most 8 classes of at most 16 MiB (O13 A), 16 tokens a chain, a 64 KiB envelope | wallet code |
 | Fetched only from `tokens.nulo.sh/v1/artifacts/<sha256>.json`, with no credentials, referrer or redirect | wallet code |
 | A store already holding another copy of a listed class leaves it unsupported there | wallet code (D18) |
 | Every send needs the approval window; no JavaScript or WebAssembly is fetched | wallet code |
 | Every list and file is committed and public; README § Artifacts is append-only; nightly checks the served list | process |
 | Rotation after a leak | process, then a release |
 
-**O13 — a cheap bound this revision adds** (the owner's choice; `OWNER-ASKS.md`). Revision 2 allowed 8
-classes of 16 MiB each, 128 MiB per device. Recommended: 4 classes of at most 8 MiB (the largest measured
-artifact is 7.51 MB), which caps what a bad list can make every device fetch and keep at a quarter, halves
-what one artifact puts on the runtime messaging, and changes nothing a person sees (about one class per
-Aztec line, I3). Offered too: the same plus a 7-day wait before a device runs a newly listed class, a
-week's opportunity to ship a release that drops a leaked key before its code runs (store review is
-usually days, never guaranteed), at the cost of new tokens appearing a week late, on a new device a week
-after install. Neither restores a second key or a hold-until-added.
+**O13 — the ceiling, the owner's pick (D25, 2026-12-18): A**, revision 2's 8 classes of at most 16 MiB
+each, so a bad list can make every device fetch and keep up to 128 MiB, and one artifact puts up to
+16 MiB on the runtime messaging (Phase 4.1 measures it). Declined: B, 4 classes of at most 8 MiB (the
+recommendation), and C, B plus a 7-day wait before a device runs a newly listed class. No 7-day wait
+applies: a stolen key's listed code runs as soon as the files are served, until a release drops the key.
 
 - **R4 — resource exhaustion (plausible, bounded by code).** A huge file: refused past the entry's `bytes`
   and the ceilings, read as bytes, never decoded first. A stalled body ends at its deadline; downloads run
@@ -582,7 +716,7 @@ after install. Neither restores a second key or a hold-until-added.
   A malformed file with the signed digest: refused at parse, never kept, never recorded. Parsing and the
   class-id recomputation run once per file but on the host's thread, which a 3 s health check tears down
   when it blocks (`wallet/utils/offscreen.ts:15`): Phase 4.1's 1 s gate, or a worker (I9). The artifact
-  crosses the runtime messaging as a bundled one does, bounded by the 8 MiB ceiling and measured in
+  crosses the runtime messaging as a bundled one does, bounded by the 16 MiB ceiling and measured in
   Phase 4.1. A backup: the files and record
   are never in one, and a listed class in a PXE store is shed first under the 40 MiB slice
   (`normalize.ts:43-60`). An unlock touches neither part.
@@ -608,13 +742,14 @@ latest 6.1.0 (2026-11-24); `aztec-standards` latest 6.0.0; revision 3's code fac
 **Inferences** (the audits attack these):
 - I1. A 6.2.0 PXE keeps oracle major 33, so 33.0 files still run; only the canaries prove it.
 - I3. Listed classes grow by about one per Aztec line. I4. Nobody holds value in a sample-contract class on a
-  public network.
+  public network (the owner's O3 note leans the other way; O3 B makes it moot for the samples).
 - I6. A later stdlib derives the same class id and address from the same bytes (else the pins red).
 - I7. The PXE host can fetch from `tokens.nulo.sh` on both browsers (CSP `connect-src` admits HTTPS).
 - I8. The descriptors match a later standards Token; Arc 3's repository test refuses a class they do not.
-- I9. Verifying an 8 MiB file blocks the PXE host under 1 s at a stretch; Phase 4.1 gates on it.
+- I9. Verifying a 16 MiB file blocks the PXE host under 1 s at a stretch; Phase 4.1 gates on it.
 
-**Asks:** `OWNER-ASKS.md`: O12, the sentences (g), O13, O2, O3. O1, O5, O7–O11 answered; O4, O6 withdrawn.
+**Asks:** `OWNER-ASKS.md`: O14 (the loading design) and O15 (confirming O3) open. O1–O3, O5, O7–O13 and
+the sentences (g) answered; O4, O6 withdrawn.
 
 ## Decision ledger
 
@@ -622,8 +757,8 @@ latest 6.1.0 (2026-11-24); `aztec-standards` latest 6.0.0; revision 3's code fac
 |---|---|---|---|---|
 | D1 | **Reversed by the owner** (O1, 2026-12-11): B, artifacts beside the signed list, one entry per class, with the 6.0.0 class compiled in | owner | revision 1's bundled catalog | the owner's call; store risk carried as O7 |
 | D3 | **Reversed by the owner** (O6, 2026-12-11): the PrivateFPC package stays and keeps the bytes; the wallet pins them | owner | revision 1's removal | the owner owns the package |
-| D4–D7, D10, D11 | The class set becomes dynamic only in Arc 4; samples follow the line until O3; SponsoredFPC at the bump; aztec-standards held at 6.0.0 under pins; a native PrivateFPC canary; raw digest and class id beside both PrivateFPC digests | revisions 1–2 | a static record now; vendoring | built once where needed; same guarantee, less cost |
-| D2, D8, D9, D12 | Withdrawn with vendoring | — | — | nothing vendored |
+| D4–D7, D10, D11 | The class set becomes dynamic only in Arc 4; samples follow the line until O3 (now D28); SponsoredFPC at the bump; aztec-standards held at 6.0.0 under pins; a native PrivateFPC canary; raw digest and class id beside both PrivateFPC digests | revisions 1–2 | a static record now; vendoring | built once where needed; same guarantee, less cost |
+| D2, D8, D9, D12 | Withdrawn with vendoring | — | — | no token or PrivateFPC file is vendored; Arc 6 vendors the samples, bringing back a chunk rule and a `DERIVED` record for them (D29) |
 | D13 | Serve the upstream file byte-exact; path derived from the digest | revision 2 | stripped files; a URL in the entry | npm-checkable digest; the list names no host |
 | D14 | Additive `nulo-token-list/1` revision | revision 2 | `/v2/` | older wallets keep reading |
 | D16 | Arc 2 takes the Token JSON by deep path and the event from `outputs` | revision 2 | keep `Token.js` | no 6.0.0-generated code on a later `aztec.js` |
@@ -635,8 +770,14 @@ latest 6.1.0 (2026-11-24); `aztec-standards` latest 6.0.0; revision 3's code fac
 | D22 | **O10 A, the owner** (2026-12-14): one shared copy outside every profile | owner | per PXE store; a sealed entry per profile | "One shared copy (Recommended)" |
 | D23 | **O11 A, the owner** (2026-12-15): every wallet downloads every listed class it can run, superseding "Only when added" (2026-12-14) | owner | on add; per network used | his later words, quoted in § Status |
 | D24 | The owner's approval binds the class entries (`listSha256` covers them) and `prepare` compares each new file with its npm tarball | revision 3 | approval of the run alone | with no second key, the approval is the process bound; this makes it bind what is signed |
+| D25 | **O13 A, the owner** (chat, 2026-12-18): at most 8 classes of at most 16 MiB each, compiled in | owner | B, 4 × 8 MiB (the recommendation); C, B plus a 7-day wait | "A: 8 versions, 16 MiB each" |
+| D26 | **The public texts, the owner** (2026-12-18): Chrome's declaration stays "No" with the justification of § g; the fifteen sentences of § g as shown; the Privacy Policy 1.3.2 → 1.4, material | owner (chat; page 217, item 8, signed) | "Yes"; a patch, 1.3.3 | "No, with full disclosure (Recommended)"; "Minor, 1.3.2 to 1.4 (Recommended)"; the sentences approved by his signature |
+| D27 | **The screens, the owner** (page 217, items 1–7, 2026-12-18): (h) 1 waits with a loading state, its design open (O14); (h) 2 A; (h) 3 A; (h) 4, O2, B; (h) 5 A, the note dropped; (h) 6 B, rows at once; (h) 7 A, nothing | owner | the three refusal texts for (h) 1; (h) 6's A (the recommendation) and C; the other options shown | his note on item 1: "Why not put a loading while it downloads? I feel the UX can be much better here, we can take care of the user in a much better way." |
+| D28 | **O3 B, the owner** (page 217, item 9, 2026-12-18): freeze today's three sample contracts and keep each later release's beside them | owner | A, follow each release (the recommendation); C, drop them | "This has a reason: The fee payer contract was deployed @ 6.0.0 and has not been updated, tokens for now I think will be mostly 6.0.0, etc." |
+| D29 | The frozen samples are byte-exact copies in `packages/aztec-runtime/src/pxe/frozen-samples/<version>/`, pinned like the account artifact | this record of the answers | holding `noir-contracts.js` at 6.0.0, or a second install under an alias; stripped copies | the package depends on `aztec.js` exactly, so holding it brings a second Aztec generation the single-generation gate refuses; byte-exact keeps the digest checkable against npm (D13's reason) |
+| D30 | **Revision 3 is the plan of record, the owner** (page 217, item 10, signed 2026-12-18 14:40Z): Arcs 3 to 5 build as written, with D25–D28 | owner | — | his signature |
 
-Recommendations awaiting the owner: O12 (h), the sentences (g), O13.
+Awaiting the owner: O14, the loading design (Phase 5b); O15, confirming O3 before Arc 6.
 
 ## Audit verdicts
 
@@ -667,6 +808,14 @@ high, asked as defenders of the wallet; each resumed once; every finding opened 
   covers only classes the current list names, with a test; editorial carryovers applied. Not re-verified
   by a third call (one resume per leg).
 
+**The answers of 2026-12-18** (one prompt file over the record to Codex, `gpt-6.1-sol` high, and Gemini,
+neon high; `lessons/phase-0.md` § The answers of 2026-12-18). Round 1, both conditional approve; every
+finding opened at its cited lines and applied but one (the page's option labels stay quoted): the release
+order (Arc 4 merges with Arc 5), D30's scope, O15 before Arc 6, Send's note per store, `getSeeds()` gated
+on verification, the add path's wait, and Arc 6's build, guards, tests and notices. Round 2 (each resumed once):
+Gemini `approve`; Codex conditional approve, the index line and O15's claim about sample NFTs, both
+applied.
+
 ## Known limits
 
 Each becomes a closed `known-limit` issue at close-out:
@@ -675,7 +824,8 @@ Each becomes a closed `known-limit` issue at close-out:
 2. **First copy wins in a PXE store** (`contract_store.js:85-100,133-147`): an unlisted class added by
    address only after a dApp registered it, with that dApp's metadata; a listed class meeting another copy
    stays unsupported there. Reopen: a user report.
-3. **Sample contracts on public networks** lose bundled support at each bump. Reopen: value held in one.
+3. Retired by O3 B (D28), once Arc 6 ships: the sample contracts keep their bundled artifacts across a bump (Arc 6);
+   whether a later PXE runs them is I1's, and an oracle-major move (1) ends it.
 4. **One Transfer ABI and sentinel across classes**; a class that differs is not listed. Reopen: a standards
    release that changes either.
 5. **A delisted class shed from a backup** cannot come back from the list.
@@ -688,7 +838,10 @@ Each becomes a closed `known-limit` issue at close-out:
 ## Delivery
 
 Arcs 1–2 shipped as one stack (#2067, #2070). Arcs 3–5 become a second stack (`-list` → `-wallet` →
-`-screens`) on this revision re-confirmed; Phase 4.3 lands in the same release as 4.1–4.2.
+`-screens`); Arc 6 is one PR off `dev` (`-samples`), after O15. The first release that can download a listed class
+carries Phase 4.3 and Arc 5, both phases: the `-wallet` and `-screens` layers merge together, once the
+owner has picked from Phase 5b's pictures, so no released wallet downloads a class without the screens
+he picked.
 
 ## Post-implementation
 
@@ -700,9 +853,9 @@ characters. Teardown: `agent-worktree done artifact-lines-1 --merged`.
 ## Seeds
 
 ```
-/goal Arcs 3 and 4 of implementations-plan/artifact-lines-1/plan.md (revision 3) are marked ✓, each phase backed by its gate reported passing in the transcript; LESSONS_FILE=implementations-plan/artifact-lines-1/lessons/phase-N.md printed per phase; Phase 4.3 carries only the sentences the owner signed; the Codex and Gemini loop converged per arc; the gh stack exists; bun run test:all and bun run lint exit 0. Nothing starts before the owner re-confirms revision 3 and answers O13; Arc 5 untouched until O12.
+/goal Arcs 3 and 4 and Phase 5a, and Arc 6 if O15 confirms O3, of implementations-plan/artifact-lines-1/plan.md (revision 3, the plan of record) are marked ✓, each phase backed by its gate reported passing in the transcript; LESSONS_FILE=implementations-plan/artifact-lines-1/lessons/phase-N.md printed per phase; Phase 4.3 carries the sentences the owner signed, word for word; Phase 5b's options are built and their pictures returned, nothing of it merged before the owner's pick (O14); the Codex and Gemini loop converged per arc; the gh stack exists; bun run test:all and bun run lint exit 0.
 ```
 
 ```
-/loop 15m Drive Arcs 3–4 of implementations-plan/artifact-lines-1 per its plan.md (revision 3) and implementations-plan/README.md § Post-implementation standard at d43142b30. Never idle; decide with Codex; stop at every owner ask in OWNER-ASKS.md; never start before the owner re-confirms revision 3 and answers O13; never change a store or policy sentence the owner has not signed.
+/loop 15m Drive Arcs 3 and 4 and Phase 5a (Arc 6 only once O15 confirms O3) of implementations-plan/artifact-lines-1 per its plan.md (revision 3, the plan of record) and implementations-plan/README.md § Post-implementation standard at d43142b30. Never idle; decide with Codex; stop at every owner ask in OWNER-ASKS.md; build Phase 5b's options and return pictures, merging none before the owner picks (O14); never change a store or policy sentence the owner has not signed; if Phase 4.1's 16 MiB round trip fails, stop and report the figures.
 ```
