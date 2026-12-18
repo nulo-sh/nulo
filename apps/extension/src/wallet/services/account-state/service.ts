@@ -96,6 +96,7 @@ export class AccountStateService extends Service<Methods, Events> implements Ser
 		logger: ILogger,
 		private readonly restoreGate: RestoreGate = NOOP_RESTORE_GATE,
 		private readonly walletClassIds: () => Promise<ReadonlySet<string>> = loadWalletClassIds,
+		private readonly listedClassIds: () => Promise<ReadonlySet<string>> = async () => new Set(),
 	) {
 		super(ACCOUNT_STATE_SERVICE_NAME, logger)
 	}
@@ -335,7 +336,7 @@ export class AccountStateService extends Service<Methods, Events> implements Ser
 			if (item) result.push(item)
 		}
 
-		const fitted = await fitAccountStatePart(encodeAccountState(result), fileRest, this.walletClassIds)
+		const fitted = await fitAccountStatePart(encodeAccountState(result), fileRest, this.walletClassIds, this.listedClassIds)
 		this.logFit(fitted)
 		return fitted.part
 	}
@@ -555,6 +556,7 @@ export class AccountStateService extends Service<Methods, Events> implements Ser
 				if (!network) throw new Error("Network not found")
 				const { instance } = contract
 				const artifact = contract.artifact ?? (await this.ownClassArtifact(network, instance, reg))
+				if (!artifact) return this.pxeService.registerContract(network.info(), { instance })
 				// Upstream registration never checks the class id, so a backup could otherwise pair a
 				// contract's instance with an artifact of another class.
 				await assertWireArtifactClassId(instance, artifact, reg.classIdOf)
@@ -571,12 +573,13 @@ export class AccountStateService extends Service<Methods, Events> implements Ser
 	 *  catalog, else a copy the PXE store already holds, each class-id checked by the lookup. Looked up
 	 *  once per class per network, so its instances share one object, and written in the wire form a
 	 *  file's artifacts have: the registration's class-id check parses its artifact, and a parsed
-	 *  artifact does not parse again. */
+	 *  artifact does not parse again. Undefined for a listed class with no verified file yet: the
+	 *  registration then writes the signed copy once its download ends, or refuses. */
 	private async ownClassArtifact(
 		target: RegistrationTarget,
 		instance: unknown,
 		reg: RestoreRegistrationState,
-	): Promise<ContractArtifact> {
+	): Promise<ContractArtifact | undefined> {
 		const parsed = await ContractInstanceWithAddressSchema.safeParseAsync(instance)
 		if (!parsed.success) throw new ContractNotRegisteredError(ARTIFACT_NOT_FOUND)
 		const classId = parsed.data.originalContractClassId
@@ -588,8 +591,9 @@ export class AccountStateService extends Service<Methods, Events> implements Ser
 			reg.resolved.set(classId.toString(), lookup)
 		}
 		const artifact = await lookup
-		if (!artifact) throw new ContractNotRegisteredError(ARTIFACT_NOT_FOUND)
-		return artifact
+		if (artifact) return artifact
+		if ((await this.pxeService.getListedClassState(classId.toString())) !== "unlisted") return undefined
+		throw new ContractNotRegisteredError(ARTIFACT_NOT_FOUND)
 	}
 
 	/** The per-item tail: the expired-budget warn line (an expired budget gates

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 import { STANDARDS_TOKEN_FILES } from "./held-artifacts"
 import {
 	type ListedClassEntry,
+	ListedClassSetSchema,
 	type ListedFileStore,
 	ListedArtifacts,
 	type VerifiedListedClass,
@@ -15,6 +16,7 @@ import {
 	verifyListedFile,
 } from "./listed-artifacts"
 import { PXE_ORACLE_MAJOR } from "./oracle-major"
+import { MAX_CLASS_BYTES, MAX_LISTED_CLASSES } from "@nulo/token-list/parse"
 
 const file = (path: string) => readFileSync(resolvePackageAsset(STANDARDS_TOKEN_FILES.pkg, path, { from: import.meta.url }))
 const DRIPPER = file("artifacts/target/dripper-Dripper.json")
@@ -85,6 +87,20 @@ describe("the class id, computed a function at a time", () => {
 		expect(id).toBe((await getContractClassFromArtifact(artifact)).id.toString())
 		expect(pauses).toBeGreaterThan(artifact.functions.filter((f) => f.functionType !== "public").length)
 	})
+})
+
+test("a set over a ceiling never reaches the host: a file over 16 MiB, or a ninth class", () => {
+	const entry = {
+		classId: `0x${"9".repeat(64)}`,
+		sha256: "0".repeat(64),
+		bytes: MAX_CLASS_BYTES,
+		oracleMajor: PXE_ORACLE_MAJOR,
+		keyId: "k",
+	}
+	const set = (classes: (typeof entry)[]) => ({ baseUrl: "https://tokens.example/v1/artifacts/", classes })
+	expect(ListedClassSetSchema.safeParse(set(Array(MAX_LISTED_CLASSES).fill(entry))).success).toBe(true)
+	expect(ListedClassSetSchema.safeParse(set([{ ...entry, bytes: MAX_CLASS_BYTES + 1 }])).success).toBe(false)
+	expect(ListedClassSetSchema.safeParse(set(Array(MAX_LISTED_CLASSES + 1).fill(entry))).success).toBe(false)
 })
 
 describe("a file is checked before any of it is used", () => {

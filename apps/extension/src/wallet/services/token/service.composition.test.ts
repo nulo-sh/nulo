@@ -20,7 +20,14 @@ import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
 import type { ContractInstanceWithAddress } from "@aztec-labs/stdlib/contract"
 import { TokenContractArtifact } from "@aztec-labs/noir-contracts.js/Token"
 import { FakeBrowserApi } from "@nulo/wallet-core/testing"
-import { ContractNotFoundError } from "@nulo/extension-messaging/errors"
+import {
+	ContractNotFoundError,
+	ListedClassDownloadError,
+	ListedClassPendingError,
+	ListedClassUnrunnableError,
+	UnsupportedContractClassError,
+} from "@nulo/extension-messaging/errors"
+import type { ListedClassState } from "@nulo/aztec-runtime/listed-artifacts"
 import { ConfigStore } from "@/wallet/config"
 import { LoggerStore } from "@/wallet/logger"
 import { ServiceCollection } from "@/wallet/base"
@@ -156,6 +163,25 @@ describe("TokenService composition — in-process, no sandbox", () => {
 		expect(refused).toBe(unreachable)
 		expect(refused).not.toBeInstanceOf(ContractNotFoundError)
 	})
+
+	test.each<[ListedClassState, new () => Error]>([
+		["pending", ListedClassPendingError],
+		["failed", ListedClassDownloadError],
+		["unrunnable", ListedClassUnrunnableError],
+		["unlisted", UnsupportedContractClassError],
+	])(
+		"a class with no artifact whose listed state is %s refuses with its typed error, before any registration",
+		async (state, refusal) => {
+			const instances = new Map([[AztecAddress.fromStringUnsafe(CONTRACT).toString(), fakeTokenInstance()]])
+			const { tokenService, fake } = await makeHarness({
+				instances,
+				artifacts: new Map(),
+				listedStates: new Map([[CLASS_ID, state]]),
+			})
+			await expect(tokenService.parseTokenInterface(NETWORK.id, CONTRACT)).rejects.toBeInstanceOf(refusal)
+			expect(fake.registerCalls).toHaveLength(0)
+		},
+	)
 
 	test("parseTokenInterface skips registration when already registered (dedup)", async () => {
 		const { tokenService, fake } = await makeHarness({

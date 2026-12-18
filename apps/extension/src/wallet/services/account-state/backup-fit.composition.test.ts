@@ -79,6 +79,7 @@ const addressOf = (n: number) => `0x${(n + 0x100).toString(16).padStart(64, "0")
 const WALLET = classIdOf(1)
 const APP_BIG = classIdOf(2)
 const APP_SMALL = classIdOf(3)
+const LISTED = classIdOf(4)
 const artifactOf = (classId: string, name: string, size: number) => ({ name, hashesTo: classId, functions: [], pad: "p".repeat(size) })
 
 const exported = (id: string, chainId: number) =>
@@ -99,12 +100,14 @@ const CONTRACTS = [
 	{ address: addressOf(2), classId: APP_BIG },
 	{ address: addressOf(3), classId: APP_SMALL },
 	{ address: addressOf(4), classId: APP_BIG },
+	{ address: addressOf(5), classId: LISTED },
 ]
 const SENDERS = [addressOf(10), addressOf(11)]
 const ARTIFACTS = new Map([
 	[WALLET, artifactOf(WALLET, "Token", 3000)],
 	[APP_BIG, artifactOf(APP_BIG, "BigApp", 6000)],
 	[APP_SMALL, artifactOf(APP_SMALL, "SmallApp", 2000)],
+	[LISTED, artifactOf(LISTED, "Listed", 1000)],
 ])
 
 class FakeNetworkService implements IService {
@@ -129,7 +132,12 @@ async function startService(rows: Network[]): Promise<AccountStateService> {
 	const services = new ServiceCollection()
 	services.add(new FakeNetworkService(rows))
 	services.add(new FakeFenceProfileService())
-	const service = new AccountStateService(new LoggerStore(new ConfigStore()), undefined, async () => new Set([WALLET]))
+	const service = new AccountStateService(
+		new LoggerStore(new ConfigStore()),
+		undefined,
+		async () => new Set([WALLET]),
+		async () => new Set([LISTED]),
+	)
 	services.add(service)
 	await services.start()
 	return service
@@ -156,7 +164,8 @@ async function exportingService(): Promise<AccountStateService> {
 	return service
 }
 
-/** A fresh profile's PXE: it holds the wallet's own class only, and records what registers. */
+/** A fresh profile's PXE: it holds the wallet's own class and the list's verified file, and records
+ *  what registers. */
 async function freshService() {
 	const service = await startService([seeded("bbbbbbbb", 7)])
 	const registered: { address: string; artifact?: string }[] = []
@@ -169,8 +178,13 @@ async function freshService() {
 		registerContract: async (_info: unknown, c: { instance: { address: string }; artifact?: { name: string } }) => {
 			registered.push({ address: c.instance.address, ...(c.artifact ? { artifact: c.artifact.name } : {}) })
 		},
-		getContractArtifact: async (_info: unknown, classId: { toString(): string }) =>
-			classId.toString() === WALLET ? { ...artifactOf(WALLET, "Token (catalog)", 10), bytecode: Buffer.from([1, 2, 3]) } : undefined,
+		getContractArtifact: async (_info: unknown, classId: { toString(): string }) => {
+			if (classId.toString() === LISTED) return artifactOf(LISTED, "Listed (signed)", 10)
+			return classId.toString() === WALLET
+				? { ...artifactOf(WALLET, "Token (catalog)", 10), bytecode: Buffer.from([1, 2, 3]) }
+				: undefined
+		},
+		getListedClassState: async (classId: string) => (classId === LISTED ? "verified" : "unlisted"),
 	}
 	return { service, registered, senders }
 }
@@ -203,13 +217,21 @@ async function exportThenImport(room: number) {
 }
 
 describe("a full backup whose contract code passes what the file can carry", () => {
-	test("leaves out the largest app code; every entry and sender restores, the left-out contracts read the existing error", async () => {
+	test("leaves out the code the signed list names first, and the restore takes the list's copy", async () => {
+		const { part, registered, records } = await exportThenImport(14000)
+		expect(part.classes.map((c) => c.classId)).toEqual([WALLET, APP_BIG, APP_SMALL])
+		expect(registered.at(-1)).toEqual({ address: addressOf(5), artifact: "Listed (signed)" })
+		expect(collectRestoreErrors(ACCOUNT_STATE_SERVICE_NAME, records)).toBeNull()
+	})
+
+	test("then the largest app code; every entry and sender restores, the left-out contracts read the existing error", async () => {
 		const { part, registered, senders, records } = await exportThenImport(9000)
 		expect(part.classes.map((c) => c.classId)).toEqual([WALLET, APP_SMALL])
 		expect(senders).toEqual(SENDERS)
 		expect(registered).toEqual([
 			{ address: addressOf(1), artifact: "Token" },
 			{ address: addressOf(3), artifact: "SmallApp" },
+			{ address: addressOf(5), artifact: "Listed (signed)" },
 		])
 		expect(collectRestoreErrors(ACCOUNT_STATE_SERVICE_NAME, records)).toEqual([
 			{
@@ -223,11 +245,14 @@ describe("a full backup whose contract code passes what the file can carry", () 
 		])
 	})
 
-	test("when every class must go, the wallet's own contracts restore from its catalog", async () => {
+	test("when every class must go, the wallet's own contracts restore from its catalog and the list's from the list", async () => {
 		const { part, registered, senders, records } = await exportThenImport(2500)
 		expect(part.classes).toEqual([])
 		expect(senders).toEqual(SENDERS)
-		expect(registered).toEqual([{ address: addressOf(1), artifact: "Token (catalog)" }])
+		expect(registered).toEqual([
+			{ address: addressOf(1), artifact: "Token (catalog)" },
+			{ address: addressOf(5), artifact: "Listed (signed)" },
+		])
 		const errors = collectRestoreErrors(ACCOUNT_STATE_SERVICE_NAME, records) as { contracts: unknown[] }[]
 		expect(errors[0].contracts).toEqual([
 			{ child: 1, restoreError: NOT_FOUND },
