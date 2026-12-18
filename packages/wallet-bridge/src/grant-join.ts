@@ -195,8 +195,12 @@ function dataAdmits(held: DataCapability, requested: DataCapability): boolean {
 function simulationAdmits(held: SimulationCapability, requested: SimulationCapability): boolean {
 	return (["transactions", "utilities"] as const).every((branch) => {
 		const asked = requested[branch]
-		if (asked === undefined || (Array.isArray(asked.scope) && asked.scope.length === 0)) return true
+		if (asked === undefined) return true
 		const holder = held[branch]
+		// A transactions branch, an empty one included, narrows `createAuthWit` to the call scopes held:
+		// a record without one cannot stand in for it.
+		if (branch === "transactions" && holder === undefined) return false
+		if (Array.isArray(asked.scope) && asked.scope.length === 0) return true
 		return holder !== undefined && scopeAdmits(holder.scope, asked.scope)
 	})
 }

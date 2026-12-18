@@ -49,10 +49,19 @@ const KEYED_SETS = [[], [E1], [E2], [E3], [E1, E2], [E1, E3], [E2, E3]]
 const callProbes = (method: "sendTx" | "simulateTx"): Probe[] =>
 	CALL_LISTS.flatMap((calls) => KEYED_SETS.map((keyed) => ({ method, args: [{ calls }, { additionalScopes: keyed }] })))
 
+/** A transaction or simulation-transactions record, even an empty one, narrows `createAuthWit` to the
+ *  call scopes held, so these probe what a record takes away as well as what it gives. */
+const authWitProbes: Probe[] = [
+	...CALLS.map((call) => ({ method: "createAuthWit" as const, args: [S1, { caller: C3, call }] })),
+	...[C1, C2, C3, FRESH].map((consumer) => ({ method: "createAuthWit" as const, args: [S1, { consumer, innerHash: "0x01" }] })),
+]
+const SIGNER = cap({ type: "accounts", canCreateAuthWit: true })
+
 const PROBES: Record<Capability["type"], Probe[]> = {
-	transaction: callProbes("sendTx"),
+	transaction: [...callProbes("sendTx"), ...authWitProbes],
 	simulation: [
 		...callProbes("simulateTx"),
+		...authWitProbes,
 		...CALLS.flatMap((call) => KEYED_SETS.map((keyed) => ({ method: "executeUtility" as const, args: [call, { scopes: keyed }] }))),
 	],
 	contracts: [C1, C2, C3, FRESH].flatMap((address) => [
@@ -71,11 +80,12 @@ const PROBES: Record<Capability["type"], Probe[]> = {
 }
 
 function admitted(grants: readonly Capability[], probe: Probe): boolean {
+	const signs = probe.method === "createAuthWit" && !grants.some((c) => c.type === "accounts")
 	try {
 		enforceScopeWithSession(
 			probe.method,
 			probe.args,
-			grants.map((c) => record(c)),
+			(signs ? [...grants, SIGNER] : grants).map((c) => record(c)),
 			new Set(),
 			[E1, E2, E3],
 		)
@@ -180,13 +190,12 @@ describe.each(TYPES)("the join of %s records", (type) => {
 	)
 
 	test(
-		"`admits` says what the checkers say: every right the request gives, the held record gives",
+		"`admits` says what the checkers say: holding the request beside the record changes no right",
 		() => {
 			fc.assert(
 				fc.property(ARBITRARY[type], ARBITRARY[type], (held, requested) => {
-					const heldRights = new Set(rights(type, [held]))
-					const contained = rights(type, [requested]).every((probe) => heldRights.has(probe))
-					expect(admits(held, requested)).toBe(contained)
+					const unchanged = JSON.stringify(rights(type, [held, requested])) === JSON.stringify(rights(type, [held]))
+					expect(admits(held, requested)).toBe(unchanged)
 				}),
 				RUNS,
 			)
@@ -201,7 +210,7 @@ describe.each(TYPES)("the join of %s records", (type) => {
 				fc.property(records, ARBITRARY[type], (held, requested) => {
 					fc.pre(coversRequest(held, requested))
 					const heldRights = new Set(rights(type, held))
-					expect(rights(type, [requested]).every((probe) => heldRights.has(probe))).toBe(true)
+					expect(rights(type, [...held, requested]).every((probe) => heldRights.has(probe))).toBe(true)
 				}),
 				RUNS,
 			)
@@ -213,6 +222,14 @@ describe.each(TYPES)("the join of %s records", (type) => {
 // ── The normal form, one case per rule ─────────────────────────────────
 
 describe("the normal form", () => {
+	test("simulation: a record without a transactions branch never stands in for an empty one, which narrows signing", () => {
+		const empty = cap({ type: "simulation", transactions: { scope: [] } })
+		const joined = caps([SIGNER, empty], [{ type: "simulation", utilities: { scope: [{ contract: C1, function: "u" }] } }])
+		expect(joined).toContainEqual(empty)
+		const intent = [S1, { caller: C3, call: { to: C2, name: "g" } }]
+		expect(admitted(joined, { method: "createAuthWit", args: intent })).toBe(false)
+	})
+
 	test("accounts: one record; flags joined; the signer list kept beside canCreateAuthWit only, aliases dropped, [] kept", () => {
 		expect(
 			caps(
@@ -407,6 +424,25 @@ describe("the ceiling", () => {
 		const exact = `${"é".repeat(Math.floor(room / 2))}${"a".repeat(room % 2)}`
 		expect(grantsBytes(decide(exact).capabilityGrants, [])).toBe(GRANTS_CEILING_BYTES)
 		expect(() => decide(`${exact}a`)).toThrow(PermissionsFullError)
+	})
+
+	test("a decision that changes no grant keeps an older row's records as stored, so normalising never passes the ceiling", () => {
+		const combined = cap({
+			type: "simulation",
+			transactions: { scope: [{ contract: C1, function: "f" }] },
+			utilities: { scope: "*" },
+		})
+		const pad = (n: number) => record(cap({ type: "x-pad", v: "x".repeat(n) } as object), 1_700_000_000_000)
+		const base = grantsBytes([record(combined, 1_700_000_000_000), pad(0)], [])
+		const row = { capabilityGrants: [record(combined, 1_700_000_000_000), pad(GRANTS_CEILING_BYTES - base)] }
+		expect(grantsBytes(row.capabilityGrants, [])).toBe(GRANTS_CEILING_BYTES)
+		const declined = applyCapabilityDecisionTo(
+			row,
+			{ addAccounts: [], aliasPatch: {}, additions: [], approvedTypes: [], rejectedTypes: ["x-new"] },
+			1_700_000_000_001,
+		)
+		expect(declined.capabilityGrants.map((g) => g.capability)).toEqual(row.capabilityGrants.map((g) => g.capability))
+		expect(grantsBytes(declined.capabilityGrants, declined.capabilityRejections)).toBeLessThanOrEqual(GRANTS_CEILING_BYTES)
 	})
 
 	test("one record per window stays near linear at the ceiling", () => {

@@ -89,10 +89,14 @@ export function applyCapabilityDecisionTo(row: DecisionRow, decision: Capability
 	const joined = joinGrants(held, additions, now)
 	const touched = new Set<string>([...decision.approvedTypes, ...decision.rejectedTypes])
 	const rejections = (row.capabilityRejections ?? []).filter((r) => !touched.has(r.capabilityType))
-	if (grantsChanged(held, joined) && grantsBytes(joined, rejections) > GRANTS_CEILING_BYTES) throw new PermissionsFullError()
+	const changed = grantsChanged(held, joined)
+	if (changed && grantsBytes(joined, rejections) > GRANTS_CEILING_BYTES) throw new PermissionsFullError()
+	// A decision that changes no grant keeps the row's records as stored: normalising an older row can
+	// grow it, and such a decision is never refused.
+	const grants = changed ? joined : held
 	for (const capabilityType of decision.rejectedTypes) {
 		const mark = { capabilityType, rejectedAt: now }
-		if (grantsBytes(joined, [...rejections, mark]) <= GRANTS_CEILING_BYTES) rejections.push(mark)
+		if (grantsBytes(grants, [...rejections, mark]) <= GRANTS_CEILING_BYTES) rejections.push(mark)
 	}
 
 	const accounts = [...(row.accounts ?? [])]
@@ -104,8 +108,8 @@ export function applyCapabilityDecisionTo(row: DecisionRow, decision: Capability
 		accounts: [...new Set([...accounts, ...added])],
 		...(row.accountAliases !== undefined ? { accountAliases: row.accountAliases } : {}),
 		...aliasPatch,
-		capabilityGrants: joined,
+		capabilityGrants: grants,
 		capabilityRejections: rejections,
-		...(consent !== undefined && holdsCanCreateAuthWit(joined) ? { authorizationsWithoutAsking: consent } : {}),
+		...(consent !== undefined && holdsCanCreateAuthWit(grants) ? { authorizationsWithoutAsking: consent } : {}),
 	}
 }

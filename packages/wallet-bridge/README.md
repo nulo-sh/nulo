@@ -392,7 +392,8 @@ against a fake services-contract; no real chain or runtime needed.
 - **The stored grants are bounded.** At most `GRANTS_CEILING_BYTES` (64 KiB, UTF-8, timestamps
   and rejection marks included) per session row: the dispatcher refuses a growing request before
   any window and the writer refuses a growing decision (`PermissionsFullError`); a mark that would
-  pass the limit is left out; a request or decision that changes no grant is never refused.
+  pass the limit is left out; a request or decision that changes no grant is never refused, and
+  keeps the row's records as stored.
 - **The consent to sign without asking is bound to what was shown.** A window that showed the
   switch stores On only while the row's `consentFingerprint` still equals the one it was built
   from; a decision that did not show it and adds calls, signers or an account sets it back to

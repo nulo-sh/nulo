@@ -425,12 +425,16 @@ function transactionAnswer(records: Record<string, unknown>[], requested: Record
 /** The record admitting each branch the request asks, joined into the first entry, the others
  *  after; with none admitting, the held records as they are. */
 function simulationAnswer(records: Record<string, unknown>[], requested: Record<string, unknown>): Record<string, unknown>[] {
+	if (records.length <= 1) return records
 	const first: Record<string, unknown> = { type: "simulation" }
 	const used = new Set<Record<string, unknown>>()
 	for (const branch of ["transactions", "utilities"] as const) {
 		const asked = (requested as SimulationCapability)[branch]
 		if (asked === undefined) continue
-		const record = records.find((candidate) => admits(candidate, { type: "simulation", [branch]: asked }))
+		const record = records.find(
+			(candidate) =>
+				(candidate as SimulationCapability)[branch] !== undefined && admits(candidate, { type: "simulation", [branch]: asked }),
+		)
 		if (record === undefined) continue
 		first[branch] = (record as SimulationCapability)[branch]
 		used.add(record)

@@ -18,6 +18,7 @@ import { Fr } from "@aztec-labs/foundation/curves/bn254"
 import { STANDARD_AUTH_REGISTRY_ADDRESS } from "@aztec-labs/standard-contracts/auth-registry/constants"
 import { NoUsableAccountError } from "./account-resolution"
 import { applyCapabilityDecisionTo } from "./capability-decision"
+import { storedGrantAnswer } from "./capability-negotiation"
 import { dataFieldsCovered, projectKnownCapability, ungrantedAccounts, unwrapOperationResult, WalletSdkDispatcher } from "./dispatcher"
 import type { Capability, DataCapability, GrantedCapabilityRecord, RejectedCapabilityRecord } from "./capabilities"
 import type { CapabilityParams, CapabilityResult } from "./dapp-interaction-protocol"
@@ -4626,5 +4627,28 @@ describe("dispatcher.requestCapabilities adds to what the app holds", () => {
 			expect(answer.granted).toEqual([both, simTx([[B, "claim"]])])
 			expect(await parses(answer)).toBe(true)
 		})
+	})
+})
+
+describe("the answer from one held simulation record", () => {
+	const A = `0x${"0a".repeat(32)}`
+	const B = `0x${"0b".repeat(32)}`
+	const combined = { type: "simulation", transactions: { scope: [{ contract: A, function: "f" }] }, utilities: { scope: "*" } }
+	const transactionsOnly = { type: "simulation", transactions: { scope: [{ contract: A, function: "f" }] } }
+
+	test("one stored record answers as stored, both branches, whichever branch the request names", () => {
+		expect(storedGrantAnswer([combined], { type: "simulation", transactions: { scope: [{ contract: A, function: "f" }] } })).toEqual([
+			combined,
+		])
+	})
+
+	test("a branch asked empty is answered by no record that lacks it, so the held records all stay in the answer", () => {
+		const utilities = { type: "simulation", utilities: { scope: [{ contract: B, function: "u" }] } }
+		const answer = storedGrantAnswer([transactionsOnly, utilities], {
+			type: "simulation",
+			transactions: { scope: [] },
+			utilities: { scope: [] },
+		})
+		expect(answer).toEqual([{ ...transactionsOnly, ...utilities }])
 	})
 })
