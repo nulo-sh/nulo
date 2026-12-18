@@ -101,6 +101,7 @@ const AUTH_BROAD_OFF: SubSegment[] = [
 	{ text: " first. Off because it listed any contract." },
 ]
 const PRIVATE_BALANCES: SubSegment[] = [{ text: "Results can include your private balances." }]
+const KEYED_READS: SubSegment[] = [...PRIVATE_BALANCES, { text: " Can also read contracts this app added with their own keys." }]
 const EVENTS_ON: SubSegment[] = [{ text: "Private messages its contracts sent to your accounts, like a transfer you received." }]
 const UNKNOWN_SUB: SubSegment[] = [{ text: "Nulo can't tell you what it allows." }]
 const KEYED_FUNDS: SubSegment[] = [{ text: "Can also use funds held in contracts this app added with their own keys." }]
@@ -136,7 +137,7 @@ export function simulationRow(cap: SimulationCapability): PermissionRowEntry {
 		group: "without-asking",
 		icon: "play",
 		title: any ? "Run simulations on any contract" : "Run simulations and read the results",
-		subOn: PRIVATE_BALANCES,
+		subOn: namesKeyedScopes(cap.transactions?.scope) || namesKeyedScopes(cap.utilities?.scope) ? KEYED_READS : PRIVATE_BALANCES,
 		flagged: any,
 		...(any ? { chip: ANY_CONTRACT } : {}),
 	}

@@ -849,6 +849,42 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 			session: { chainId: "1" },
 		})
 
+		test("one line under the new rows says Allow adds and how to remove a permission; a first request has none", async () => {
+			const escrow = `0x${"2c".repeat(32)}`
+			const keyedSimulation = {
+				type: "simulation",
+				transactions: { scope: [{ contract: TOKEN, function: "*", additionalScopes: [escrow] }] },
+			}
+			await mountWindow(reRequest([keyedSimulation], TOOLS))
+			const additive = w!.find('[data-testid="cap-additive-note"]')
+			expect(additive.text()).toBe("Allow adds to what this app already has. To remove a permission, disconnect the app in Settings.")
+			const lastNewGroup = w!
+				.findAll("[data-cap-group]")
+				.filter((group) => !inFold(group.element))
+				.at(-1)
+			expect(lastNewGroup?.element.compareDocumentPosition(additive.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+			expect(additive.element.compareDocumentPosition(fold().element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+			expect(read("simulation").line).toBe(
+				"Results can include your private balances. Can also read contracts this app added with their own keys.",
+			)
+
+			w!.unmount()
+			await mountWindow(firstRequest(TOOLS, { availableAccounts: [ALICE] }))
+			expect(w!.find('[data-testid="cap-additive-note"]').exists()).toBe(false)
+		})
+
+		test("Details lists the contracts the app holds before those the request adds", async () => {
+			const held = `0x${"3a".repeat(32)}`
+			const escrow = `0x${"2c".repeat(32)}`
+			const bid = { type: "transaction", scope: [{ contract: held, function: "bid" }] }
+			await mountWindow(reRequest([{ type: "contracts", contracts: [escrow], canGetMetadata: true }], [authwitAccounts, bid]))
+			await detailsToggle().trigger("click")
+			const shown = w!.findAll('[data-testid="capability-address"]').map((cell) => cell.text())
+			const at = (address: string) => shown.findIndex((text) => text.startsWith(address.slice(0, 6)))
+			expect(at(held)).toBeGreaterThanOrEqual(0)
+			expect(at(held)).toBeLessThan(at(escrow))
+		})
+
 		test("A-5: a request for any contract: its rows new, the authorizations Off again, the rest folded", async () => {
 			const simAny = { type: "simulation", transactions: { scope: "*" }, utilities: { scope: "*" } }
 			await mountWindow(reRequest([simAny, txAny], TOOLS))
@@ -957,10 +993,10 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 			})
 			expect(w!.findAll('[data-testid="cap-toggle"]')).toHaveLength(1)
 			await w!.findAll('[data-testid="cap-account-item"]')[1].trigger("click")
-			expect(foldLabel()).toBe("Already allowed · 5")
+			// The row came back On as left, so the fold does not list it again.
+			expect(foldLabel()).toBe("Already allowed · 4")
 			await openFold()
-			expect(foldGroups()).toEqual(TOOLS_FOLDED)
-			expect(readHeld("authorizations").line).toBe("Nulo signs its authorizations without asking.")
+			expect(foldGroups()).toEqual(TOOLS_FOLDED.filter(([label]) => label !== "If you allow, it can"))
 			expect(await approve()).toEqual({
 				granted: [{ type: "accounts" }],
 				selectedAccounts: [ALICE_CAIP, BOB_CAIP],
