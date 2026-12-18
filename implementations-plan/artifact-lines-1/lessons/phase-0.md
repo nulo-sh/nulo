@@ -170,3 +170,126 @@ PrivateFPC package stays and freezes its own artifact). Evidence gathered for th
   1.2); the disposition corrected. Not re-verified by a second resume (one per leg, as briefed).
   Gemini: `GEMINI: answered (neon high rev=77abcde in=53804 out=7206 cached=900914 tools=4 1m6s)`, `approve`;
   its note that an on-demand download should join the whole prefetch was applied (§ c).
+
+## Revision 3 (2026-12-15, after the owner's answers to O9–O11)
+
+Facts re-read at dev `e18514c70` for the revision (one Sonnet explorer for storage, resets and
+backups; the driver checked each cited line):
+
+- **Who holds the routine key.** `nulo-ci-1` is the `TOKEN_LIST_SIGNING_KEY` secret of the `token-list`
+  environment, read in one step of `sign`, which runs from `dev` after the owner approves the run
+  (`publish-token-list.yml:13-16,69-104`); the seed also lives in the owner's 1Password vault
+  (`infra/token-list/README.md` § Keys). `nulo-recovery-1` is offline. A release that drops a key
+  discards a kept list it signed (`packages/token-list/src/keys.ts:9`, `token-list/service.ts:184-196`);
+  until then the leaked key verifies, and no sequence the recovery key signs can be guaranteed above one
+  the leaked key signs.
+- **What the approval binds today.** `prepare` summarizes and `sign` refuses any other
+  `listSha256({ tokens, flagged, priceFeeds })` (`summary.ts:189`, `sign.ts:23-24,77`,
+  `--expect-tokens-sha256`). A class entry outside that digest would be signed unreviewed, so the revision
+  extends it (D24).
+- **Older readers.** Wallet mode ignores unknown keys (`parse.ts:90-96`), accepts an unbundled class at
+  parse (`:190`) and skips it in `selectEntries` before the 16-per-chain cap (`:305-306`); an unknown
+  `format` refuses the list (`:244`); the envelope is capped at 64 KiB (`envelope.ts:15`).
+- **Storage.** The list's state is `nulo:core:token-list`, a plaintext described JSON key
+  (`stored-shapes.ts:244`, census `root-census.test.ts:27`, goldens stamp 0). The registry and its scans
+  cover `chrome.storage.local` only. The offscreen document has no `chrome.storage`
+  (`offscreen/index.ts:94`). Every OPFS removal is under `pxe/` (`opfs-store.ts:245-316`; the orphan sweep
+  `pxe/service.ts:261-297`; chain purge `:770-805`; profile erase `:857-870`). No backup slice names a
+  device-wide root (`backup-migration-registry.ts:204-224`); `account-state` caps at 32 contracts a
+  network and a 40 MiB slice under a 64 MiB file (`normalize.ts:43-60`, `full-backup-helpers.ts:32`).
+  `unlimitedStorage` is granted (`manifest.config.ts:46`).
+- **Decision D20** (the record in `chrome.storage.local`, the files in OPFS): the registry, goldens,
+  census and migration rule bind only `chrome.storage.local`, and the list's trust state already lives in
+  the token-list service; a pair enters the record only after the host verified its file, so a list cannot
+  block a future class by pinning a digest no real file has. Revision 2 had the record in OPFS beside the
+  files, outside every shape guard.
+- **O13.** Revision 2's ceilings (8 classes × 16 MiB) allow 128 MiB per device; about one class arrives
+  per Aztec line (I3). A 7-day first-seen wait was weighed: it is the only cheap bound that changes what a
+  stolen key achieves (a release can drop the key first), but it delays every new device, including the
+  default tokens on a network whose tokens use a listed class. Put to the owner with B recommended.
+- **O12-4 re-judged.** With no second key, dropping the note still holds: its claim would be false for a
+  listed class (the file is checked against the signed list and its class recomputed), it would mark
+  default tokens, and the stolen-key case it would warn about controls the token's name too.
+
+### Revision 3 review (one prompt file to both legs, each resumed once)
+
+- Codex (`gpt-6.1-sol`, high, read-only), session `01a27ad6-244d-…`: conditional approve, F1–F7; round 2
+  conditional approve (items 1–3, 5, 7–10 fixed; 4 a new gap: a delisted class with its file gone could not
+  restore after a chain reset; 6 editorial). Applied; not re-verified by a third call.
+- Gemini: `GEMINI: answered (neon high rev=e18514c-dirty in=587582 out=31629 cached=3749905 tools=98 4m41s tree=changed)`.
+  `tree=changed` attributed: the driver appended to this file during the call; the render subagent's
+  untracked capture kit under `apps/extension/capture/` (scratch, removed before any commit); git config
+  and hooks digests unchanged. Conditional approve, F1–F7; F1 (the record survives rotation), F2 (the
+  message bound), F3 (`own ?? artifact`), F4 (other privacy sections) blocking; all verified and applied.
+- Gemini round 2: `GEMINI: answered (neon high rev=e18514c-dirty in=413736 out=5519 cached=720670 tools=3 1m8s)`,
+  `approve`, editorial carryovers applied.
+- The plan had cited closed known limit #355 (large dApp registrations over the secure-message bound) as
+  if it covered the service worker ↔ host messaging; it does not. Read the issue before citing it.
+
+## The answers of 2026-12-18 (recorded at dev `7f5d8a937`)
+
+The owner answered O13, Chrome's declaration and the Privacy Policy version in chat, and the rest on
+decision page 217 (signed 14:40Z). Quotes are in `OWNER-ASKS.md` § Answered and the ledger (D25–D30).
+Evidence gathered for the record (scratch under the lane's cache dir; nothing committed but this file
+and the plan):
+
+- **The signed sentences equal § g.** Each of the fifteen sentences on the page was searched in § g with
+  whitespace and backticks normalized: thirteen match as one string, and the two composite ones (the
+  Firefox note that "gains" a sentence, and privacy § 2's replacement) match in their parts.
+- **The three sample contracts, measured.** `@aztec-labs/noir-contracts.js@6.0.0` as installed: Token
+  7,513,407 B raw (132 runner home paths in `file_map`), NFT 2,762,539 B (128), FPC 1,796,600 B (102);
+  12,072,546 B together. Stripped as `withoutDebugInfo` strips (raw deflate, level 6): 3,977,569 →
+  2,365,995 B, 646,020 → 316,592 B, 250,075 → 122,648 B; 4,873,664 B unpacked, 2,805,235 B compressed.
+  v1.4.0's Chrome zip (37,164,329 B, sha256 matching the release's `SHASUMS256.txt`) ships them as one
+  chunk each: Token 3,942,876 / 2,366,612 B (stripped by the build), NFT 2,274,414 / 758,219 B and FPC
+  1,556,515 / 437,456 B (not stripped); 7,773,805 B unpacked, 3,562,287 B compressed (9.6 % of the zip).
+  The only production importer of the three is `pxe/artifact-catalog.ts`, so copies that replace those
+  imports leave the bundle's size unchanged while the line is 6.0.0.
+- **Why the samples cannot be held like aztec-standards.** `noir-contracts.js@6.0.0` declares
+  `dependencies: { "@aztec-labs/aztec.js": "6.0.0", tslib }`, so holding or aliasing it at 6.0.0 beside a
+  later line locks a second Aztec generation, which `scripts/aztec-hold-residue-check.ts` refuses
+  (`HELD_ROOTS` empty; the header names the prover path's `instanceof` check). aztec-standards declares no
+  dependency, which is why Arc 2 could hold it (revision 2, b).
+- **Notices.** A file copied under a workspace's `src/` is first-party to the module walk
+  (`packages/third-party-notices/src/packages.ts:40-44`), so it needs a `DERIVED` record
+  (`packages/third-party-notices/README.md` § Known limits); the package's own `OVERRIDES` entry names the
+  aztec-node `LICENSE` at `v6.0.0` and the existing `aztec-node.Apache-2.0.txt`.
+- **O13 A against revision 3's review.** The 8 MiB ceiling was the review's answer to an artifact crossing
+  the service worker ↔ host messaging (§ Revision 3 review); 16 MiB is not shown to fail, so Phase 4.1
+  measures it and stops for the owner on a red rather than lowering his ceiling.
+- **Home already draws pending rows from the list.** `seedsFromList` (`default-tokens.ts:31`) passes every
+  snapshot entry to the seeder, whose status (`seeder.ts:683`) Home turns into a pending row named from
+  the list's entry (`home-slots.ts:87-91`) until the token lands; Holdings reads no seed status. So a
+  listed-class token would show on Home as soon as Phase 3.1 keeps it, whatever its class: Phase 4.2 keeps
+  it out of `getSeeds()` until its class verified, and Phase 5b widens that only for runnable classes in
+  flight. The page's item 6 said a listed token appears "once Nulo has checked it"; on Home a default of
+  the bundled class already shows before the check.
+
+### Review of the record (one prompt file to both legs)
+
+- Codex (`gpt-6.1-sol`, high, read-only), session `01a289ac-ce92-…`: conditional approve. Should-fix, all
+  verified and applied: the release-order rule let a wallet on an Arc 4 release without Arc 5 meet the
+  declined refusal once a later list named a class (Arc 4 now merges together with Arc 5); Arc 6 claimed
+  the chunk rule and the registration-size scan already cover copied files (`vendor-chunks.ts:20` and
+  `content-script-validator.test.ts:297` read `node_modules` only; both are extended); "no canary" said a
+  sample class runs only on a dApp's call (a person's add by address runs it too, `useTokenImport.ts:159`),
+  and Known limit 3's retirement implied the pins prove execution (I1 says they do not).
+- Gemini: `GEMINI: answered (neon high rev=22d83d1-dirty in=256626 out=58268 cached=3572313 tools=81 7m56s tree=changed)`.
+  `tree=changed` attributed: the driver applied Codex's findings to `plan.md` and `OWNER-ASKS.md` during
+  the call; `git status` shows no other path and the config, `info/exclude` and hooks listing found
+  nothing (`config.worktree` never existed). Conditional approve, eleven findings, each opened at its
+  cited lines. Applied: D30 cited D29, which the owner never saw (now D25–D28), and Arc 6 was cleared to
+  start although his O3 reason names contracts that are not the samples (O15, Arc 6 waits on it); Send's
+  note dropped on the device-wide verified set, against § c's per-store rule (5a takes a per-store set);
+  Home's existing pending rows would show unrunnable and pending listed classes (4.2 filters `getSeeds()`);
+  the strip plugin fails the build on a listed file it never transforms, and `SOURCE-BUILD.md` lists
+  vendored inputs; § c's prefetch join conflicted with the caller-owned wait (the add path does not
+  join); three tests that read the package, the `DERIVED` name and literal tag, the nested allowlist
+  glob; two leftover phrases. Duplicate of Codex: the release order. Not applied: the quotation marks on
+  items 5 and 7, which are the page's own option labels (`items.json`), verbatim.
+- Round 2 (both resumed once on one follow-up file): Gemini
+  `GEMINI: answered (neon high rev=22d83d1-dirty in=43008 out=7031 cached=835809 tools=5 1m3s)`, `approve`,
+  one carryover (the index line still read Arc 6 as ready). Codex conditional approve: the same index
+  line, and O15's option A promised that sample NFTs stay addable by address, which the add screen refuses
+  for any contract without a decimals getter (`token/utils.ts:21`, `useTokenImport.ts:163`). Both applied;
+  not re-verified by a third call (two rounds, as briefed).
