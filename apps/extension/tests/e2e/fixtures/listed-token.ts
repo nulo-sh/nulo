@@ -1,7 +1,9 @@
 /**
- * A token whose class only the signed list names. Upstream's artifact metadata hash covers the
- * contract's `name`, so the aztec-standards 6.0.0 Token's file under another name is the same code
- * in a class no build compiles in: the PXE host must download and verify it before it runs.
+ * A token whose class only the signed list names: the aztec-standards 6.0.0 Token's file with one
+ * extra `outputs.globals` tag. Upstream's artifact metadata hash covers `outputs`, so it is the same
+ * code in a class no build compiles in, which the PXE host must download and verify before it runs.
+ * A renamed file would not do: the loader finds each public function's ABI and the storage layout
+ * by the contract's name, so the getters would lose their return types.
  */
 import { readFileSync } from "node:fs"
 import { AztecAddress } from "@aztec-labs/aztec.js/addresses"
@@ -20,7 +22,9 @@ export type ListedToken = { address: string; classId: string; file: Uint8Array; 
 
 function listedTokenFile(): { file: Uint8Array; json: NoirCompiledContract } {
 	const path = resolvePackageAsset(STANDARDS_TOKEN_FILES.pkg, STANDARDS_TOKEN_FILES.artifact, { from: import.meta.url })
-	const json = { ...(JSON.parse(readFileSync(path, "utf8")) as NoirCompiledContract), name: "ListedToken" }
+	const bundled = JSON.parse(readFileSync(path, "utf8")) as NoirCompiledContract
+	const globals = { ...bundled.outputs.globals, nulo_e2e: [{ name: "listed", value: { kind: "string", value: "listed" } }] }
+	const json = { ...bundled, outputs: { ...bundled.outputs, globals } } as NoirCompiledContract
 	return { file: new TextEncoder().encode(JSON.stringify(json)), json }
 }
 
