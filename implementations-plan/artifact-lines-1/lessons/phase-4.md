@@ -123,3 +123,27 @@ is added. The stripped artifact's round trip is bounded by the transport measure
   red only in `publish-packages.test.ts`'s registry-wait timing tests (one per run, a different one each
   time, at load 180–300), code this branch does not touch. `check:plans` 0 findings;
   `store-listing.test.ts` and `packages/legal` tests green.
+
+## Arc 4 review round 1 (one prompt file over `artifact-lines-1-list..03c7f7161`, plans and the generated snapshot excluded)
+
+- Codex (`gpt-6.1-sol`, high, read-only): `reject`. 1: `sameExecutedCode` ignored flags and types,
+  which upstream reads from the first copy. 2: a failed record read let the next report overwrite the
+  stored record's pins. 3: a refresh adopted admission computed before its storage writes. 4: the stale
+  Terms gate filtered by record, so a recorded but missing file still downloaded. 5: a set arriving
+  mid-pass was never acted on. 6: a failed report was terminal. 7: a stale registry comment.
+- Gemini: `GEMINI: answered (neon high rev=03c7f71 in=303850 out=41539 cached=4122290 tools=67 6m0s)`,
+  `reject`, no `tree=` or `conf=` mark. F1, F3, F5, F6 as Codex 5, 4, 1, 6; F2: an attempt replaced
+  mid-verification still wrote and reported its file; F4: a class listed while a registration waited
+  for the write lock took the supplied copy; F7: debug info was never stripped (plan § d); F8: drifted
+  `remote-code.md` citations (mine, computed before the Terms fix moved lines); F9: `reportListedClass`
+  unvalidated, `baseUrl` loose; F10: tests; F11: comments.
+- Applied (`6ae229f72`), each with a test that fails without it: canonical comparison but for debug
+  info; the host strips debug info; a `download` flag the host enforces at the fetch, so stale Terms
+  read held files and request none; a dirty-set loop; slot identity rechecked after every await; report
+  retry with backoff and a re-report under a new key; the in-lock recheck on both registration paths;
+  no record write before a successful read; admission recomputed at adoption; `reportListedClass`
+  ignores a non-object. Citations recomputed; comments fixed.
+- Not taken: tightening `ListedClassSetSchema.baseUrl` (the service worker builds it from the pinned
+  source URL; the host trusts the worker for the entries too). Any extension page can call
+  `reportListedClass` with a real pair; a page is already trusted with storage, and the host still
+  runs only a file it verified.
