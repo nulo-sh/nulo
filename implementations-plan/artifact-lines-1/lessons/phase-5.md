@@ -29,3 +29,25 @@ Branch `artifact-lines-1-screens`, stacked on `artifact-lines-1-wallet` (Arc 4).
   Storybook build, smoke `send-keyboard`, `send-picker-add`, `rows`, `token-list` on Chrome (19 of 19).
   Firefox smoke not run locally: no focus, activation or window behaviour changed; CI's Firefox lane
   runs them.
+
+## Arc 5 review (`42ee740c4`, `e02327428`)
+
+- **Round 1**: Codex reject, Gemini conditional approve, converging on the same defects. Send kept
+  the last network's signed set while the next network's read was in flight (blocking), never
+  refreshed while open, and the PXE's read could name a class the list removed mid-read; a case
+  test was vacuous; one comment narrated. Fixed in `42ee740c4` with failing-first tests.
+  `GEMINI: answered (neon high rev=e1dc77f in=264113 out=43060 cached=3361265 tools=75 6m9s)`
+- **Round 2**: both conditional. The seeder's status event is deduplicated per chain, so a list
+  change elsewhere never reached Send; `adopt()` fired its listeners before the push began; a
+  rejected push released the barrier. Fixed in `e02327428`: the token service emits
+  `onSignedListChanged` on every list change, the push starts before the listeners, pushes run one
+  at a time, and `listedPushed()` rejects on a failed push, so the note stays.
+  `GEMINI: answered (neon high rev=42ee740 in=43684 out=14670 cached=1434902 tools=9 1m55s)`
+- **Round 3**: Codex approve, Gemini approve.
+  `GEMINI: answered (neon high rev=e023274 in=14204 out=3739 cached=624852 tools=4 0m36s)`
+- **Left as is, the safe direction**: a host that re-verifies a file this device already recorded
+  (after a restart) reports nothing new, so an open Send keeps its note until the next list change
+  or until it is reopened. The note is never dropped early.
+- **Gates after the review**: G green at `e02327428` (lint, `typecheck:all`, `test:all`); smoke
+  `send-keyboard`, `send-picker-add`, `token-list` on Chrome 9 of 9; `listed-class.test.ts` on
+  Chrome green against the private toolchain.
