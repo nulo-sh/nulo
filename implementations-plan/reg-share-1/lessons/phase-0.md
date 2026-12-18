@@ -11,3 +11,12 @@
 
 - Frames: a Vite dev server over the app's own config, with the page's four service clients, the app store and the glossary swapped for fakes, rendered by Puppeteer at 400 px, 2x, light and dark. The page's real components render; only the Registrations section is scratch. Transient `ERR_NETWORK_CHANGED` loads on the loaded host were absorbed by the capture's per-frame retry.
 - A string splice into the scratch page matched an earlier `</ItemsContainer>` and produced an empty match, so the replace inserted text between every character. Regenerating the page from the real one with a generator script that asserts each anchor occurs once fixed it; every frame was re-captured from the regenerated page.
+
+## Round 2: copy and indicator pictures
+
+- Gemini ideas consult (`run-gemini.sh`, `gemini-4-neon`, high): `OK: gemini-4-neon in=3850 cached=0 thought=? out=16292 total=20142`. Five indicator ideas with weaknesses and traps; weighed in plan.md § Audit verdicts.
+- Codex review (`gpt-6.1-sol`, high, read-only), session `01a28a13-dc85-7f83-93ec-0d8eef82fbe8`: approve with changes, 6 findings. Resumed once: approve with changes, 3 findings, all adopted.
+- Gemini review: `GEMINI: answered (neon high rev=a609a16 in=374127 out=36781 cached=1660934 tools=65 5m2s)`. Approve with changes, 11 findings.
+- Gemini verification (resume): `GEMINI: answered (neon high rev=a609a16 in=33093 out=7927 cached=852643 tools=21 1m11s)`. Approve with changes, 3 findings, all adopted.
+- Neither Gemini call changed the tree; `git status` stayed clean.
+- A Vue text node that starts with a comma after a component on the line above renders " ," (whitespace condensing keeps one space); keep the punctuation on the component's line. The fixes of the verification round changed no pixel: every recaptured frame was byte-identical to its verified copy.

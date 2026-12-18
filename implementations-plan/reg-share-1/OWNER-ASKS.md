@@ -6,8 +6,8 @@ Context: decision page 218, item 1 (signed 2026-12-18) keeps the 128 total per p
 
 | Ask | Page 219 | Answer | State |
 |---|---|---|---|
-| O1 | item 1 | No option pressed; note: "(B) but: Below "Registrations" title, change the copy so it's one paragraph, not two. Also reduce the copy on the pop-up for raising it, it's too verbose." | Design B. Open: the one-paragraph usage text and a shorter confirm text, to be picked from pictures (O1a, O1b) |
-| O2 | item 2 | No option pressed; note: "I think you can do something better than (B). Something more visual than a red text. Ask Gemini help if needed." | Open, to be picked from pictures (O2, redrawn) |
+| O1 | item 1 | No option pressed; note: "(B) but: Below "Registrations" title, change the copy so it's one paragraph, not two. Also reduce the copy on the pop-up for raising it, it's too verbose." | Design B. Open: the one-paragraph usage text (O1a) and a shorter confirm text (O1b), drawn in § Round 2 |
+| O2 | item 2 | No option pressed; note: "I think you can do something better than (B). Something more visual than a red text. Ask Gemini help if needed." | Open, redrawn in § Round 2 (O2r) |
 | O3 | item 3 | A | Closed: a disconnect keeps the raised limit |
 | O4 | item 4 | A | Closed: "registrations" is a dotted term; glossary entry "Registration": "An address an app asks Nulo to watch, which adds work Nulo does after every new block." |
 | O5 | item 5 | B | Closed: with the network's 128 used, the raise is off with "No limit can be raised while this network's 128 are used."; lowering stays available |
@@ -80,3 +80,35 @@ Where: the same page, when all apps together have used 128 on this network. A ra
 **Recommendation: B.** A press that cannot help should not be offered, and the line says why.
 
 **Strongest case against B:** once a removed sender returns its count (decision page 218, item 2), some of the 128 can come back, and the person must return to raise the limit they could have set earlier.
+
+## Round 2: the open copy and the indicator (pictures, 2026-12-18)
+
+Fourteen scenes, light and dark, drawn like round 1 with design B and the sample app (30 of its 32; all apps 41 of 128). Gemini was asked for indicator ideas first, as the owner suggested; its answers were weighed, not followed (plan.md § Audit verdicts).
+
+### O1a. The usage text as one paragraph
+
+- **U1.** "This app has used 30 of its 32 registrations on this network. All your apps have used 41 of the network's 128."
+- **U2.** "This app has used 30 of its 32 registrations on this network, and all your apps have used 41 of the 128 they share."
+- **U3.** "On this network, this app has used 30 of its 32 registrations, and all your apps 41 of 128."
+
+**Recommendation: U2.** One sentence, and the only wording that says the apps share the 128, which the shorter confirm texts leave to the page. **Against:** it wraps to three lines at 400 px; U3 is a line shorter. After "Set back to 32" an app can hold more than its limit, and each wording then reads "This app has used 45 of its 32 registrations"; the figures are true, and that state alone could read "has used 45 registrations on this network, over its limit of 32".
+
+### O1b. A shorter confirm text
+
+Title "Raise this app's limit to 64?" and the buttons stay. Round 1's text had 80 words and four facts: the network's current use, the measured slowdown, what clears the work, what lowering does.
+
+- **K1** (one sentence, 26 words; drops the network's use, the figure at 32, the test conditions and what clears the work): "Lowering the limit later removes no registrations, and in our tests balances took 5 to 7 times as long to update at 128 as with none."
+- **K2** (two sentences, 39 words; drops the network's use and what clears the work): "In our tests with one account and one token, balances took about twice as long to update at 32 registrations as with none, and 5 to 7 times as long at 128. Lowering the limit later removes no registrations."
+- **K3** (three sentences, 55 words; drops the network's use): "Registrations can add work after every new block. In our tests with one account and one token, balances took about twice as long to update at 32 as with none, and 5 to 7 times as long at 128. Lowering the limit later removes no registrations; deleting this network or this profile clears their work."
+
+**Recommendation: K2.** It keeps the measured cost with its test conditions and that lowering does not take it back; the network's use sits on the page above the button. **Against:** a person who regrets a raise is not told what clears the work; K3 says it.
+
+### O2r. How the page shows that an app ran out
+
+Each drawn in three states: room (30 of 32, 41 of 128), used up (32 of 32, 43 of 128), and the network's 128 used (30 of 32, 128 of 128, the raise off with O5's line). Error words are in `txt-danger`; red paints only glyphs, fills and borders; every state has a word or glyph besides colour.
+
+- **D1. Two meters** under the paragraph: "This app" and "All your apps", each a flat bar with a status: "2 left" / "87 left"; a full bar red with a crossed square and "Used up"; with the network's 128 used, the app's unreachable rest hatched with a lock and "0 left". The figures stay in the paragraph; the meters add shape and status. Screen readers get each bar as a meter ("30 of 32 used, 2 left"). Needs a new Meter part in `@nulo/design` with its tests.
+- **D2. A badge** beside "Registrations": "2 left"; "Used up" with a crossed square; "All 128 used" with a lock (the network first, since it is why the raise is off). Existing Badge; a screen reader hears "This app's registrations: used up".
+- **D3. A banner** only when none is left: the error Banner with the app's own refusal sentence, "This app has no registrations left on this network.", in `txt-danger`; nothing with room. Existing Banner; its glyph must be hidden from screen readers.
+
+**Recommendation: D1.** It shows how full both limits are before the app runs out, and its network row explains a disabled raise. **Against:** the costliest (a new design part, about 70 px on every app page even at low use), and two bars of different scales can read as two budgets; D2 says every state in one badge at no height.
