@@ -116,8 +116,11 @@ const kindRows = computed(() => {
 	]
 })
 
-// Unset while unread, or when the session names no app or chain to count for: the section then stays away.
+// Unset while unread, or when the session names no app or chain to count for, and the section
+// then stays away.
 const registrationUse = ref()
+// Refuses overlapping presses: the buttons stay enabled during a write, since disabling the focused
+// one drops focus.
 let isSavingLimit = false
 // Counts every limit write, so a read that started before one never replaces what the write returned.
 let limitWrites = 0
@@ -167,10 +170,11 @@ const fetchSession = async () => {
 	}
 }
 
-/** New counts can take away or disable the control that holds focus; focus then moves to the other
- *  one, else to the title, never to the page's body. */
-async function showRegistrationUse(use) {
-	const held = [raiseRef, lowerRef].find((control) => control.value?.$el.contains(document.activeElement))
+const focusedLimitControl = () => [raiseRef, lowerRef].find((control) => control.value?.$el.contains(document.activeElement))
+
+/** New counts that take away or disable `held` would drop its focus to the body; it moves to the
+ *  other control instead, else to the title. */
+async function showRegistrationUse(use, held = focusedLimitControl()) {
 	registrationUse.value = use
 	if (!held) return
 	await nextTick()
@@ -180,8 +184,7 @@ async function showRegistrationUse(use) {
 	else shellRef.value?.focusTitle()
 }
 
-/** A read that fails keeps what the page shows and answers false; a session with no app address or
- *  chain id counts nothing, so its first read leaves the section away. */
+/** Answers false when the read fails, which keeps what the page shows. */
 async function fetchRegistrationUse() {
 	const writes = limitWrites
 	let use
@@ -198,7 +201,7 @@ function limitNotSaved() {
 	openToast({ kind: "error", label: "Couldn't save this setting" })
 }
 
-async function writeLimit(limit) {
+async function writeLimit(limit, held = focusedLimitControl()) {
 	if (isSavingLimit) return
 	isSavingLimit = true
 	limitWrites++
@@ -211,15 +214,15 @@ async function writeLimit(limit) {
 	} finally {
 		isSavingLimit = false
 	}
-	if (!unmounted) await showRegistrationUse(use)
+	if (!unmounted) await showRegistrationUse(use, held)
 }
 
-/** Apps keep registering while the page is open, so the raise reads the counts again before it asks:
- *  with the network's 128 used by then, it asks nothing and the page shows why, and a read that fails
- *  leaves it nothing current to ask on. A write that lands during the read stands, and the raise asks
- *  nothing. */
+/** Apps keep registering while the page is open, so the raise asks only on counts read after the
+ *  press. */
 async function raiseLimit() {
 	if (isSavingLimit) return
+	// The confirm hands focus back to the raise only on a timer after it closes, which the write can beat.
+	const held = focusedLimitControl()
 	const writes = limitWrites
 	const read = await fetchRegistrationUse()
 	if (unmounted || writes !== limitWrites) return
@@ -234,7 +237,7 @@ async function raiseLimit() {
 		description: RAISE_COST,
 		confirm_text: `Raise to ${limit}`,
 	})
-	if (raised && !unmounted) await writeLimit(limit)
+	if (raised && !unmounted) await writeLimit(limit, held)
 }
 
 /** Own keys, not a Map, so the chains are read, and their rows listed, in ascending id order. */

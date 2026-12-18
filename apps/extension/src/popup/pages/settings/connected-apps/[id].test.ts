@@ -731,6 +731,19 @@ describe("Settings › Connected app › Registrations", () => {
 			w.unmount()
 		})
 
+		test("a raise to 128 removes the raise before the closed confirm hands focus back: focus moves to the set back", async () => {
+			const w = await focused(use(90, 96, 100), RAISE)
+			await w.find(RAISE).trigger("click")
+			await flushPromises()
+			;(document.activeElement as HTMLElement).blur()
+			mocks.setRegistrationShare.mockResolvedValueOnce(use(90, 128, 100))
+			useCacheStore().confirm.callback?.()
+			await flushPromises()
+			expect(mocks.setRegistrationShare).toHaveBeenCalledWith("s1", 128)
+			expect(document.activeElement).toBe(w.find(LOWER).element)
+			w.unmount()
+		})
+
 		test("a raise whose read finds the network's 128 used turns off: focus moves to the set back", async () => {
 			const w = await focused(use(40, 64, 127), RAISE)
 			mocks.getRegistrationUse.mockResolvedValue(use(40, 64, 128))
