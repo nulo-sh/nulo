@@ -211,6 +211,11 @@ describe("the new rows", () => {
 		expect(keys(fresh(buildCapabilityItems({ ...p, offersAccount: false })))).toEqual(["account-address"])
 	})
 
+	test("a data request with an empty private-events list shows only the address book", () => {
+		const rows = buildCapabilityItems(params({ delta: [cap({ type: "data", addressBook: true, privateEvents: { contracts: [] } })] }))
+		expect(keys(fresh(rows))).toEqual(["address-book"])
+	})
+
 	test("the picker offers an account to share only when one is not held, however its address is cased", () => {
 		const held = `0x${"2a".repeat(32)}`
 		const other = `0x${"2b".repeat(32)}`

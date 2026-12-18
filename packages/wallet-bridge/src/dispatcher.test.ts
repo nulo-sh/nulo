@@ -18,7 +18,7 @@ import { Fr } from "@aztec-labs/foundation/curves/bn254"
 import { STANDARD_AUTH_REGISTRY_ADDRESS } from "@aztec-labs/standard-contracts/auth-registry/constants"
 import { NoUsableAccountError } from "./account-resolution"
 import { applyCapabilityDecisionTo } from "./capability-decision"
-import { storedGrantAnswer } from "./capability-negotiation"
+import { computeCapabilityDelta, mergeGrantsAndRejections, storedGrantAnswer } from "./capability-negotiation"
 import { dataFieldsCovered, projectKnownCapability, ungrantedAccounts, unwrapOperationResult, WalletSdkDispatcher } from "./dispatcher"
 import type { Capability, DataCapability, GrantedCapabilityRecord, RejectedCapabilityRecord } from "./capabilities"
 import type { CapabilityParams, CapabilityResult } from "./dapp-interaction-protocol"
@@ -4650,5 +4650,28 @@ describe("the answer from one held simulation record", () => {
 			utilities: { scope: [] },
 		})
 		expect(answer).toEqual([{ ...transactionsOnly, ...utilities }])
+	})
+})
+
+describe("a data request whose private-events list is empty", () => {
+	const asked = { type: "data", addressBook: true, privateEvents: { contracts: [] } } as DataCapability
+
+	test("asks for the address book only: the empty list is covered and a selection of it adds nothing", () => {
+		expect(dataFieldsCovered([], asked)).toEqual({ addressBook: false, privateEvents: true })
+		const plan = computeCapabilityDelta([asked], { id: "s1", accounts: [], capabilityGrants: [] } as never)
+		const decision = mergeGrantsAndRejections({ granted: [{ type: "data", privateEvents: true }] } as CapabilityResult, plan)
+		expect(decision.additions).toEqual([])
+		expect(() => applyCapabilityDecisionTo({ capabilityGrants: [] }, decision, 1)).not.toThrow()
+	})
+})
+
+describe("the writer's rejection marks", () => {
+	test("one mark per declined type, however often the decision names it", () => {
+		const row = applyCapabilityDecisionTo(
+			{ capabilityGrants: [] },
+			{ addAccounts: [], aliasPatch: {}, additions: [], approvedTypes: [], rejectedTypes: ["x-a", "x-a", "data", "x-a"] },
+			1,
+		)
+		expect(row.capabilityRejections.map((mark) => mark.capabilityType)).toEqual(["x-a", "data"])
 	})
 })

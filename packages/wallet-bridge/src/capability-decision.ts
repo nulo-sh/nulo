@@ -94,7 +94,7 @@ export function applyCapabilityDecisionTo(row: DecisionRow, decision: Capability
 	// A decision that changes no grant keeps the row's records as stored: normalising an older row can
 	// grow it, and such a decision is never refused.
 	const grants = changed ? joined : held
-	for (const capabilityType of decision.rejectedTypes) {
+	for (const capabilityType of new Set(decision.rejectedTypes)) {
 		const mark = { capabilityType, rejectedAt: now }
 		if (grantsBytes(grants, [...rejections, mark]) <= GRANTS_CEILING_BYTES) rejections.push(mark)
 	}

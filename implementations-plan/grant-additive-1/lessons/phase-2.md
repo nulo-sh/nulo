@@ -51,3 +51,16 @@
     with the composition test).
 - Not changed: the golden and its stamp (Gemini F5) land as the last commit before the final review
   round, after merging `origin/dev`, as the lane brief orders.
+
+## Review round 2 (arc 1, at 118fc6e58)
+
+- Codex (resumed, same session): `approve`; every round-1 finding closed, no new one.
+- Gemini: the resume stopped at its token limit (`GEMINI: unavailable (limit in=33689 out=11157 cached=2424823)`);
+  a fresh run over the whole arc with the round-1 list answered
+  `GEMINI: answered (neon high rev=118fc6e in=290144 out=59163 cached=3620647 tools=42 7m37s)`:
+  `approve-with-fixes`, every round-1 fix verified, two new:
+  - major: `dataFieldsCovered` had moved onto `coversRequest`, which over no held record calls an
+    empty private-events list uncovered while the projection reads it as asking nothing: the window
+    showed a "0 contracts" row and a selection of it failed the projection. One `asksPrivateEvents`
+    predicate now serves the projection, the coverage and the selection reader.
+  - minor: a decision naming one type several times stored several marks; the writer keeps one.

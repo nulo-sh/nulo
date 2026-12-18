@@ -27,9 +27,14 @@ import { isRecord } from "@nulo/wallet-core/utils"
 export function dataFieldsCovered(held: DataCapability[], requested: DataCapability): { addressBook: boolean; privateEvents: boolean } {
 	return {
 		addressBook: requested.addressBook !== true || coversRequest(held, { type: "data", addressBook: true }),
-		privateEvents:
-			requested.privateEvents === undefined || coversRequest(held, { type: "data", privateEvents: requested.privateEvents }),
+		privateEvents: !asksPrivateEvents(requested) || coversRequest(held, { type: "data", privateEvents: requested.privateEvents }),
 	}
+}
+
+/** An empty contract list asks for no private events. */
+function asksPrivateEvents(data: Pick<DataCapability, "privateEvents">): boolean {
+	const contracts = data.privateEvents?.contracts
+	return contracts === "*" || (Array.isArray(contracts) && contracts.length > 0)
 }
 
 /** The known `Capability` discriminants, as an exhaustive record so adding a
@@ -107,11 +112,8 @@ function projectData(cap: Record<string, unknown>): Record<string, unknown> {
 		if (!isRecord(holder)) malformed()
 		return { contracts: addressListOf(holder.contracts) }
 	})
-	// Asking for neither would open a window with no data row and record a rejection nobody chose;
-	// an empty contract list asks for no private events.
-	const events = privateEvents.privateEvents?.contracts
-	const asksEvents = events === "*" || (events !== undefined && events.length > 0)
-	if (addressBook.addressBook !== true && !asksEvents) malformed()
+	// Asking for neither would open a window with no data row and record a rejection nobody chose.
+	if (addressBook.addressBook !== true && !asksPrivateEvents(privateEvents)) malformed()
 	return { type: "data", ...addressBook, ...privateEvents }
 }
 
@@ -316,7 +318,7 @@ function approvedAddition(cap: Record<string, unknown>, result: CapabilityResult
 	if (type !== "data") return selected ? cap : undefined
 	const data = cap as DataCapability
 	const addressBook = data.addressBook === true && selected?.addressBook === true
-	const privateEvents = data.privateEvents !== undefined && selected?.privateEvents === true
+	const privateEvents = asksPrivateEvents(data) && selected?.privateEvents === true
 	if (!addressBook && !privateEvents) return undefined
 	return { type: "data", ...(addressBook ? { addressBook: true } : {}), ...(privateEvents ? { privateEvents: data.privateEvents } : {}) }
 }
