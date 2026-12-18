@@ -113,3 +113,13 @@ is added. The stripped artifact's round trip is bounded by the transport measure
   which covers the class entries since Arc 3) and `remote-code.md` § What this bears on (the § 13 quote).
   `ARCHITECTURE.md` had no listed-class paragraph; one now sits beside the token-list bullet.
 - `remote-code.md`'s drifted citations were refreshed against the code, not only the ones the plan named.
+- Checking § 5.11's "no request is made until you accept the Terms" against the code found a gap in
+  Phase 4.1: the host pulled the held list's classes at start whatever the Terms status, so a profile
+  whose acceptance went stale (a material Terms bump) could still download a file. The service worker
+  now hands the host only the classes this device already verified while the Terms are not current
+  (so held tokens still read; view is never gated), and pushes the full set on acceptance. The new
+  composition test fails without the change.
+- Gate G at the 4.3 tree: `lint`, `typecheck:all`, `test:all`, `lint:actions` exit 0; `test:ci-gating`
+  red only in `publish-packages.test.ts`'s registry-wait timing tests (one per run, a different one each
+  time, at load 180–300), code this branch does not touch. `check:plans` 0 findings;
+  `store-listing.test.ts` and `packages/legal` tests green.
