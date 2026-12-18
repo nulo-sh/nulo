@@ -1,0 +1,69 @@
+# reg-share-1: owner asks
+
+Context: decision page 218, item 1 (signed 2026-12-18) keeps the 128 total per profile and network and lets a person raise one app's limit from that app's page in Connected apps. Every frame is drawn from the wallet's real components at 400 px, light and dark, on sample data; the frames are kept outside the repository with the picture page. The figures in the copy are the ones measured on #2076 (Chrome, local network, one account and one token, medians); the copy promises no speed.
+
+Sample data: an app at `app.example`, on Testnet, that has used 30 of its 32; all apps have used 41 of the network's 128.
+
+Text shared by the designs:
+
+- **Usage**, on the page: "This app has used 30 of its 32 registrations on this network." and "All your apps have used 41 of this network's 128."
+- **Confirm text**, in the existing confirm dialog, before Cancel and the raise button: "Your apps have used 41 of this network's 128 registrations and share the rest. Registrations can add work after every new block. In our tests with one account and one token, balances took about twice as long to update at 32 as with none, and 5 to 7 times as long at 128. Deleting this network or this profile clears that work. Lowering the limit later stops new registrations once the app reaches it, and removes none."
+
+What the copy rests on: an update after a block took 1.6 to 2.1 times as long at 32 as with none, and 4.9 to 6.5 times at 128. A raise gives a higher limit, not room: other apps may already use what is left of the 128. A network reset clears the work too, but Nulo offers it only for a stale network other than Mainnet, never on demand, so the copy does not offer it. Deleting a network clears its work and keeps its counts. Two apps that register the same address count twice and add the work once, hence "can add".
+
+## O1. The control on an app's page
+
+Where: Settings, Connected apps, one app's page, a new section "Registrations" below "Confirmation policy". Today the page shows no registrations.
+
+- **A. Choose a limit.** Three choices under "This app's limit on this network": "32", "64" and "128", with the caption "32 is the standard." Picking a higher one opens the confirm: title "Raise this app's limit to 64?", the Confirm text, button "Raise to 64". Picking a lower one applies at once.
+- **B. One step at a time.** A button "Raise limit by 32". It opens the confirm: title "Raise this app's limit to 64?", the Confirm text, button "Raise to 64". Once raised, a text button "Set back to 32" appears and applies at once. At 128 the button goes and a line reads "This app's limit is 128, the most a network allows."
+- **C. One switch.** A row "Raise this app's limit to 128" with the description "When off, its limit is 32. All your apps share the network's 128." and a switch. Turning it on opens the confirm: title "Raise this app's limit to 128?", the Confirm text, button "Raise to 128". Turning it off applies at once.
+
+**Recommendation: B.** It is the smallest step that can unblock the app, and each step shows the cost again beside the network's current use.
+
+**Strongest case against B:** an app that needs 128 makes the person confirm three times, and the same dialog each time trains them to press through it. A shows the whole scale once; C is one decision.
+
+## O2. Whether a person learns an app ran out
+
+Where: the same page. Today nothing in the wallet says so; the app gets "This app has no registrations left on this network."
+
+- **A. Nothing**, as today.
+- **B. A line on the app's page**, in error colour under the Usage lines, while the app's limit or the network's 128 is used up: "This app has no registrations left on this network." It reads the counts the page already shows, so it stores nothing.
+- **C. A notice when the refused call arrives**: "Example App has no registrations left on this network." as a message in the open wallet (drawn) and, if the wallet is closed, as a line on Home until the person opens that app's page (not drawn). This needs a new stored marker and the rule that clears it.
+
+**Recommendation: B.** It shows the fact where the person can act on it and stores nothing new.
+
+**Strongest case against B:** the person sees it only if they open the page; the app has to send them there, which C does not need.
+
+## O3. What a disconnect does to the limit
+
+Where: no screen changes; a person notices it when they connect the app again.
+
+- **A. Keep it**, as a disconnect keeps the app's used registrations today.
+- **B. Set it back to 32** on disconnect (and on the emoji-check refusal and on expiry, which also end a session).
+
+**Recommendation: A.** The count and the limit mean something only together. With B, a person who disconnects and reconnects an app to fix a problem, a common first step, finds it refused again with nothing on screen to say why.
+
+**Strongest case against A:** a disconnected app keeps a raised limit that no page shows until it connects again, and the connect window does not mention it.
+
+## O4. The word "registrations"
+
+Where: the Usage lines of every design.
+
+- **A. A dotted term** with the glossary entry "Registration": "An address an app asks Nulo to watch, which adds work Nulo does after every new block." (Glossary section Apps. The page then holds its two-term maximum, with "authorization".)
+- **B. No dotted term.**
+
+**Recommendation: A.** The word is new to a person, and the definition states the cost in one line.
+
+**Strongest case against A:** it is developer language a definition only half fixes, and it spends the page's last dotted term.
+
+## O5. The control once the network's 128 are used
+
+Where: the same page, when all apps together have used 128 on this network. A raise then lets the app do nothing more.
+
+- **A. Leave the control as it is**; a raise is saved and helps only if some of the 128 come back, which a registration with a key never does (deleting a network keeps the counts; a network reset clears the limit too).
+- **B. Disable the raise** and show under it: "No limit can be raised while this network's 128 are used." Lowering stays available.
+
+**Recommendation: B.** A press that cannot help should not be offered, and the line says why.
+
+**Strongest case against B:** once a removed sender returns its count (decision page 218, item 2), some of the 128 can come back, and the person must return to raise the limit they could have set earlier.

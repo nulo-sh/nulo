@@ -1,0 +1,128 @@
+---
+plan: reg-share-1
+tier: light
+status: awaiting the owner's picks O1-O5 (OWNER-ASKS.md); nothing is built
+base: dev @ 7f5d8a937
+trunk: dev
+driver: claude-code
+claude_model: opus
+codex_model: sol
+gemini_model: neon
+code_review: off
+explainer: off
+eli5_mode: skipped (orchestrator-owned)
+post_implementation_standard: implementations-plan/README.md § Post-implementation standard, at 7f5d8a937
+---
+
+# A person gives one app more of the network's registrations
+
+## Decision
+
+Decision page 218, item 1, signed 2026-12-18 (issues #2076, #2083): "Keep the 128 total, and let a person give one app more of it from that app's page in Connected apps. The slowdown is the one they chose, still bounded at 128." The owner also asked whether a dApp can unregister, to free a count: no (Fact F6). This run plans and draws options; nothing is built until the owner answers `OWNER-ASKS.md`.
+
+**UI impact**: Settings, Connected apps, one app's page gains a "Registrations" section (O1, O2, O4, O5) and its raise opens the existing confirm dialog with new text. Before: the page shows no registrations. After: as drawn for the picked options. Glossary gains one entry if O4 is A. No other screen changes; no dApp-visible change.
+
+## Outcome & Quality Bar
+
+- **For whom**: a person whose app (an escrow per deal, for one) is refused at its 33rd registration and who chooses to let it go on; and every other person, who must see no change.
+- **Excellent**: before the press, the person reads how far the app's limit rises, that other apps share what is left of the 128, what it costs in measured terms, and what lowering and removing do. No dApp call, capability, message or window can change any app's limit. Every refusal the wallet makes today still happens.
+- **Good enough**: no per-app reservation of the 128, no new dApp-visible signal, no figure other than the owner's.
+
+## Assumptions
+
+**Facts**
+- F1. The counts live in one sealed row per profile, root `nulo:core:dappRegistrations`: per chain `total`, `apps[origin]` and the optional `keyed[origin]` (`apps/extension/src/wallet/services/dapp-session/registration-allowance.ts:20-28`; `wallet/storage/stores.ts:193`; `wallet/storage/stored-shapes.ts:246`). `keyed` arrived as an additive stamp, the last in `stored-shapes/snapshot.json`.
+- F2. `admit` refuses when `apps[origin] >= 32` or `total >= 128`, under one `Lock`, before anything is written; a keyed address already on the app's list spends nothing and is never refused (`registration-allowance.ts:88-105`). Its only caller is the registration executor, for a dApp's keyed `registerContract` and its `registerSender` (`execution/registration-executor.ts:160-170, 216-222`).
+- F3. A session is per `(origin, chainId, profileId)` (`dapp-session/spec.ts:66-73`), origin = `dappMetadata.url` (`service.ts:253`), the counts' keys too. The schema types `url` optional and `chainId` any string (`spec.ts:98-105`), so the setter validates both.
+- F4. Disconnect, refusal and expiry delete session rows only; the counts stay (`service.ts:456-568`). A network reset calls `clearChain` (`service.ts:585`, from `network-reset/service.ts:547`); it runs only for a stale non-Mainnet network, never on demand (`network-reset/service.ts:88, 386-394, 460`). Removing a network clears its PXE state but keeps the counts, by design (`network/service.ts:680, 1309`; `dapp-session/service.ts:570-574`). A profile deletion calls `purgeProfile` (`service.ts:612`).
+- F5. Neither the counts nor sessions are in a full backup: no slice carries them (`services/backup/backup-migration-registry.ts:204-227`), and `DappSessionService` inherits the `null` backup.
+- F6. No dApp can unregister. `Wallet` in aztec.js 6.0.0 and 6.2.0 has `registerSender`, `registerContract` and `registerContractClass` and no removal (`src/wallet/wallet.ts`; 6.2.0 read from its published tarball). PXE 6.0.0 and 6.2.0 remove only tagging-secret sources, a sender among them (`removeTaggingSecretSource`, `pxe.ts:996-1000`), never an account. So a keyed registration's cost, and its count, cannot come back today: an upstream dependency, recorded here; nothing is drafted for upstream.
+- F7. A service method is reachable only from the extension's own contexts: the port must pass `isTrustedInternalSender` (`packages/extension-messaging/src/core/sender-auth.ts:17-23`) and the method must be in `rpcMethods` (`core/base-service.ts:101-108`). The manifest has no `externally_connectable` and no web-accessible page. A dApp reaches the wallet only through the content script's five envelope types (`wallet-sdk/content-script-validator.ts`) and the dispatcher's twenty methods (`packages/wallet-bridge/src/method-descriptors.ts`).
+- F8. Measured on #2076 (Chrome, local network, one account and one token, a loaded shared host; medians): a balance update after a block took 1.4–1.8 s with no registrations, 2.4–3.8 s at 32 and 8.9–9.4 s at 128, so 1.6–2.1 times and 4.9–6.5 times the empty wallet's. Keyed and sender registrations cost alike; keyless ones add nothing.
+
+**Inferences**
+- I1. Lane reg-refusal-1 lands first: running out answers `-32005`, `REGISTRATIONS_USED_UP`, "This app has no registrations left on this network.", and a repeat sender stops counting. If it adds a field to the counts row, this plan's post-seal guard covers that field too, and its stamp follows theirs.
+- I2. A limit that only bounds (a ceiling) is what the owner signed: his option read "up to the network's remaining total, only where the person allowed it".
+
+**Asks**: O1 the control, O2 whether the wallet says an app ran out, O3 what a disconnect does, O4 the dotted term, O5 the control once the network's 128 are used. The build waits for all five.
+
+## Architecture & Implementation
+
+**Storage.** One optional field in the counts row, per chain: `shares?: Record<origin, number>`, the most that app may use there; absent means 32. It sits beside `apps` and `keyed` because the check reads all three under one lock, and it lives exactly as long as the counts (F4): `clearChain` and `purgeProfile` remove it with no new code. Rejected: a field on the session row (a disconnect deletes the row while the count stays, and the check would need a second store and lock); a new key family (a fourth lifecycle for one number).
+- `ChainCountsSchema` gains `shares: z.record(z.string(), count).optional()`: an additive stamp, as `keyed` had (CLAUDE.md § Persisted-storage shape changes), its printed pin, and a sealed `dappRegistrations.shares` golden.
+- The effective limit: with `shares = chain.shares ?? {}` and `v = shares[origin]`, it is `Object.hasOwn(shares, origin) && Number.isInteger(v) ? min(max(v, 32), 128) : 32`, so a row without the field reads 32, no stored value lowers an app below 32 or lifts it past the total, and an inherited key reads as absent.
+- `shares` postdates the seal, like `keyed`: `read()` drops both from a plaintext row, and the legacy seal skips a plaintext row holding either. The skip judges the candidate text being sealed, not an earlier read: `SealedEntityStorage.sealLegacy`'s `skip` receives `(naturalId, text)`, which closes the same gap for `keyed` today.
+
+**Check.** `admit` refuses when `apps[origin] >= limit(origin)` or `total >= 128`. The total stays first come, first served: limits may sum past 128 and reserve nothing (I2). The refusal is reg-refusal-1's, unchanged.
+
+**Writer.** `RegistrationAllowance.setShare(profileId, chainId, origin, share, assertLive)` under the same lock; it validates `share` itself, and 32 deletes the key (and an empty `shares`). `DappSessionService.setRegistrationShare(sessionId, share)`, in `rpcMethods` and the client, mirrors `setEverySite` (`service.ts:173-183`):
+- validates `sessionId` and `share` (an absolute value among the picked design's, never a step, so two presses cannot add twice);
+- `ensureInitialized`, then `captureExecutionFence` (refuses a locked wallet), reads the session through the MAC-checked store, refuses an expired one, refuses `session.profileId !== fence.profileId` (`SessionEndedError`), and refuses a session without a non-empty `url` or a canonical integer `chainId`;
+- passes `() => deletion.assertCurrent(fence.profileId, fence.epoch)` as `assertLive`, so a write a profile deletion overtook writes nothing;
+- takes origin, chain and profile from the session row, never from an argument.
+It returns `{ used, limit, networkUsed, networkTotal }`, which `getRegistrationUse(sessionId)` also returns after the same checks. A session deleted between its read and the write leaves a limit for a disconnected app: the end state O3 A keeps anyway; under O3 B this plan is amended first.
+
+**Page.** `popup/pages/settings/connected-apps/[id].vue` gains the section of the picked design; a raise goes through `useConfirm` without `irreversible` (a raise can be lowered; the dialog reads "Action required", as drawn); a lowering applies at once. Copy is the owner's pick, verbatim. A dotted term only if O4 is A.
+
+**Files**: `registration-allowance.ts` (+test), `storage/sealed-entity-storage.ts` (+test, the `skip` text), `dapp-session/{service.ts,client.ts,spec.ts}` (+`service.test.ts`), `execution/register-counts.composition.test.ts`, `stored-shapes/{snapshot.json,goldens.json,pins.ts}`, `[id].vue` (+test), `utils/glossary.ts`, `utils/glossary.test.ts` and `popup/pages/settings/glossary.test.ts` (O4 A), `src/manifest.test.ts` (one line), `packages/wallet-bridge/README.md` (one sentence on the limit).
+
+**Alternative not taken**: reservations (limits summing to at most 128). It guarantees an app its limit, but needs a rule for what other apps' earlier use does to a reservation; the owner's text promises no guarantee.
+
+## Security & Adversarial Considerations
+
+**Threat**: a dApp (a connected origin, or a page that never connected) wants a higher limit for itself or another origin. Its capabilities: every dispatcher method with any arguments, `requestCapabilities` with any capability object, any content-script envelope, any window the wallet opens for it, scripting its own page, and asking the person.
+
+| Path the app tries | Why it fails | Test |
+|---|---|---|
+| A dispatcher method (`registerContract`, `registerSender`, `batch`, …) | `assertKnownMethod` admits the twenty; `admit` is the only writer they reach, and it never writes `shares` | T3, T9 |
+| `requestCapabilities` naming a registrations capability | Capabilities persist into the session row only (`applyCapabilityDecision`); nothing in the check reads them | T9 |
+| A message to `DappSessionService`'s port | The content script fails `isTrustedInternalSender` (F7) | `sender-auth.test.ts` |
+| A window the wallet opens for it | Routes are the wallet's; no window calls `setRegistrationShare`; a scan pins its one caller | T10 |
+| Loading or framing Settings; a cross-extension message | No web-accessible page, no `externally_connectable` | T11 |
+| Asking the person to press | Allowed by design: the person decides, after the confirm states the cost | none |
+| Another app's limit | Origin, chain and profile come from the session row, never an argument | T8 |
+
+**Storage writer** (anything that can write `chrome.storage.local`): a sealed row's AAD binds root, key and profile (`sealed-entity-storage.ts:481-484`), so a limit cannot move between profiles; a planted plaintext `shares` or `keyed` never reads and is never sealed (T6); a forged value is clamped (T7). Existing limits, unchanged and not mitigated here: replaying an older sealed row at the same key restores older counts and limits (AES-GCM proves origin, not freshness), and deleting the row reads as no counts (`registration-allowance.ts:125-131`). Both need a writer the wallet does not defend against; a freshness store would be a new lifecycle out of proportion.
+**Leak to dApps**: the wire shape does not change. An app learns its own limit by counting successes, and a higher limit gives it more room to probe the shared total; that inference exists today, since reg-refusal-1 answers both limits alike. Nothing new is logged at `warn` or above; no origin is logged.
+**Concurrency**: `admit` and `setShare` read, merge and write under one lock, so neither loses the other's write (T12). The lock's five-minute force-release (`packages/wallet-core/src/utils/lock.ts:5, 85-89`) is an existing bound, unchanged.
+
+## Phases
+
+**Phase 1, storage and service** (after the owner's picks and after reg-refusal-1 merges). Tests, in `registration-allowance.test.ts` unless named:
+- T1. A raised limit (64, or 128 under design C): admits pass up to it and the next refuses; control: a row without `shares`, the 33rd refuses.
+- T2. Two apps at limit 128: the total still refuses at 128.
+- T3. `admit` leaves `shares` byte-equal.
+- T4. `setShare` refuses each class (below 32, above 128, not an integer, not a value of the picked design) and writes nothing; 32 deletes the key; lowering below `used` refuses the next admit.
+- T5. `clearChain` and `purgeProfile` remove the limits.
+- T6. A plaintext row's `shares` and `keyed` read as absent; a plaintext row that gains `shares` after the seal pass first read it is still skipped (`sealed-entity-storage` test); control: a sealed row's read.
+- T7. Stored 500 acts as 128, stored 1 as 32, an origin named `toString` as 32.
+- T8 (`service.test.ts`). The write lands on the session's own origin and chain only; an unknown id, an expired session, a locked wallet, another profile's session, a missing `url` and a non-integer `chainId` each refuse; a deletion that overtakes the write leaves no row.
+- T9 (`execution/register-counts.composition.test.ts`, real dispatcher, execution and session services, recording PXE). At 32 used, every dApp method and a crafted capability leave the limit unchanged and the 33rd keyed call refused; after the person raises it to the picked design's next value, it passes.
+- T10 (scan). `setRegistrationShare` has one production caller, `connected-apps/[id].vue`.
+- T11 (`src/manifest.test.ts`). `externally_connectable` is undefined.
+- T12. `admit` and `setShare` racing, in both orders, keep both writes.
+
+Validation gate: `bun run lint`, `bun run typecheck:all`, `bun run test`, `bun run test:all`, the storage snapshot test green with the new stamp. Pass: exit 0; each new test red without its change, proved once on the base, except T11, which pins a property already true.
+
+**Phase 2, the control.** The picked designs, copy verbatim, the drawn `data-testid`s, the confirm, `[id].test.ts` cases (render, raise through the confirm, lower, the O2 and O5 states, a refused write in `txt-danger` text), the glossary entry if O4 is A. Validation gate: Phase 1's commands; `bun run --cwd apps/extension build-storybook` if an import moved; the network spec that opens the page, `tests/e2e/network/connect-verify-mismatch.test.ts`, and the smoke specs that open the Connected apps list, `apps/extension/tests/e2e/{type-roles,update-replay}.test.ts`, on Chrome; on Firefox too if the design adds a radio group (focus). Screenshots in the PR. No e2e scenario is added: T9 proves the path at the composition layer.
+
+## Post-implementation and delivery
+
+Per `implementations-plan/README.md` § Post-implementation standard at 7f5d8a937, bounded work: one Codex and one Gemini pass over this plan and the diff, then targeted verification. One arc, one PR to `dev`; `Closes #2083` only if reg-refusal-1 did not; #2076 is the owner's to close. Rebasing on reg-refusal-1 re-stamps storage after its stamp (lessons.md, "Two branches append storage stamp N").
+
+`/goal`: Build reg-share-1 as plan.md and the owner's picks in OWNER-ASKS.md say, Phase 1 then Phase 2, each gate green.
+`/loop`: Check the PR's five required checks; on red, diagnose at the cause; on green, stop.
+
+## Audit verdicts
+
+Plan audit, 2026-12-18: Codex (`gpt-6.1-sol`, high) **approve with changes**; Gemini (`neon`, high) **approve with changes**. Both found no dApp path to the setter. Adopted, each checked against the tree:
+- Lowering copy was false below the lower limit; "Allow 32 more" promised room the total may lack; the reset is never on demand and never on Mainnet; the cost ratios lacked their baseline (both). OWNER-ASKS copy rewritten; network use added to the confirm; O5 added.
+- The legacy seal's skip judged an earlier read, so a planted plaintext row could be sealed (both; needs a storage writer racing unlock). The skip now judges the candidate text (T6).
+- The setter lacked the execution fence, profile binding and `ensureInitialized` (both, demonstrated by trace). Now mirrors `setEverySite` (T8).
+- `shares[origin]` without `Object.hasOwn` reads an inherited key; session `url` and `chainId` are loosely typed (Gemini). Guarded (T7, T8).
+- The build must wait for every ask; `UI impact` line; T9's file; the e2e specs; glossary tests; `externally_connectable` unpinned; F2, F4, F5, F6 corrected; network deletion recorded (both).
+- Absolute value, not a step (Gemini); a two-order race test (Codex). Adopted (T12).
+
+Rejected or limited: Codex's measured seconds in the copy (the measurement report calls absolute times host-dependent; ratios with their baseline stay); Codex's serialising the session read through the write with the session lock (under O3 A the race ends where a disconnect ends anyway); a freshness store against row replay (recorded as an existing limit).
+
+Verification round (each leg resumed once): Codex **approve with changes**; Gemini **approve**. Adopted: the limit's read guards a row without `shares` (Codex: `Object.hasOwn(undefined, …)` throws); T1, T4 and T9 follow the picked design's values, and T11 is exempt from red-on-base (Codex); "Each one adds work" became "Registrations can add work", since two apps registering one keyed address count twice and add one account (Codex, `pxe.ts:923-927`); the reset is offered for any stale non-Mainnet network, so the copy's reset note and its "That work stays until" sentence were rewritten (Codex); the e2e specs, the setter's return, the confirm without `irreversible` and the lock path (Gemini); "Deleting this network", the settings label (Gemini).
