@@ -54,6 +54,7 @@ destination the user chooses (the node) or installs (the local prover) is still 
 | Public proving parameters | Browser cache | Downloaded, never uploaded | `crs.aztec-cdn.foundation`, fallback `crs.aztec-labs.com` (§ 5.9) |
 | Token prices | Extension local storage (cache) | A request naming the tokens, no address | CoinGecko, unless fiat display is off (§ 5.2) |
 | Token list (default tokens, their price ids) | Extension local storage, device-wide, outside every backup | Downloaded, never uploaded; the request carries no address, cookie or referrer | `tokens.nulo.sh`, once the Terms are accepted, then about every six hours, and when the user asks in Settings → Tokens (§ 5.11) |
+| Contract files the token list names | The browser's origin-private file system, shared by every profile; the device's copy is in no backup, a copy a profile registered travels in its full backup like other contract code | Downloaded, never uploaded; every wallet of one version requests the same files | `tokens.nulo.sh`, each file the wallet does not hold, after a list naming it arrives (§ 5.11) |
 | Contacts (name, address), profile names | Extension local storage, `wallet/services/contact/spec.ts:11-19` | Only when the user exports contacts, a backup file or an account file, whose file name carries the profile name, and, for a passkey profile, in its passkey label (the row above) | The file the user saves (`downloads`) |
 | Connected-app origins, names, icons, URLs, grants | Extension local storage, `wallet/services/dapp-session/spec.ts:47-70` | Only an app's name, which each transaction it sent records, in a backup file the user exports; app names and origins can also appear in diagnostic logs the user exports | The file the user saves (`downloads`) |
 | Diagnostic logs | Memory; session storage with Developer Mode on | Only when the user exports them | The file the user saves |
@@ -72,8 +73,9 @@ has no server; this is its only persistent store.
 
 #### `unlimitedStorage`
 
-Private execution state (notes, proving state, synced chain data) lives in the browser's origin
-private file system and grows with use; the default quota would evict it.
+Private execution state (notes, proving state, synced chain data) and the contract files the token
+list names live in the browser's origin private file system; the first grows with use, and the
+default quota would evict both.
 
 #### `alarms`
 
@@ -148,9 +150,12 @@ match them.
 - **Single purpose:** the statement above.
 - **Permission justifications:** the sentences above, one per permission.
 - **Remote code:** *No, I am not using remote code.* Justification: "The package bundles all of its
-  code. Applications send contract artifacts as data; a bundled WASM virtual machine interprets them
-  under a `script-src 'self' 'wasm-unsafe-eval'` policy, with no `eval`, no script injection and no
-  fetched code. Details: `store/remote-code.md` in the repository."
+  JavaScript and WebAssembly; none is fetched. Contract bytecode (ACIR and Brillig) arrives as data,
+  from applications the user connects and from the signed token list, which names each contract file
+  by SHA-256 under the list's own signature. A bundled WASM virtual machine interprets it under a
+  `script-src 'self' 'wasm-unsafe-eval'` policy, with no `eval` and no script injection. Bytecode the
+  list names runs without a user action when the wallet reads a listed token. Details:
+  `store/remote-code.md` in the repository."
 - **Data usage** (ticked; Google requires disclosure even for data processed or stored locally):
   - *Financial and payment information* — balances, transactions.
   - *Authentication information* — passwords and keys (local, encrypted); the passkey label handed
@@ -254,16 +259,15 @@ Modifications to third-party code, stated exactly:
   and `file_map` blanked (`vite.config.ts:94`, `scripts/strip-artifact-debug-info.ts`); this removes
   the embedded Noir sources and changes no bytecode.
 
-Linter warnings and their origin: `innerHTML` is assigned by Vue's runtime (`insertStaticContent`).
-`Function` and `eval` appear in zod's eval-capability probe, msgpackr's record decoder and
-get-intrinsic's constructor probe, each inside try/catch with a non-evaluating fallback, and in
-get-intrinsic's intrinsics table, which references `eval` without calling it; the extension CSP forbids
-evaluating strings, so none of them evaluates one. `UNSUPPORTED_API` is `chrome.offscreen` and
-`chrome.sidePanel`, both feature-gated and never called on Firefox.
+Linter warnings (`innerHTML`, `Function` and `eval`, `UNSUPPORTED_API`) and their origin:
+`apps/extension/store/SOURCE-BUILD.md` § Linter warnings.
 
-Remote code: the package loads no code from the network. Applications send contract artifacts
-(ACIR and Brillig bytecode with an ABI) as data over the wallet-sdk channel; a bundled WASM virtual
-machine interprets them and can reach nothing outside the wallet's own oracle callbacks. The token
-list from tokens.nulo.sh is signed data, verified before use. Full account:
+Remote code: the package loads no JavaScript or WebAssembly from the network. Applications send
+contract artifacts (ACIR and Brillig bytecode with an ABI) as data over the wallet-sdk channel; a
+bundled WASM virtual machine interprets them and can reach nothing outside the wallet's own oracle
+callbacks. The token list from tokens.nulo.sh is signed data, verified before use. Under the same
+signature it may name contract files by SHA-256; the wallet downloads each from tokens.nulo.sh, keeps
+it only if its size, digest and class id match, and the same bundled virtual machine interprets it,
+also without a user action when the wallet reads a listed token's balance. Full account:
 `apps/extension/store/remote-code.md`.
 <!-- reviewer-notes:end -->

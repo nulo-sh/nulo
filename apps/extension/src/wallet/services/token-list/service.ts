@@ -178,13 +178,25 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	}
 
 	public async getListedClasses(): Promise<ListedClassSet | null> {
-		return this.listedClassSet()
+		return this.listedClassSet((await this.legal.getStatus()) === "current")
 	}
 
-	private listedClassSet(): ListedClassSet | null {
+	/** Without current Terms the host gets only the classes this device already verified, so it
+	 *  downloads nothing new, yet still reads the tokens it holds. */
+	private listedClassSet(termsCurrent: boolean): ListedClassSet | null {
 		const snapshot = this.snapshot
 		if (!snapshot || !this.baseUrl) return null
-		return { baseUrl: this.baseUrl, classes: this.classes.map((entry) => listedEntry(entry, snapshot.keyId)) }
+		const classes = termsCurrent ? this.classes : this.classes.filter((entry) => this.record.classes[entry.classId])
+		return { baseUrl: this.baseUrl, classes: classes.map((entry) => listedEntry(entry, snapshot.keyId)) }
+	}
+
+	/** The set is read after the status, so overlapping pushes each send the latest one. */
+	private pushListed(): void {
+		const push = this.pushListedClasses
+		if (!push) return
+		this.getListedClasses()
+			.then((set) => (set ? push(set) : undefined))
+			.catch((error: unknown) => this.log(LogLevel.Debug, "listed classes not pushed", { error }))
 	}
 
 	/** A newly recorded class's tokens join the entries at once, as a list change. */
@@ -207,9 +219,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		this.snapshot = snapshot
 		this.classes = classes
 		this.onListChanged.invoke(snapshot)
-		const set = this.listedClassSet()
-		if (set && this.pushListedClasses)
-			this.pushListedClasses(set).catch((error: unknown) => this.log(LogLevel.Debug, "listed classes not pushed", { error }))
+		this.pushListed()
 	}
 
 	/** The kept list, read synchronously by the seeder, the price map and the connect window. */
@@ -237,6 +247,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	}
 
 	private readonly onAcceptanceChanged = (status: LegalStatus): void => {
+		this.pushListed()
 		if (status === "current") void this.refresh()
 	}
 
