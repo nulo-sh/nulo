@@ -4,8 +4,8 @@
  * the TOFU pins below, because seeding is zero-interaction (no preview popup for the user to inspect).
  *
  * - `expectedClassId`: the load-bearing pin. The artifact and every FnImpl derive from the class,
- *   so a hostile RPC cannot swap in a different contract implementation; the list admits only
- *   bundled classes.
+ *   so a hostile RPC cannot swap in a different contract implementation; the list admits a bundled
+ *   class, or a listed one whose file this device verified.
  * - `expectedSymbol`: the chain's symbol. Chain metadata disagreeing with the pin means the token
  *   is not silently seeded.
  * - `expectedDecimals`: the chain's decimals. Every amount the row shows and every send scales by

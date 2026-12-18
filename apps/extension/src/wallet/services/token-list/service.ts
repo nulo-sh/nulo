@@ -117,6 +117,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	private readonly recordStorage: ValueStorage<ListedClassesRecord>
 	private readonly pushListedClasses?: (set: ListedClassSet) => Promise<void>
 	private record: ListedClassesRecord = { classes: {} }
+	private list: VerifiedTokenList | undefined
 	private classes: readonly ListedClass[] = []
 	private baseUrl: string | undefined
 	// Serializes the record's read-modify-write across concurrent reports.
@@ -150,6 +151,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		this.legal.onAcceptanceChanged.add(this.onAcceptanceChanged)
 		await this.loadRecord()
 		const held = await this.loadStored()
+		this.list = held?.list
 		this.snapshot = held?.snapshot
 		this.classes = held?.classes ?? []
 		this.booted = this.refreshIfDue().catch((error) => this.log(LogLevel.Warn, "token list boot failed", { error }))
@@ -185,6 +187,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		return { baseUrl: this.baseUrl, classes: this.classes.map((entry) => listedEntry(entry, snapshot.keyId)) }
 	}
 
+	/** A newly recorded class's tokens join the entries at once, as a list change. */
 	public reportListedClass(verified: VerifiedListedClass): Promise<boolean> {
 		const report = this.recording.then(async () => {
 			const snapshot = this.snapshot
@@ -192,13 +195,15 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 			if (!next) return false
 			await this.recordStorage.set(next)
 			this.record = next
+			if (this.list) this.adopt(this.held(this.list))
 			return true
 		})
 		this.recording = report.catch(() => {})
 		return report
 	}
 
-	private adopt({ snapshot, classes }: HeldTokenList): void {
+	private adopt({ list, snapshot, classes }: HeldTokenList): void {
+		this.list = list
 		this.snapshot = snapshot
 		this.classes = classes
 		this.onListChanged.invoke(snapshot)
@@ -362,22 +367,22 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	}
 }
 
-/** The entries of the bundled classes, and the listed classes the record admits. A listed class's
- *  tokens join the entries once its file is verified on this device. */
-function toSnapshot(
-	{ sequence, keyId, entries, flagged, priceFeeds, classes }: VerifiedTokenList,
-	record: ListedClassesRecord,
-): HeldTokenList {
-	const bundled = entries.filter((entry) => BUNDLED_TOKEN_CLASS_IDS.includes(entry.classId))
-	const priced = new Set(bundled.flatMap((entry) => (entry.priceId === undefined ? [] : [entry.priceId])))
+/** The entries of the bundled classes and of the admitted classes the record holds, which this device
+ *  verified: no token of a listed class is kept before its file is. */
+function toSnapshot(list: VerifiedTokenList, record: ListedClassesRecord): HeldTokenList {
+	const { sequence, keyId, entries, flagged, priceFeeds } = list
+	const classes = admittedClasses(list.classes, record)
+	const verified = new Set(classes.flatMap((entry) => (record.classes[entry.classId] ? [entry.classId] : [])))
+	const kept = entries.filter((entry) => BUNDLED_TOKEN_CLASS_IDS.includes(entry.classId) || verified.has(entry.classId))
+	const priced = new Set(kept.flatMap((entry) => (entry.priceId === undefined ? [] : [entry.priceId])))
 	const snapshot = {
 		sequence,
 		keyId,
-		entries: bundled,
+		entries: kept,
 		flagged,
 		priceFeeds: Object.fromEntries(Object.entries(priceFeeds).filter(([id]) => priced.has(id))),
 	}
-	return { snapshot, classes: admittedClasses(classes, record) }
+	return { list, snapshot, classes }
 }
 
 /** Contract files sit beside the list: `<origin>/v1/artifacts/` for `<origin>/v1/list.json`. */

@@ -288,7 +288,7 @@ describe("TokenListService listed classes", () => {
 	})
 	const pair = (sha256: string, keyId = "nulo-ci-1") => ({ classId: CLASS, sha256, bytes: 1000, keyId })
 
-	test("pushes the class to the host with its served path, and records only the file the host verified", async () => {
+	test("pushes the class to the host with its served path, records only the file the host verified, and only then keeps its token", async () => {
 		const { pinned, sign } = await signer()
 		const h = await makeHarness({
 			keys: [pinned],
@@ -296,11 +296,18 @@ describe("TokenListService listed classes", () => {
 			accepted: true,
 		})
 		const set = { baseUrl: "https://tokens.example/v1/artifacts/", classes: [{ ...pair("ab".repeat(32)), oracleMajor: 33 }] }
+		const symbols = () => h.service.getSnapshot()?.entries.map((e) => e.symbol)
+		const changes: string[][] = []
+		h.service.onListChanged.add((list) => changes.push(list.entries.map((e) => e.symbol)))
 		expect(h.pushed).toEqual([set])
 		expect(await h.service.getListedClasses()).toEqual(set)
+		expect(symbols()).toEqual(["USDC"])
 		expect(await h.service.reportListedClass(pair("ef".repeat(32)))).toBe(false)
 		expect(await h.service.reportListedClass(pair("ab".repeat(32), "nulo-recovery-1"))).toBe(false)
+		expect(changes).toEqual([])
 		expect(await h.service.reportListedClass(pair("ab".repeat(32)))).toBe(true)
+		expect(symbols()).toEqual(["USDC", "NEW"])
+		expect(changes).toEqual([["USDC", "NEW"]])
 		const record = (await h.api.storage.local.get("nulo:core:listed-classes"))["nulo:core:listed-classes"]
 		expect(JSON.parse(record as string)).toEqual({ classes: { [CLASS]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "nulo-ci-1" } } })
 	})

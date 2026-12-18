@@ -770,7 +770,7 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 		checkpointHash: string,
 	): Promise<PublicTokenClassStatus> {
 		return this.withPxeRead("getPublicTokenClassStatus", network, (_pxe, node) =>
-			resolveTokenClassStatus(node, contract, checkpointHash, this.logPublicEvent),
+			resolveTokenClassStatus(node, contract, checkpointHash, this.logPublicEvent, this.listed),
 		)
 	}
 

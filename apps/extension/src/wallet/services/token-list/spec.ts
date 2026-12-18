@@ -1,5 +1,5 @@
 import type { ListedClassSet, VerifiedListedClass } from "@nulo/aztec-runtime/listed-artifacts"
-import type { ListedClass, PinnedKey, PriceFeeds, TokenListEntry, TokenListPair } from "@nulo/token-list"
+import type { ListedClass, PinnedKey, PriceFeeds, TokenListEntry, TokenListPair, VerifiedTokenList } from "@nulo/token-list"
 
 export const TOKEN_LIST_SERVICE_NAME = "token-list"
 
@@ -15,8 +15,9 @@ const HOUR_MS = 3_600_000
  *  step repeats. */
 export const FAILURE_BACKOFF_MS: readonly number[] = [5 * 60_000, 30 * 60_000, 2 * HOUR_MS, 6 * HOUR_MS, 24 * HOUR_MS]
 
-/** The verified list the wallet acts on: the bundled-class entries, at most 16 per chain, every
- *  flagged pair, which is never an entry, and the feed of each price id an entry keeps. */
+/** The verified list the wallet acts on: the entries of the bundled classes and of the listed classes
+ *  verified on this device, at most 16 per chain, every flagged pair, which is never an entry, and the
+ *  feed of each price id an entry keeps. */
 export type TokenListSnapshot = {
 	sequence: number
 	keyId: string
@@ -25,8 +26,8 @@ export type TokenListSnapshot = {
 	priceFeeds: PriceFeeds
 }
 
-/** A verified list and the listed classes the device's record admits from it. */
-export type HeldTokenList = { snapshot: TokenListSnapshot; classes: readonly ListedClass[] }
+/** A verified list, what the wallet acts on from it, and the listed classes the device's record admits. */
+export type HeldTokenList = { list: VerifiedTokenList; snapshot: TokenListSnapshot; classes: readonly ListedClass[] }
 
 export type TokenListSource = { url: string; keys: readonly PinnedKey[] }
 
