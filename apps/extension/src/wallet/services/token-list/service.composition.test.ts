@@ -79,7 +79,13 @@ function scriptedFetch(answers: Served[]) {
 	return { fetchFn, calls }
 }
 
-async function makeHarness(opts: { keys: PinnedKey[]; answers?: Served[]; api?: FakeBrowserApi; accepted?: boolean }) {
+async function makeHarness(opts: {
+	keys: PinnedKey[]
+	answers?: Served[]
+	api?: FakeBrowserApi
+	accepted?: boolean
+	push?: (set: ListedClassSet) => Promise<void>
+}) {
 	const pushed: ListedClassSet[] = []
 	const api = opts.api ?? new FakeBrowserApi()
 	if (!opts.api) api.reset()
@@ -97,7 +103,10 @@ async function makeHarness(opts: { keys: PinnedKey[]; answers?: Served[]; api?: 
 		fetchFn: net.fetchFn,
 		now: () => clock.now,
 		random: () => 0.5,
-		pushListedClasses: async (set) => void pushed.push(set),
+		pushListedClasses: async (set) => {
+			pushed.push(set)
+			await opts.push?.(set)
+		},
 	})
 	const changes: TokenListSnapshot[] = []
 	service.onListChanged.add((snapshot) => changes.push(snapshot))
@@ -315,6 +324,29 @@ describe("TokenListService listed classes", () => {
 		expect(changes).toEqual([["USDC", "NEW"]])
 		const record = (await h.api.storage.local.get("nulo:core:listed-classes"))["nulo:core:listed-classes"]
 		expect(JSON.parse(record as string)).toEqual({ classes: { [CLASS]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "nulo-ci-1" } } })
+	})
+
+	test("listedPushed settles only once the host took the set last pushed", async () => {
+		const { pinned, sign } = await signer()
+		let land!: () => void
+		const landed = new Promise<void>((resolve) => {
+			land = resolve
+		})
+		const h = await makeHarness({
+			keys: [pinned],
+			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
+			accepted: true,
+			push: () => landed,
+		})
+		let settled = false
+		void h.service.listedPushed().then(() => {
+			settled = true
+		})
+		await new Promise((resolve) => setTimeout(resolve, 20))
+		expect(h.pushed.length).toBeGreaterThan(0)
+		expect(settled).toBe(false)
+		land()
+		await vi.waitFor(() => expect(settled).toBe(true))
 	})
 
 	test("without current Terms the host is told to download nothing, and to download once they are accepted", async () => {

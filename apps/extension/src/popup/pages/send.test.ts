@@ -73,6 +73,7 @@ vi.mock("@/wallet/services/token/client", () => ({
 			onTokenAdded: liveBus(),
 			onTokenUpdated: liveBus(),
 			onTokenDeleted: liveBus(),
+			onSeedStatusChanged: liveBus(),
 			getTokens: mocks.getTokens,
 			getSignedListedClasses: mocks.getSignedListedClasses,
 		}
