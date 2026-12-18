@@ -108,6 +108,17 @@ Validation gate: `bun run lint`, `bun run typecheck:all`, `bun run test`, `bun r
 
 **Phase 2, the control** (after the O1a, O1b and O2r picks). Design B, the picked copy verbatim, the picked indicator with what round 2's review fixed (D1: a `Meter` in `@nulo/design` with `aria-valuenow` clamped to the limit, generated label ids and a polite status; D3: the Banner glyph hidden and the status region kept mounted, empty-hidden as `PublishLine.vue` does), the drawn `data-testid`s, the confirm, `[id].test.ts` cases (render, raise through the confirm, lower, the O2 and O5 states, a refused write in `txt-danger` text), the glossary entry. Validation gate: Phase 1's commands; `bun run --cwd apps/extension build-storybook` if an import moved; the network spec that opens the page, `tests/e2e/network/connect-verify-mismatch.test.ts`, and the smoke specs that open the Connected apps list, `apps/extension/tests/e2e/{type-roles,update-replay}.test.ts`, on Chrome; on Firefox too if the O2 pick adds a focusable element (focus). Screenshots in the PR. No e2e scenario is added: T9 proves the path at the composition layer.
 
+## Build record (2026-12-18, on dev @ 2db1fd376, after #2085)
+
+Deviations from the text above, each decided on the stronger argument:
+- B1. The two limits and `REGISTRATION_LIMITS` live in `dapp-session/spec.ts` (re-exported by `registration-allowance.ts`), so the page reads them without the service module.
+- B2. A refused write shows the page's existing failure toast, "Couldn't save this setting", which its other setter already uses; no copy was drawn for a `txt-danger` line, and a new line would be new copy.
+- B3. The legacy-seal fix is as planned: `sealLegacy`'s `skip` receives `(naturalId, text)`, the text the commit seals. Demonstrated on the #2085 base: a `keyed` list planted after the pass's first read was sealed; with the fix it stays plaintext and unread (a temporary test, run against both).
+- B4. T9 sends every `WalletSchema` method (the patched schema, so the four Nulo methods too) twice with a crafted argument, plus `requestCapabilities` and a `batch`; the limit stays absent and the 33rd call refused until the person raises it.
+- B5. `Meter` derives its glyph and danger tone from `value`, `max` and `blocked`; the status word and the screen reader's reading come from the page's pure `registrationMeters`, which also builds the two undrawn states (an app over its limit; a network with less room than the app).
+- Accessibility calls under the owner's 2026-10-19 delegation: the raise and the set-back are native buttons; a disabled raise leaves the Tab order and its caption says why; each bar is `role="meter"` named by its label's generated id, `aria-valuenow` clamped to the limit, with `aria-valuetext`; each status word is a polite `role="status"` region kept mounted; glyphs are `aria-hidden`; the confirm keeps its button as the only keyboard path.
+- Storage: stamp 9, additive, golden `dappRegistrations.shares`, on dev @ 2db1fd376.
+
 ## Post-implementation and delivery
 
 Per `implementations-plan/README.md` § Post-implementation standard at 7f5d8a937, bounded work: one Codex and one Gemini pass over this plan and the diff, then targeted verification. One arc, one PR to `dev`; `Closes #2083` only if reg-refusal-1 did not; #2076 is the owner's to close. Rebasing on reg-refusal-1 re-stamps storage after its stamp (lessons.md, "Two branches append storage stamp N").
