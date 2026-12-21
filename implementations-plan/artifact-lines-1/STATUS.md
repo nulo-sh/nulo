@@ -35,3 +35,4 @@
 - 2026-12-21T16:37:08Z phase 5b review converged (round 3: codex approve, gemini approve); fixes 083b30da1, b78ebd407, 800ed952f; smoke type-roles and token-list on Chrome, type-roles on Firefox green
 - 2026-12-21T16:55:22Z stack synced onto dev 9cacfc207 (#2094, #2103); listed-class stamp re-cut as 10, journal stage as 11; gate G green (lint, typecheck:all, test:all)
 - 2026-12-21T17:35:10Z CI green on #2088, #2089, #2095 and #2105 at their synced tips (five required checks each); #2088's unit shard reran once for a wallet-crypto KDF test that timed out under load, a package this stack leaves alone
+- 2026-12-21T22:04:22Z stack synced onto dev c5fdf9ed7 (#2092, #2104, #2106, #2107); listed-class stamp 11, journal stage 12; gate G and the affected specs green on both browsers; the owner kept the AMO notes' move; O16 (undrawn pending-row states) open

@@ -105,7 +105,7 @@ and Arc 6, which the owner signed, accepted or chose in full and which are not c
 | PrivateFPC (`private-fee-juice` `target/`) | address `0x0516…6915` (class `0x2288…`, salt 1, deployer zero) | Private Fee Juice credit, unleashed's bridge, stored PrivateFpc rows, the fee window | the package keeps the bytes (D19) | `held-artifacts.test.ts`, `protocol-fpcs.test.ts`, canary | **package-held, pinned** ✓ |
 | aztec-standards Token (`artifacts/target/token_contract-Token.json`) | class `0x2ff0…ea9f`; Transfer event | all seven listed tokens, user-added tokens, public-transfer scanning, the Send check | held at 6.0.0 | `held-artifacts.test.ts`, `token-list-pins.test.ts` | **compiled in, held** ✓ |
 | Later token classes | their class ids | tokens deployed from later standards releases | not supported unless a dApp registers the artifact | none | **list-delivered** (Arcs 3–4) |
-| SponsoredFPC (`noir-contracts.js`, salt 0) | `0x2d8fff…69d3` on Testnet | sponsored fees, stored sponsor rows | moves at 6.1.0 | `protocol-fpcs.test.ts` | decide at the bump |
+| SponsoredFPC (`noir-contracts.js`, salt 0) | `0x2d8fff…69d3` on Testnet | sponsored fees, stored sponsor rows | nothing moves | `protocol-fpcs.test.ts`, `frozen-samples.test.ts` | frozen at 6.0.0 on `dev` (#2104, plan `aztec-6-2`) |
 | Protocol and standard contracts | protocol and preloaded classes | the network, authwits, entrypoint | unchanged 6.0.0 → 6.1.0 | rollupVersion probe, `pxe-provided.test.ts`, canaries | follow the line |
 | Sample Token, NFT, FPC (`noir-contracts.js`) | sample classes | dApps that skip registration; note labels | every class moves at 6.1.0 | Arc 6's pins | **frozen at 6.0.0, each later line's beside them** (O3 B, Arc 6 after O15) |
 
@@ -528,7 +528,7 @@ order (the accessibility delegation).
   REMOVE; the toast "Token added. Its contract is still downloading."; a listed token whose download
   failed says the picked text with RETRY; Home's total waits for a listed row's file (06 A).
 - Built: the add is kept as a journal row of a new stage, `awaiting_contract` (sealed, in no backup,
-  removed by a network reset or deletion and a profile deletion; additive stamp 11), finished by the
+  removed by a network reset or deletion and a profile deletion; one additive stamp), finished by the
   token service once its class verifies, claimed by stage so a removal and a finish cannot both win.
 - Gate: as 5a, plus the smoke specs of Home and Holdings and the network `listed-class` spec.
 
@@ -790,7 +790,7 @@ latest 6.1.0 (2026-11-24); `aztec-standards` latest 6.0.0; revision 3's code fac
 | D31 | **O14, the owner** (page 220, items 1–6, signed 2026-12-18 16:41Z, no notes): 01 B, a pending row at once; 02 A, kept as a sealed journal row; 03 A and 04 A, the texts; 05 A, moot under B; 06 A, Home's total waits | owner | 01 A (the add waits in place) and C (a failed row disappears); 02's other stores; 06 B (the total leaves the row out) | the owner's signature on page 220 |
 | D32 | **O15, the owner** (page 220, item 7 B, same signature): the three sample contracts follow each Aztec release; Arc 6 and D29 withdrawn, D28 reversed | owner | 07 A (keep the freeze); C (freeze and keep the 6.0.0 Testnet sponsor) | "Let the samples follow each Aztec release after all. Nothing enters the repository's history." |
 
-Nothing on this plan awaits the owner.
+One ask awaits the owner: O16, the pending row's states page 220 did not draw (`OWNER-ASKS.md`).
 
 ## Audit verdicts
 

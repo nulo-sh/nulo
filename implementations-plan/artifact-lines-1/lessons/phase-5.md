@@ -61,7 +61,7 @@ under B), 06 A, 07 B (D31, D32).
   class id the network named; only `token_import` from `popup` with a field-address contract may open
   in it, and the reaper skips it. `ParkedAdds` finishes a row once its class verifies: it parses first,
   then claims `awaiting_contract → simulating` with `transitionIfStage`, so a removal and a finish
-  cannot both win. The stage is the additive stamp 10, golden `journal.awaitingContract`.
+  cannot both win. The stage is one additive stamp, golden `journal.awaitingContract`.
 - **Triggers**: a list change, a listed state change (the host's `changed`) and the active profile
   changing. Not the unlock hook: `unlock-conversions.scan.test.ts` refuses a new callee there, and
   `onActiveProfileChanged` fires at the same moment.
@@ -116,3 +116,21 @@ under B), 06 A, 07 B (D31, D32).
 - `listed-class.test.ts` in CI: 26.3 s → 40.8 s on Chrome, 34.6 s → 41.6 s on Firefox (#2095 →
   #2105). Suite envelopes moved with queueing (both PRs pushed at once); the longest job moved by at
   most 43 s. The table is in #2105's body.
+
+## Sync onto dev at `c5fdf9ed7` (2026-12-21, after #2092, #2104, #2106 and #2107)
+
+- **#2092 appended stamp 10**, so this stack's two are now 11 (the listed-class record, `-wallet`) and
+  12 (the journal's `awaiting_contract` stage, `-loading`): dev's three files taken whole, this stack's
+  goldens put back verbatim under the new numbers, each stamp and its pin from the generator with the
+  original reason. Dev's stamps, pins and goldens are untouched.
+- **A clean rebase is not a correct one.** The journal's stamp commit applied with no conflict, keeping
+  the golden's old stamp number and a pin of the old chain. After every rebase onto a new dev stamp,
+  regenerate each stamp above it, conflict or not. This record names no stamp number outside the sync
+  notes, since each sync moves it.
+- `@nulo/aztec-runtime`'s exports conflicted twice with #2104's `./frozen-samples`; both kept. Every
+  other commit is unchanged (`git range-diff`), and `remote-code.md`'s citations of this stack's files
+  still hold.
+- **Gates on the synced tip**: G green (lint, `typecheck:all`, every workspace's tests, the stored-shape
+  tests among them); smoke type-roles, token-list, send-keyboard and send-picker-add on Chrome, type-roles
+  on Firefox; network `listed-class` on both browsers, `contracts-register` and `data-registerSender` on
+  Chrome, against a private Aztec 6.0.0 install.

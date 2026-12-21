@@ -114,8 +114,8 @@ is added. The stripped artifact's round trip is bounded by the transport measure
 - **The plan missed AMO's cap.** The signed Firefox sentences take the reviewer notes from 2,975 to 3,286
   code points; AMO takes 3,000 (`store-listing.test.ts`). The linter-warnings paragraph moved, verbatim,
   to `SOURCE-BUILD.md` § Linter warnings (inside the source archive the reviewer rebuilds), and the notes
-  keep a one-line pointer naming the three warnings: 2,880. Which text gives way is the owner's call
-  before the next AMO submission; nothing was submitted.
+  keep a one-line pointer naming the three warnings: 2,880. Nothing was submitted. The owner, 2026-12-21:
+  "Keep the move (Recommended)".
 - Two texts the plan did not list also said the list carries no code and were corrected so none
   contradicts another: `SECURITY.md` § Token list signing (the bounds bullet, and the approver's digest,
   which covers the class entries since Arc 3) and `remote-code.md` § What this bears on (the § 13 quote).
