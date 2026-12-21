@@ -104,7 +104,12 @@ export function grantsAfterAllow(held: readonly Capability[], delta: readonly Ca
 /** The new rows, then the held ones, each in the row list's order. */
 export function buildCapabilityItems(params: CapabilityWindowParams): WindowRow[] {
 	const resulting = grantsAfterAllow(params.heldGrants, params.delta)
-	return [...byRowOrder(newRows(params, resulting)), ...byRowOrder(heldRows(params))]
+	const fresh = newRows(params, resulting)
+	// A consent row back among the new rows On, as left, is the held row asking again, so the fold
+	// does not list it twice; one a widening switched Off keeps the held row, which says what it was.
+	const returnedOn = fresh.some((row) => row.entry.key === "authorizations" && row.selected)
+	const held = heldRows(params).filter((row) => !(returnedOn && row.entry.key === "authorizations"))
+	return [...byRowOrder(fresh), ...byRowOrder(held)]
 }
 
 function byRowOrder(rows: WindowRow[]): WindowRow[] {
