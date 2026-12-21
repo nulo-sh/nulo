@@ -125,9 +125,9 @@ const exited = (proc: ChildProcess) =>
 	new Promise<number | null>((resolve) => (proc.exitCode !== null ? resolve(proc.exitCode) : proc.once("exit", resolve)))
 
 /**
- * The first `node` on PATH that is Node with `node:sqlite` and type stripping (Node 24 is): `bun --bun` puts a `node`
- * that runs Bun ahead of it. A unit run without one proves Bun alone; the e2e lanes load the client under Node 24 on
- * every guarded launch.
+ * The first `node` on PATH that is Node with `node:sqlite` and type stripping (Node 24 and 26 are): `bun --bun` puts a
+ * `node` that runs Bun ahead of it. A unit run without one proves Bun alone; the e2e lanes load the client under
+ * setup-aztec's Node 26 on every guarded launch.
  */
 function nodeBinary(): string | undefined {
 	const probe = "require('node:sqlite'); process.exit(process.features.typescript && !process.versions.bun ? 0 : 1)"
