@@ -58,3 +58,8 @@
   another right is new. Codex `approve`; Gemini had approved the first two.
 - Each fix has a test that fails without it. After them: `test:all` green at 92e2104; window tests,
   `typecheck:all` and `lint` green at f6f17f4; `cap-widening` and `cap-request-accounts` (Chrome) green.
+
+## Merging dev again
+
+- #2094 landed stamp 9 first. The merge took dev's snapshot, goldens and pins as they were, and the
+  generator cut this plan's stamp again as 10 from the same goldens and reason; no pin was edited.

@@ -18,7 +18,7 @@ post_implementation_standard: implementations-plan/README.md § Post-implementat
 
 - **Date:** 2026-12-21.
 - **Status:** delivered as stacked draft PRs against `dev`: #2092 (Arc 1: the join, the writer, the
-  ceiling, the answer, stamp 9), #2101 (Arc 2: the window), and this close-out on top; they merge on the
+  ceiling, the answer, stamp 10), #2101 (Arc 2: the window), and this close-out on top; they merge on the
   orchestrator's word. #2083 stays open for its other part, the per-app registration figure; it got a
   comment.
 - **Shipped:** page 218 item 4 with page 221's answers. An approved request joins into what the app
@@ -29,7 +29,7 @@ post_implementation_standard: implementations-plan/README.md § Post-implementat
   `REGISTRATIONS_USED_UP`, told apart by `data.walletErrorCode`, both refusals logged at debug. The
   consent to sign without asking is bound to what was shown (`consentFingerprint`). The window shows
   the join with O1-B's line, O3-A's consent row and O4-A's keyed line; Details lists what the app will
-  hold, held contracts first. Stamp 9 is additive, `names: []`, with two sealed goldens.
+  hold, held contracts first. Stamp 10 is additive, `names: []`, with two sealed goldens, cut after dev's stamp 9 (#2094).
 - **Review:** the plan as § Audit verdicts records; the build as § Audit verdicts (build) records.
 - **Gates:** `lint`, `typecheck:all`, `test:all` and `check:plans` green at the final head; the network
   specs Phase 2 names on Chrome after merging dev, `cap-window` on Firefox, and `cap-widening` and
