@@ -99,7 +99,7 @@ whose class the package bundles, or whose class the list names with a file the w
 (`packages/token-list/src/class-ids.ts:13-19`, `packages/token-list/src/index.ts:71-85`,
 `apps/extension/src/wallet/services/token-list/service.ts:463-467`), and the
 wallet refuses a contract whose class on chain differs from the entry's before it asks the PXE for
-that class's artifact (`apps/extension/src/wallet/services/token/service.ts:984-993`). A list can
+that class's artifact (`apps/extension/src/wallet/services/token/service.ts:1019-1028`). A list can
 also flag a token by network and address, whoever added it, and the wallet then marks that token as
 a scam on its token rows, in the token picker, on its page and on Send
 (`packages/token-list/src/parse.ts:259-262`, `packages/token-list/src/index.ts:58-59`,
@@ -115,7 +115,7 @@ SHA-256 equal the signed entry's and the class id it computes equals the entry's
 virtual machine above interprets it, with the reach § What the bytecode can reach describes. A list
 cannot supply JavaScript, WebAssembly, or a host to call.
 (The download and its checks: `packages/aztec-runtime/src/pxe/listed-artifacts.ts:155-177`,
-`packages/aztec-runtime/src/pxe/listed-artifacts.ts:468`; the base URL:
+`packages/aztec-runtime/src/pxe/listed-artifacts.ts:474`; the base URL:
 `apps/extension/src/wallet/services/token-list/service.ts:480`.)
 
 ## What this bears on
