@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest"
-import { effectiveGrants, enforceScope } from "@nulo/wallet-bridge"
+import { type Capability, enforceScope } from "@nulo/wallet-bridge"
+import { grantsAfterAllow } from "./build-items"
 import { buildDetailsTable, type DetailsRow, listsFunctionNames } from "./details-table"
 
 // Wire-shaped: 0x + 64 hex, each value below the field modulus.
@@ -172,15 +173,33 @@ describe("the Details table", () => {
 
 	test("an address-book request after Allow still lists every contract the app holds", () => {
 		const held = [register([A]), tx([{ contract: FEE_JUICE, function: "claim" }])]
-		const table = buildDetailsTable(effectiveGrants(held, [{ type: "data", addressBook: true }]), KNOWN)
+		const table = buildDetailsTable(grantsAfterAllow(held as Capability[], [{ type: "data", addressBook: true }]), KNOWN)
 		expect(table.known.map((r) => r.name)).toEqual(["Fee Juice"])
 		expect(table.unknown.map((r) => r.address)).toEqual([A])
+	})
+
+	test("after Allow it lists the union: held contracts, the request's, and one row for a contract both name", () => {
+		const held = [tx([{ contract: A, function: "transfer" }]), register([TOKEN])]
+		const delta = [
+			tx([
+				{ contract: A, function: "burn" },
+				{ contract: B, function: "bid" },
+			]),
+			sim([{ contract: FEE_JUICE, function: "claim" }]),
+		]
+		const table = buildDetailsTable(grantsAfterAllow(held as Capability[], delta as Capability[]), KNOWN)
+		expect(table.known).toEqual([
+			row({ address: TOKEN, name: "Test USDC", add: true }),
+			row({ address: FEE_JUICE, name: "Fee Juice", simulate: ["claim"] }),
+		])
+		expect(table.unknown).toEqual([row({ address: A, transact: ["burn", "transfer"] }), row({ address: B, transact: ["bid"] })])
+		expect(table.label).toBe("4 contracts")
 	})
 
 	test("a type whose widening was declined keeps its held contracts listed", () => {
 		// Held grants keep a type with a stored rejection; the echo list drops it, the table must not.
 		const heldTx = tx([{ contract: B, function: "burn_private" }])
-		const table = buildDetailsTable(effectiveGrants([heldTx], [{ type: "data", privateEvents: { contracts: "*" } }]), [])
+		const table = buildDetailsTable(grantsAfterAllow([heldTx as Capability], [{ type: "data", privateEvents: { contracts: "*" } }]), [])
 		expect(table.unknown).toEqual([row({ address: B, transact: ["burn_private"] })])
 	})
 

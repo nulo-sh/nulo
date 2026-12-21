@@ -7,135 +7,39 @@ import { formatCaipAccount, parseCaipAccount } from "./caip"
 import type {
 	AccountsCapability,
 	Capability,
-	ContractClassesCapability,
-	ContractsCapability,
 	DataCapability,
 	GrantedCapabilityRecord,
 	Scope,
 	ScopePattern,
 	SimulationCapability,
-	TransactionCapability,
 } from "./capabilities"
 import type { CapabilityResult } from "./dapp-interaction-protocol"
-import { isFieldAddress, sameFieldAddress } from "./field-address"
-import { coversAnyContract, effectiveGrants, grantsOfType } from "./method-scope-checkers"
+import { isFieldAddress } from "./field-address"
+import { admits, consentFingerprint, coversRequest, GRANTS_CEILING_BYTES, grantsBytes, grantsChanged, joinGrants } from "./grant-join"
+import { coversAnyContract, grantsOfType } from "./method-scope-checkers"
+import type { CapabilityDecision } from "./services-contract"
 import type { IDappSessionRef } from "./session-types"
 import { ValidationError } from "@nulo/extension-messaging/errors"
 import { isRecord } from "@nulo/wallet-core/utils"
-
-/** Whether every address+flag the request needs is already covered by the UNION of stored
- *  contracts grants. NOT equality: shrinking requests must not re-prompt; growing ones must
- *  (the type-only delta silently stranded new addresses after redeploys). */
-function contractsRequestCovered(existing: ContractsCapability[], requested: ContractsCapability): boolean {
-	const flagCovered = (flag: "canRegister" | "canGetMetadata"): boolean =>
-		!requested[flag] ||
-		listCovered(
-			requested.contracts,
-			existing.filter((e) => e[flag]).map((e) => e.contracts),
-		)
-	return flagCovered("canRegister") && flagCovered("canGetMetadata")
-}
-
-/** Per class, as enforcement reads it: a class is covered only by a held grant that lists it AND
- *  holds `canGetMetadata`, so classes from one grant and the flag from another never cover. */
-function contractClassesRequestCovered(existing: ContractClassesCapability[], requested: ContractClassesCapability): boolean {
-	return (
-		!requested.canGetMetadata ||
-		listCovered(
-			requested.classes,
-			existing.filter((e) => e.canGetMetadata).map((e) => e.classes),
-		)
-	)
-}
-
-function listCovered(requested: "*" | readonly unknown[], held: ReadonlyArray<"*" | readonly unknown[]>): boolean {
-	if (requested === "*") return held.includes("*")
-	return requested.every((id) => held.some((list) => list === "*" || list.some((x) => sameFieldAddress(String(x), String(id)))))
-}
-
-/** An empty requested list asks for no address, as an absent field does. */
-function additionalScopesCover(held: ScopePattern["additionalScopes"], requested: ScopePattern["additionalScopes"]): boolean {
-	if (requested === undefined || requested.length === 0) return true
-	if (held === "*") return true
-	if (requested === "*" || held === undefined) return false
-	return listCovered(requested, [held])
-}
-
-/** Pattern-list coverage: every requested pattern is satisfied by ONE existing scope. Coverage
- *  deliberately mirrors enforcement's shape (`checkTransactionCalls` requires a SINGLE cap to
- *  cover every call of a tx) - union-coverage here would approve requests enforcement then
- *  refuses. A held `"*"` scope lists no additional scope, so it never covers a pattern that asks
- *  for one. */
-function scopeCovers(existing: Scope, requested: Scope): boolean {
-	if (requested === "*") return existing === "*"
-	if (existing === "*") return requested.every((rp) => additionalScopesCover(undefined, rp.additionalScopes))
-	return requested.every((rp) =>
-		existing.some(
-			(ep) =>
-				(ep.contract === "*" || sameFieldAddress(String(ep.contract), String(rp.contract))) &&
-				(ep.function === "*" || ep.function === rp.function) &&
-				additionalScopesCover(ep.additionalScopes, rp.additionalScopes),
-		),
-	)
-}
-
-function transactionRequestCovered(existing: TransactionCapability[], requested: TransactionCapability): boolean {
-	if (!requested.scope) return existing.length > 0
-	return existing.some((e) => scopeCovers(e.scope, requested.scope))
-}
-
-/** Sub-scopes (transactions / utilities) check independently - enforcement's per-sub `caps.some`
- *  lets different caps cover different sub-scopes. */
-function simulationRequestCovered(existing: SimulationCapability[], requested: SimulationCapability): boolean {
-	for (const sub of ["transactions", "utilities"] as const) {
-		const rs = requested[sub]?.scope
-		if (!rs) continue
-		if (
-			!existing.some((e) => {
-				const es = e[sub]?.scope
-				return es !== undefined && scopeCovers(es, rs)
-			})
-		) {
-			return false
-		}
-	}
-	return true
-}
 
 /** Which of a `data` request's fields the held grants already give; a field the request does
  *  not ask for counts as given. */
 export function dataFieldsCovered(held: DataCapability[], requested: DataCapability): { addressBook: boolean; privateEvents: boolean } {
 	return {
-		addressBook: requested.addressBook !== true || held.some((h) => h.addressBook === true),
-		privateEvents: privateEventsCovered(held, requested.privateEvents?.contracts),
+		addressBook: requested.addressBook !== true || coversRequest(held, { type: "data", addressBook: true }),
+		privateEvents: !asksPrivateEvents(requested) || coversRequest(held, { type: "data", privateEvents: requested.privateEvents }),
 	}
 }
 
-function privateEventsCovered(held: DataCapability[], requested: "*" | string[] | undefined): boolean {
-	if (!requested) return true
-	// An address-book-only grant legitimately has no list.
-	const lists = held.map((h) => h.privateEvents?.contracts).filter((list) => list === "*" || Array.isArray(list))
-	return listCovered(requested, lists)
-}
-
-function dataRequestCovered(existing: DataCapability[], requested: DataCapability): boolean {
-	const covered = dataFieldsCovered(existing, requested)
-	return covered.addressBook && covered.privateEvents
-}
-
-/** Compare two `accounts` capability shapes by the fields that affect
- *  authority. `canGet` and `canCreateAuthWit` are coerced via `Boolean(...)`
- *  so `undefined` is treated as `false` (matches the default semantics in
- *  scope-enforcement: missing flag = no permission). The `accounts` array
- *  field is dispatcher-emitted, not dApp-controlled, and is excluded from
- *  the comparison. */
-function accountsCapsEqual(a: AccountsCapability, b: AccountsCapability): boolean {
-	return Boolean(a.canGet) === Boolean(b.canGet) && Boolean(a.canCreateAuthWit) === Boolean(b.canCreateAuthWit)
+/** An empty contract list asks for no private events. */
+function asksPrivateEvents(data: Pick<DataCapability, "privateEvents">): boolean {
+	const contracts = data.privateEvents?.contracts
+	return contracts === "*" || (Array.isArray(contracts) && contracts.length > 0)
 }
 
 /** The known `Capability` discriminants, as an exhaustive record so adding a
  *  `Capability` variant is a compile error until it's classified here (and in
- *  `isCapabilityCovered` below). A wire capability whose `type` is NOT in this set
+ *  `coversRequest`). A wire capability whose `type` is NOT in this set
  *  is an UNKNOWN-type cap: it flows through untouched to the popup, where it renders
  *  default-off — do NOT drop or coerce it (that would hide the warning path). */
 const KNOWN_CAPABILITY_TYPES: Record<Capability["type"], true> = {
@@ -208,12 +112,11 @@ function projectData(cap: Record<string, unknown>): Record<string, unknown> {
 		if (!isRecord(holder)) malformed()
 		return { contracts: addressListOf(holder.contracts) }
 	})
-	// Asking for neither would open a window with no data row and record a rejection nobody chose;
-	// an empty contract list asks for no private events.
-	const events = privateEvents.privateEvents?.contracts
-	const asksEvents = events === "*" || (events !== undefined && events.length > 0)
+	// Asking for neither would open a window with no data row and record a rejection nobody chose.
+	const asksEvents = asksPrivateEvents(privateEvents)
 	if (addressBook.addressBook !== true && !asksEvents) malformed()
-	return { type: "data", ...addressBook, ...privateEvents }
+	// An empty list asks for nothing, so no request, addition or held record carries one.
+	return { type: "data", ...addressBook, ...(asksEvents ? privateEvents : {}) }
 }
 
 /** Copies only the fields the window, the predicates and the checkers read, validated and kept
@@ -315,11 +218,13 @@ export type CapabilityPlan = {
 	existingCaps: Capability[]
 	/** The session's stored accounts, CAIP-10 and raw hex alike (`sessionAccountsOf`). */
 	sessionAccounts: Set<string>
+	/** `consentFingerprint` of the snapshot every window decision is made against. */
+	fingerprint: string
 	/** The rows the picker was given (wallet-derived): the only accounts a decision may add. */
 	availableAccounts?: Array<{ address: string; chainId: number }>
 	/** Set when the popup's picker opens for a session that already holds an accounts grant: the
-	 *  held rows are locked, and the decision only ever ADDS membership — with equal flags the
-	 *  stored grant is never replaced (the popup's echo could otherwise drop `canCreateAuthWit`). */
+	 *  held rows are locked. A membership-only request (the held grant admits the whole capability)
+	 *  only ever ADDS accounts and joins no accounts record. */
 	accountsWidening?: { granted: string[]; membershipOnly: boolean }
 }
 
@@ -330,17 +235,17 @@ export function ungrantedAccounts(profileAddresses: readonly string[], sessionAd
 }
 
 /** Widening classification for a session that already holds an accounts grant. Membership-only
- *  (flags equal) is covered, so it joins the delta only with an account left to add; a field-diff
- *  is already in the delta and keeps the replacement path. */
+ *  (the held grant admits the whole capability) is covered, so it joins the delta only with an
+ *  account left to add; any other request is already in the delta, and Allow adds its rights. */
 export function planAccountsWidening(
 	plan: CapabilityPlan,
 	requested: AccountsCapability,
 	held: ReadonlySet<string>,
 	ungranted: readonly string[],
 ): void {
-	const stored = grantsOfType(plan.existingGrants, "accounts")[0]
-	if (stored === undefined) return
-	const membershipOnly = accountsCapsEqual(stored, requested)
+	const stored = grantsOfType(plan.existingGrants, "accounts")
+	if (stored.length === 0) return
+	const membershipOnly = coversRequest(stored, requested)
 	const inDelta = plan.delta.some((cap) => cap.type === "accounts")
 	if (membershipOnly && ungranted.length > 0 && !inDelta) plan.delta.push(requested as unknown as Record<string, unknown>)
 	if (plan.delta.some((cap) => cap.type === "accounts")) plan.accountsWidening = { granted: [...held], membershipOnly }
@@ -357,15 +262,16 @@ export function computeCapabilityDelta(requestedCapabilities: Record<string, unk
 	const existingRejections = dappSession.capabilityRejections ?? []
 	const grantedTypes = new Set<string>(existingGrants.map((g) => g.capability.type))
 	const rejectedTypes = new Set(existingRejections.map((r) => r.capabilityType))
+	const heldCaps = existingGrants.map((g) => g.capability)
 
 	// Unknown wire types keep the type-only rule: they flow through to the popup and render
 	// default-off, so they are never dropped or coerced. Known types are projected by now and
-	// checked field-aware, so a flag upgrade on a held type still opens the window.
+	// checked by what the held records admit, so a flag upgrade on a held type still opens the window.
 	const delta = requestedCapabilities.filter((cap) => {
 		const type = cap.type as string
 		if (!isKnownCapabilityType(type)) return rejectedTypes.has(type) || !grantedTypes.has(type)
 		// A declined widening left the held grant in force, so a request inside it needs no window.
-		return !isCapabilityCovered(cap as unknown as Capability, existingGrants)
+		return !coversRequest(heldCaps, cap as unknown as Capability)
 	})
 	const existingCaps = existingGrants.filter((g) => !rejectedTypes.has(g.capability.type)).map((g) => g.capability)
 	return {
@@ -375,47 +281,75 @@ export function computeCapabilityDelta(requestedCapabilities: Record<string, unk
 		delta,
 		existingCaps,
 		sessionAccounts: sessionAccountsOf(dappSession),
+		fingerprint: consentFingerprint({
+			grants: existingGrants,
+			accounts: dappSession.accounts ?? [],
+			consent: dappSession.authorizationsWithoutAsking,
+		}),
 	}
 }
 
-type CapabilityDecisionInput = {
-	addAccounts: NonNullable<CapabilityResult["selectedAccounts"]>
-	aliasPatch: NonNullable<CapabilityResult["accountAliases"]>
-	grantRecords: GrantedCapabilityRecord[]
-	replaceTypes: string[]
-	approvedTypes: string[]
-	rejectedTypes: string[]
-	requiresGrant?: string[]
-	authorizations?: { broad: boolean } | null
+/** The delta's capabilities as asked, but a membership-only accounts request, which only shares
+ *  accounts and joins no record: what Allow would add with every switch On. */
+function additionsAsAsked(plan: CapabilityPlan): Record<string, unknown>[] {
+	return plan.delta.filter((cap) => !(cap.type === "accounts" && plan.accountsWidening?.membershipOnly === true))
 }
 
-/** Folds the popup's answer into the ONE atomic decision the session row takes. */
-export function mergeGrantsAndRejections(result: CapabilityResult, plan: CapabilityPlan): CapabilityDecisionInput {
-	const grantedResults = ensureAccountsGrant(result, plan.delta)
+/**
+ * Whether approving the whole delta would change the held grants and store more than the ceiling
+ * for this app session, with the rejection marks the writer would keep: those of the delta's types
+ * are cleared by the decision. Checked before any window opens, so a person is never asked for what
+ * the wallet would refuse to keep, nor refused what it would; a request that changes no grant never is.
+ */
+export function exceedsGrantsCeiling(plan: CapabilityPlan, rejections: readonly unknown[] | undefined, now: number): boolean {
+	const joined = joinGrants(plan.existingGrants, additionsAsAsked(plan), now)
+	const decided = new Set(plan.delta.map((cap) => cap.type))
+	const kept = (rejections ?? []).filter((mark) => !(isRecord(mark) && decided.has(mark.capabilityType)))
+	return grantsChanged(plan.existingGrants, joined) && grantsBytes(joined, kept) > GRANTS_CEILING_BYTES
+}
 
-	const approvedTypes = new Set(grantedResults.map((cap) => cap.type as string))
-	const now = Date.now()
-	const deltaApprovedTypes = new Set(plan.delta.filter((cap) => approvedTypes.has(cap.type as string)).map((cap) => cap.type as string))
-	// A membership-only widening keeps the stored accounts grant: the popup's echo is not a
-	// re-consent of the flags, so it must never replace the record.
-	const keepAccountsGrant = plan.accountsWidening?.membershipOnly === true && deltaApprovedTypes.has("accounts")
-	const newGrants = collectNewGrants(grantedResults, plan, deltaApprovedTypes, now).filter(
-		(g) => !(keepAccountsGrant && g.capability.type === "accounts"),
-	)
+/** The selection's entry for `type`, read strictly: the popup's result arrives unvalidated. */
+function selectionOf(result: CapabilityResult, type: string): Record<string, unknown> | undefined {
+	const entries = Array.isArray(result.granted) ? result.granted : []
+	return entries.find((entry): entry is Record<string, unknown> => isRecord(entry) && entry.type === type)
+}
 
-	const rejectedDeltaTypes = plan.delta.filter((cap) => !approvedTypes.has(cap.type as string)).map((cap) => cap.type as string)
+/** What the person approved of one delta capability, built from the delta, never from the
+ *  popup's content; `undefined` when it was left Off. */
+function approvedAddition(cap: Record<string, unknown>, result: CapabilityResult): Record<string, unknown> | undefined {
+	const type = cap.type as string
+	const selected = selectionOf(result, type)
+	if (type === "accounts") return selected || (result.selectedAccounts?.length ?? 0) > 0 ? cap : undefined
+	if (type !== "data") return selected ? cap : undefined
+	const data = cap as DataCapability
+	const addressBook = data.addressBook === true && selected?.addressBook === true
+	const privateEvents = asksPrivateEvents(data) && selected?.privateEvents === true
+	if (!addressBook && !privateEvents) return undefined
+	return { type: "data", ...(addressBook ? { addressBook: true } : {}), ...(privateEvents ? { privateEvents: data.privateEvents } : {}) }
+}
 
+/** Folds the popup's selection into the ONE atomic decision the session row takes. */
+export function mergeGrantsAndRejections(result: CapabilityResult, plan: CapabilityPlan): CapabilityDecision {
+	const additions: Record<string, unknown>[] = []
+	const approvedTypes: string[] = []
+	const rejectedTypes: string[] = []
+	for (const cap of plan.delta) {
+		const addition = approvedAddition(cap, result)
+		if (addition === undefined) {
+			rejectedTypes.push(cap.type as string)
+			continue
+		}
+		approvedTypes.push(cap.type as string)
+		// A membership-only widening only shares accounts: the request's flags are already held.
+		if (!(cap.type === "accounts" && plan.accountsWidening?.membershipOnly === true)) additions.push(addition)
+	}
 	return {
 		...accountsAdditions(result, plan),
-		grantRecords: newGrants,
-		replaceTypes: [...deltaApprovedTypes].filter((type) => !(keepAccountsGrant && type === "accounts")),
-		// ONLY the delta types that were approved clear their rejection — NOT the
-		// full grantedResults set (the popup echoes untouched existing caps, and
-		// clearing their rejections would erase a concurrent unrelated rejection).
-		approvedTypes: [...deltaApprovedTypes],
-		rejectedTypes: rejectedDeltaTypes,
-		...requiredGrants(result, plan, deltaApprovedTypes),
-		...consentDecision(result, plan, newGrants),
+		additions,
+		approvedTypes,
+		rejectedTypes,
+		...requiredGrants(result, plan, new Set(approvedTypes)),
+		...consentDecision(result, plan, additions),
 	}
 }
 
@@ -424,35 +358,34 @@ export function mergeGrantsAndRejections(result: CapabilityResult, plan: Capabil
 function requiredGrants(
 	result: CapabilityResult,
 	plan: CapabilityPlan,
-	deltaApprovedTypes: Set<string>,
-): Pick<CapabilityDecisionInput, "requiresGrant"> {
-	const widening = plan.accountsWidening !== undefined && deltaApprovedTypes.has("accounts")
+	approvedTypes: Set<string>,
+): Pick<CapabilityDecision, "requiresGrant"> {
+	const widening = plan.accountsWidening !== undefined && approvedTypes.has("accounts")
 	const consentOnHeldAccounts = result.authorizationsWithoutAsking === true && !plan.delta.some((cap) => cap.type === "accounts")
 	return widening || consentOnHeldAccounts ? { requiresGrant: ["accounts"] } : {}
 }
 
 /** The window's switch, read strictly since the popup's result arrives unvalidated: `true` stores a
- *  consent whose `broad` comes from the snapshot's grants as this decision leaves them, never from
- *  the popup or a later row; `false` deletes it. */
+ *  consent whose `broad` comes from the snapshot's grants joined with the additions, never from the
+ *  popup or a later row, and only while the row's fingerprint is the snapshot's; `false` deletes it.
+ *  A window that did not show the switch sends no answer, and the writer decides. */
 function consentDecision(
 	result: CapabilityResult,
 	plan: CapabilityPlan,
-	grantRecords: GrantedCapabilityRecord[],
-): Pick<CapabilityDecisionInput, "authorizations"> {
-	if (result.authorizationsWithoutAsking === false) return { authorizations: null }
-	if (result.authorizationsWithoutAsking !== true) return {}
-	const after = effectiveGrants(
-		plan.existingGrants.map((g) => g.capability),
-		grantRecords.map((g) => g.capability),
-	)
-	return { authorizations: { broad: coversAnyContract(after) } }
+	additions: readonly unknown[],
+): Pick<CapabilityDecision, "authorizations" | "fingerprint"> {
+	const fingerprint = { fingerprint: plan.fingerprint }
+	if (result.authorizationsWithoutAsking === false) return { authorizations: null, ...fingerprint }
+	if (result.authorizationsWithoutAsking !== true) return fingerprint
+	const after = joinGrants(plan.existingGrants, additions, 0).map((g) => g.capability)
+	return { authorizations: { broad: coversAnyContract(after) }, ...fingerprint }
 }
 
 /** Only accounts the picker OFFERED and the session does not already hold are added, and only
  *  their aliases are written. The popup's echo is not trusted for identity: a row the wallet never
  *  showed cannot be added, a held row's stored alias is never overwritten by the picker's default,
  *  and an alias for anything but an accepted addition is dropped. */
-function accountsAdditions(result: CapabilityResult, plan: CapabilityPlan): Pick<CapabilityDecisionInput, "addAccounts" | "aliasPatch"> {
+function accountsAdditions(result: CapabilityResult, plan: CapabilityPlan): Pick<CapabilityDecision, "addAccounts" | "aliasPatch"> {
 	if ((result.selectedAccounts?.length ?? 0) === 0) return { addAccounts: [], aliasPatch: {} }
 	// Identities are the wallet's own CAIP spelling, never the echo's: the session stores and
 	// projects them case-sensitively, so a re-spelled echo must map back or be dropped.
@@ -479,87 +412,6 @@ function accountsAdditions(result: CapabilityResult, plan: CapabilityPlan): Pick
 	return { addAccounts, aliasPatch }
 }
 
-function ensureAccountsGrant(result: CapabilityResult, delta: Record<string, unknown>[]): Record<string, unknown>[] {
-	const grantedResults = result.granted as Record<string, unknown>[]
-	if (result.selectedAccounts && result.selectedAccounts.length > 0) {
-		const hasAccountsInGranted = grantedResults.some((cap) => cap.type === "accounts")
-		if (!hasAccountsInGranted) {
-			const accountsCap = delta.find((cap) => cap.type === "accounts")
-			if (accountsCap) {
-				grantedResults.push(accountsCap)
-			}
-		}
-	}
-	return grantedResults
-}
-
-/** Approved DELTA types REPLACE their stored grant; never-granted types append. The popup echoes
- *  held caps beside the approved delta, so a replaced type takes the last answer entry of that type
- *  that differs from the stored capability, else the last answer entry of that type, and only when
- *  the answer has none, the delta's requested shape. */
-function collectNewGrants(
-	popupResults: Record<string, unknown>[],
-	plan: CapabilityPlan,
-	deltaApprovedTypes: Set<string>,
-	now: number,
-): GrantedCapabilityRecord[] {
-	// Every cap stored from the popup's answer is projected like the manifest, so no field the page
-	// adds is stored; an echo of a held grant the decision leaves alone is not re-validated.
-	const project = (cap: Record<string, unknown>) => projectKnownCapability(cap) as Capability
-	const replacementFor = (type: string): Capability | undefined => {
-		const stored = plan.existingGrants.find((g) => g.capability.type === type)?.capability
-		const candidates = popupResults.filter((cap) => cap.type === type).map(project)
-		const changed = candidates.filter((cap) => JSON.stringify(cap) !== JSON.stringify(stored))
-		return changed[changed.length - 1] ?? candidates[candidates.length - 1]
-	}
-	const newGrants: GrantedCapabilityRecord[] = []
-	for (const cap of popupResults) {
-		const type = cap.type as string
-		if (deltaApprovedTypes.has(type)) continue // handled via replacement below (dedupes echoes).
-		if (!plan.grantedTypes.has(type as Capability["type"]) || plan.rejectedTypes.has(type)) {
-			newGrants.push({ capability: project(cap), grantedAt: now })
-		}
-	}
-	for (const type of deltaApprovedTypes) {
-		const replacement = replacementFor(type) ?? (plan.delta.find((c) => c.type === type) as unknown as Capability)
-		newGrants.push({ capability: replacement, grantedAt: now })
-	}
-	return newGrants
-}
-
-/** Whether the held grants of `cap`'s type already cover it, so no window opens. Field-aware for
- *  every type, each as its enforcement reads the grant. Exhaustive over `Capability["type"]`, so a
- *  new variant forces a coverage decision instead of defaulting to covered (fail-open) or not (a
- *  spurious window). */
-function isCapabilityCovered(cap: Capability, existingGrants: GrantedCapabilityRecord[]): boolean {
-	switch (cap.type) {
-		case "accounts": {
-			const existing = grantsOfType(existingGrants, "accounts")[0]
-			return existing !== undefined && accountsCapsEqual(existing, cap)
-		}
-		case "contracts": {
-			const existing = grantsOfType(existingGrants, "contracts")
-			return existing.length > 0 && contractsRequestCovered(existing, cap)
-		}
-		case "transaction": {
-			const existing = grantsOfType(existingGrants, "transaction")
-			return existing.length > 0 && transactionRequestCovered(existing, cap)
-		}
-		case "simulation": {
-			const existing = grantsOfType(existingGrants, "simulation")
-			return existing.length > 0 && simulationRequestCovered(existing, cap)
-		}
-		case "data": {
-			const existing = grantsOfType(existingGrants, "data")
-			return existing.length > 0 && dataRequestCovered(existing, cap)
-		}
-		case "contractClasses": {
-			const existing = grantsOfType(existingGrants, "contractClasses")
-			return existing.length > 0 && contractClassesRequestCovered(existing, cap)
-		}
-	}
-}
-
 /** The `data` answer from the stored grant, so a field left off, or a widening declined, is not
  *  reported as granted. */
 export function dataAnswer(grantedCaps: unknown[]): Record<string, unknown> {
@@ -571,11 +423,55 @@ export function dataAnswer(grantedCaps: unknown[]): Record<string, unknown> {
 	}
 }
 
-/** The stored grant of the request's type. Only a request that grants nothing reaches the answer
- *  with none stored, so it answers for itself. */
-export function storedGrantAnswer(grantedCaps: unknown[], requested: Record<string, unknown>): Record<string, unknown> {
-	const stored = grantedCaps.find((c) => (c as Record<string, unknown>).type === requested.type)
-	return (stored as Record<string, unknown> | undefined) ?? requested
+/** Held call-scope records, the one admitting the request first. */
+function transactionAnswer(records: Record<string, unknown>[], requested: Record<string, unknown>): Record<string, unknown>[] {
+	const first = records.find((record) => admits(record, requested))
+	return first ? [first, ...records.filter((record) => record !== first)] : records
+}
+
+/** The record admitting each branch the request asks, joined into the first entry, the others
+ *  after; with none admitting, the held records as they are. */
+function simulationAnswer(records: Record<string, unknown>[], requested: Record<string, unknown>): Record<string, unknown>[] {
+	if (records.length <= 1) return records
+	const first: Record<string, unknown> = { type: "simulation" }
+	const used = new Set<Record<string, unknown>>()
+	for (const branch of ["transactions", "utilities"] as const) {
+		const asked = (requested as SimulationCapability)[branch]
+		if (asked === undefined) continue
+		const record = records.find(
+			(candidate) =>
+				(candidate as SimulationCapability)[branch] !== undefined && admits(candidate, { type: "simulation", [branch]: asked }),
+		)
+		if (record === undefined) continue
+		first[branch] = (record as SimulationCapability)[branch]
+		used.add(record)
+	}
+	return used.size > 0 ? [first, ...records.filter((record) => !used.has(record))] : records
+}
+
+/** With one record per flag, one entry over the request's list, each flag it asks set to whether
+ *  that flag's stored set covers it. */
+function contractsAnswer(records: Record<string, unknown>[], requested: Record<string, unknown>): Record<string, unknown>[] {
+	if (records.length <= 1) return records
+	const held = records as unknown as Capability[]
+	const entry: Record<string, unknown> = { type: "contracts", contracts: requested.contracts }
+	for (const flag of ["canRegister", "canGetMetadata"] as const) {
+		if (requested[flag] === true)
+			entry[flag] = coversRequest(held, { type: "contracts", contracts: requested.contracts as string[], [flag]: true })
+	}
+	return [entry]
+}
+
+/** The stored grants of the request's type, as the app may hold several records of a call-scope
+ *  type: one record answers as it is stored. Only a request that grants nothing reaches the
+ *  answer with none stored, so it answers for itself. */
+export function storedGrantAnswer(grantedCaps: unknown[], requested: Record<string, unknown>): Record<string, unknown>[] {
+	const records = grantedCaps.filter((c): c is Record<string, unknown> => isRecord(c) && c.type === requested.type)
+	if (records.length === 0) return [requested]
+	if (requested.type === "transaction") return transactionAnswer(records, requested)
+	if (requested.type === "simulation") return simulationAnswer(records, requested)
+	if (requested.type === "contracts") return contractsAnswer(records, requested)
+	return [records[0] as Record<string, unknown>]
 }
 
 /** Shape of the capability manifest sent by the dApp via requestCapabilities(). */

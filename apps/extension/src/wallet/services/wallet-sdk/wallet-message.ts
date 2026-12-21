@@ -17,6 +17,7 @@ import {
 import {
 	ChainNotSupportedError,
 	InvalidWalletArgumentsError,
+	PermissionsFullError,
 	RegistrationsUsedUpError,
 	ScopeViolationError,
 	TermsAcceptanceRequiredError,
@@ -512,6 +513,7 @@ function isExpectedRefusal(error: unknown): boolean {
 		error instanceof InvalidWalletArgumentsError ||
 		error instanceof UnsupportedMethodError ||
 		error instanceof TooManyPendingError ||
+		error instanceof PermissionsFullError ||
 		error instanceof RegistrationsUsedUpError
 	)
 }

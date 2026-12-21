@@ -32,6 +32,7 @@ import {
 	RetiredProfileError,
 	StaleUnlockCredentialError,
 	PasskeyNotOpenedError,
+	PermissionsFullError,
 	SameUnlockMethodError,
 	UnlockMethodChangedError,
 	PxeStaleAnchorError,
@@ -217,6 +218,16 @@ describe("every WalletError subclass: identity and wire shape", () => {
 			name: "TooManyPendingError",
 			code: "TOO_MANY_PENDING",
 			rebuild: { kind: "drop-details" },
+		},
+		{
+			ctor: PermissionsFullError,
+			make: () => new PermissionsFullError(),
+			name: "PermissionsFullError",
+			code: "PERMISSIONS_FULL",
+			rebuild: {
+				kind: "constant",
+				message: "This app holds as many permissions as Nulo keeps. Disconnect it in Nulo and connect again.",
+			},
 		},
 		{
 			ctor: RegistrationsUsedUpError,

@@ -60,6 +60,7 @@ import {
 	type CapabilityPlan,
 	computeCapabilityDelta,
 	dataAnswer,
+	exceedsGrantsCeiling,
 	grantsNothing,
 	mergeGrantsAndRejections,
 	planAccountsWidening,
@@ -111,6 +112,7 @@ import {
 	ChainNotSupportedError,
 	InvalidWalletArgumentsError,
 	JobCancelledError,
+	PermissionsFullError,
 	walletErrorFromPayload,
 } from "@nulo/extension-messaging/errors"
 import type { ILogger } from "@nulo/wallet-core/logger"
@@ -756,6 +758,10 @@ export class WalletSdkDispatcher {
 			}
 		}
 
+		if (exceedsGrantsCeiling(plan, dappSession.capabilityRejections, Date.now())) {
+			this.logDebug("requestCapabilities refused before its window: the app's stored permissions are full")
+			throw new PermissionsFullError()
+		}
 		const result = await this.askCapabilities(plan, { ...manifest, capabilities: negotiated }, ctx, dappSession)
 
 		// ONE atomic decision: accounts + aliases + grants + rejections merged
@@ -866,8 +872,7 @@ export class WalletSdkDispatcher {
 			await this.dappSessionService.applyCapabilityDecision(sessionId, {
 				addAccounts: [],
 				aliasPatch: {},
-				grantRecords: [],
-				replaceTypes: [],
+				additions: [],
 				approvedTypes: [],
 				rejectedTypes: delta.map((cap) => cap.type as string),
 			})
@@ -924,7 +929,7 @@ export class WalletSdkDispatcher {
 			} else if (cap.type === "data") {
 				result.push(dataAnswer(grantedCaps))
 			} else {
-				result.push(storedGrantAnswer(grantedCaps, cap))
+				result.push(...storedGrantAnswer(grantedCaps, cap))
 			}
 		}
 		return result

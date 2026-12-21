@@ -5,9 +5,9 @@
  * real dispatcher; only the connection handler and the wallet services are stubbed.
  */
 import { afterEach, describe, expect, test, vi } from "vitest"
-import { RegistrationsUsedUpError, TooManyPendingError } from "@nulo/extension-messaging/errors"
-import { type GrantedCapabilityRecord, WalletSdkDispatcher } from "@nulo/wallet-bridge"
-import { wireCall, wireInstance, wirePayload } from "@nulo/wallet-bridge/testing"
+import { PermissionsFullError, RegistrationsUsedUpError, TooManyPendingError } from "@nulo/extension-messaging/errors"
+import { GRANTS_CEILING_BYTES, type GrantedCapabilityRecord, grantsBytes, WalletSdkDispatcher } from "@nulo/wallet-bridge"
+import { wireCall, wireInstance, wirePayload, withHeader } from "@nulo/wallet-bridge/testing"
 import { LogLevel } from "@/wallet/logger"
 
 vi.mock("@aztec-labs/wallet-sdk/extension/handlers", () => ({ BackgroundConnectionHandler: class {} }))
@@ -342,6 +342,22 @@ describe("handleWalletMessage — a capacity refusal", () => {
 			level: LogLevel.Debug,
 			envelope: { code: -32005, data: { walletErrorCode: TooManyPendingError.CODE } },
 			leakingLines: [],
+		})
+	})
+
+	test("of a requestCapabilities past the stored-permissions limit answers -32005 at debug and opens nothing", async () => {
+		const full: GrantedCapabilityRecord[] = []
+		for (let i = 1; grantsBytes(full, []) <= GRANTS_CEILING_BYTES - 200; i++) {
+			full.push(tx([{ contract: `0x${i.toString(16).padStart(64, "0")}`, function: "bid" }]))
+		}
+		const manifest = withHeader({
+			capabilities: [{ type: "transaction", scope: [{ contract: `0x${"0e".repeat(32)}`, function: "bid" }] }],
+		})
+		expect(await refuse("requestCapabilities", [manifest], full)).toMatchObject({
+			level: LogLevel.Debug,
+			envelope: { code: -32005, message: PermissionsFullError.MESSAGE, data: { walletErrorCode: PermissionsFullError.CODE } },
+			leakingLines: [],
+			ran: [],
 		})
 	})
 

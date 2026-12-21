@@ -3,7 +3,13 @@ import { sealOnRowKeysReady } from "@/wallet/services/seal-on-unlock"
 import type { ServiceCollection, ServiceSpec } from "@/wallet/base"
 import { Service, defineRpcMethods } from "@nulo/extension-messaging/background"
 import { CapabilityNotGrantedError, SessionEndedError, ValidationError } from "@nulo/extension-messaging/errors"
-import { coversAnyContract, projectStoredGrants, readConsent } from "@nulo/wallet-bridge"
+import {
+	applyCapabilityDecisionTo,
+	consentFingerprint,
+	coversAnyContract,
+	holdsCanCreateAuthWit,
+	projectStoredGrants,
+} from "@nulo/wallet-bridge"
 import type { ILogger } from "@/wallet/logger"
 import type { ProfileService } from "@/wallet/services/profile/service"
 import { PROFILE_SERVICE_NAME } from "@/wallet/services/profile/spec"
@@ -24,7 +30,6 @@ import {
 	DAPP_SESSION_SERVICE_NAME,
 	type DappMetadata,
 	type DappPermissions,
-	type AccountsCapability,
 	type CapabilityDecision,
 	type DappSession,
 	type GrantedCapabilityRecord,
@@ -39,27 +44,10 @@ import {
 
 export * from "./spec"
 
-function holdsCanCreateAuthWit(grants: readonly GrantedCapabilityRecord[]): boolean {
-	return grants.some((g) => g.capability.type === "accounts" && (g.capability as AccountsCapability).canCreateAuthWit === true)
-}
-
 /** The consent goes with `canCreateAuthWit`, so a later re-grant starts from asking; every grant
  *  writer applies it after writing, so it reads grants the writer has just projected. */
 function dropConsentWithoutAuthWit(session: DappSession): void {
 	if (!holdsCanCreateAuthWit(session.capabilityGrants ?? [])) session.authorizationsWithoutAsking = undefined
-}
-
-/** An object sets the consent, `null` deletes it, `undefined` keeps it; anything unreadable is
- *  refused, since the schema would hide the row it was written to. */
-function consentAfter(
-	current: DappSession["authorizationsWithoutAsking"],
-	decided: CapabilityDecision["authorizations"],
-): DappSession["authorizationsWithoutAsking"] {
-	if (decided === undefined) return current
-	if (decided === null) return undefined
-	const consent = readConsent(decided)
-	if (consent === undefined) throw new ValidationError("Malformed authorizations consent")
-	return consent
 }
 
 /** A chain id as `DappSession.chainId` stores one: a canonical non-negative integer. */
@@ -390,13 +378,13 @@ export class DappSessionService extends Service<Methods, Events> implements Serv
 		})
 	}
 
-	/** The Settings switch. On needs `canCreateAuthWit` and is broad only when the row the person
-	 *  switched (`shownBroad`) and the grants under the lock both reach any contract, so a widening
-	 *  that lands first leaves a narrow On narrow, which asks. Off always succeeds. It takes the
-	 *  decision lock, so of a Settings write and a window decision the later one wins. */
-	public async setAuthorizationsWithoutAsking(sessionId: string, on: boolean, shownBroad: boolean): Promise<DappSession> {
-		if (typeof on !== "boolean" || typeof shownBroad !== "boolean") {
-			throw new ValidationError("setAuthorizationsWithoutAsking takes two booleans")
+	/** The Settings switch. On needs `canCreateAuthWit` and the consent fingerprint of the row the
+	 *  person switched: a window decision or another write that landed since refuses it, and the
+	 *  page re-reads the row. Off always succeeds. It takes the decision lock, so of a Settings
+	 *  write and a window decision the later one wins. */
+	public async setAuthorizationsWithoutAsking(sessionId: string, on: boolean, fingerprint: string): Promise<DappSession> {
+		if (typeof on !== "boolean" || typeof fingerprint !== "string") {
+			throw new ValidationError("setAuthorizationsWithoutAsking takes a boolean and the fingerprint shown")
 		}
 		return await this.patchSession(sessionId, (session) => {
 			if (!on) {
@@ -405,7 +393,9 @@ export class DappSessionService extends Service<Methods, Events> implements Serv
 			}
 			const grants = projectStoredGrants(session.capabilityGrants)
 			if (!holdsCanCreateAuthWit(grants)) throw new CapabilityNotGrantedError("accounts")
-			session.authorizationsWithoutAsking = { broad: shownBroad && coversAnyContract(grants.map((g) => g.capability)) }
+			const latest = consentFingerprint({ grants, accounts: session.accounts, consent: session.authorizationsWithoutAsking })
+			if (latest !== fingerprint) throw new ValidationError("The app's permissions changed since they were shown")
+			session.authorizationsWithoutAsking = { broad: coversAnyContract(grants.map((g) => g.capability)) }
 		})
 	}
 
@@ -441,59 +431,21 @@ export class DappSessionService extends Service<Methods, Events> implements Serv
 	}
 
 	/**
-	 * Apply a capability decision atomically. The DELTAS merge against the LATEST row under ONE
-	 * lock, so a concurrent revoke cannot leave a partial write and a concurrent approval cannot be
-	 * clobbered: accounts UNION, aliases merge, grants keep-latest-minus-REPLACED + new records (a
-	 * rejected/denied widening PRESERVES its older grant), rejections preserve unrelated types (an
-	 * approval clears its type's rejection), and the consent is set, deleted or kept as the decision
-	 * says, then deleted when the resulting accounts grant lacks `canCreateAuthWit`.
-	 * A missing row rejects cleanly with no partial write.
-	 *
-	 * Two tabs of one origin share this row, so two windows can decide at once: concurrent
-	 * SAME-type approvals are last-completion-wins, and DIFFERENT-type ones both survive because the
-	 * merge reads the latest row. A narrow consent landing after another window's widening to any
-	 * contract reads as asking, since the read-time rule checks the scopes it sits beside.
+	 * Apply a capability decision atomically: `applyCapabilityDecisionTo` joins it into the LATEST
+	 * row under ONE lock, so a concurrent revoke cannot leave a partial write and two windows of one
+	 * app, open at once in two tabs, both add what they showed. A missing row rejects cleanly with
+	 * no partial write.
 	 */
 	public async applyCapabilityDecision(sessionId: string, decision: CapabilityDecision): Promise<DappSession> {
 		return await this.lock.withLock(async () => {
 			const session = await this.storage.get(sessionId)
 			if (!session) throw new Error("Invalid id")
-			const now = Date.now()
-
-			// Both sides are projected before any write: a malformed held grant refuses the decision
-			// rather than narrowing, and the records any extension page sends are validated here.
-			const heldGrants = projectStoredGrants(session.capabilityGrants)
-			const newGrants = projectStoredGrants(decision.grantRecords)
-			// A widening adds accounts to a grant the popup was opened against; revoked meanwhile,
-			// the addition would land on a session without the grant — refuse before any write.
-			const held = new Set(heldGrants.map((g) => g.capability.type))
-			const revoked = (decision.requiresGrant ?? []).find((type) => !held.has(type as never))
-			if (revoked !== undefined) throw new CapabilityNotGrantedError(revoked)
-			const consent = consentAfter(session.authorizationsWithoutAsking, decision.authorizations)
-
-			if (decision.addAccounts.length > 0) {
-				session.accounts = [...new Set([...(session.accounts ?? []), ...decision.addAccounts])]
-			}
-			if (Object.keys(decision.aliasPatch).length > 0) {
-				session.accountAliases = { ...session.accountAliases, ...decision.aliasPatch }
-			}
-
-			// Only REPLACED types drop their stored grant; a REJECTED type keeps its
-			// existing grant — a denied widening (a re-consent the user declined) must
-			// preserve the older, narrower grant, never revoke it.
-			const replaceSet = new Set(decision.replaceTypes)
-			session.capabilityGrants = [...heldGrants.filter((g) => !replaceSet.has(g.capability.type)), ...newGrants]
-
-			// Preserve rejections for types this decision didn't touch; an approval
-			// clears its type's prior rejection (only rejectedTypes get re-recorded).
-			const touched = new Set<string>([...decision.approvedTypes, ...decision.rejectedTypes])
-			session.capabilityRejections = [
-				...(session.capabilityRejections ?? []).filter((r) => !touched.has(r.capabilityType)),
-				...decision.rejectedTypes.map((t) => ({ capabilityType: t, rejectedAt: now })),
-			]
-			session.authorizationsWithoutAsking = consent
-			dropConsentWithoutAuthWit(session)
-
+			const decided = applyCapabilityDecisionTo(session, decision, Date.now())
+			session.accounts = decided.accounts
+			session.accountAliases = decided.accountAliases
+			session.capabilityGrants = decided.capabilityGrants
+			session.capabilityRejections = decided.capabilityRejections
+			session.authorizationsWithoutAsking = decided.authorizationsWithoutAsking
 			await this.storage.set(sessionId, session)
 			this.emit("onDappSessionUpdated", session)
 			return session

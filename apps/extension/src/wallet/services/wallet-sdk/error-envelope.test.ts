@@ -7,6 +7,7 @@ import {
 	TermsAcceptanceRequiredError,
 	JobCancelledError,
 	OwnAccountIntentRefusalError,
+	PermissionsFullError,
 	RpcDisconnectedError,
 	RpcTimeoutError,
 	ScopeViolationError,
@@ -198,6 +199,15 @@ describe("toWalletResponseError", () => {
 		// No oracle: the envelope must not carry a lane/origin/profile field.
 		const data = (env as { data: Record<string, unknown> }).data
 		expect(Object.keys(data)).toEqual(["walletErrorCode"])
+	})
+
+	test("PermissionsFullError → {code:-32005, walletErrorCode PERMISSIONS_FULL} with the constant message; only the class maps", () => {
+		expect(toWalletResponseError(new PermissionsFullError())).toEqual({
+			code: -32005,
+			message: "This app holds as many permissions as Nulo keeps. Disconnect it in Nulo and connect again.",
+			data: { walletErrorCode: "PERMISSIONS_FULL" },
+		})
+		expect(toWalletResponseError(new Error(PermissionsFullError.MESSAGE))).toBe(UNCLASSIFIED_ERROR_ENVELOPE)
 	})
 
 	// D11 dApp-contract: the phase-4 offscreen typed-error flip means a prove/

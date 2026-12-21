@@ -278,6 +278,21 @@ export class TooManyPendingError extends WalletError {
 }
 
 /**
+ * Raised when approving a capability request would store more for one app session than the
+ * wallet keeps. Permanent until the app is disconnected, so it is not backpressure: dApps tell it
+ * from the other -32005 refusals by `data.walletErrorCode = "PERMISSIONS_FULL"`.
+ * The message is a constant public contract.
+ */
+export class PermissionsFullError extends WalletError {
+	public static readonly CODE = "PERMISSIONS_FULL"
+	public static readonly MESSAGE = "This app holds as many permissions as Nulo keeps. Disconnect it in Nulo and connect again."
+
+	public constructor() {
+		super(PermissionsFullError.CODE, PermissionsFullError.MESSAGE, undefined, "PermissionsFullError")
+	}
+}
+
+/**
  * A dApp's `registerSender`, or `registerContract` with a secret key, found its app's registrations
  * on the profile's chain, or all apps' together, used up. The same constant answers both, so the
  * refusal never says which ran out. Not backpressure: it stays until a count comes back.
@@ -811,6 +826,7 @@ const REBUILT_AS = [
 	CapabilityNotGrantedError,
 	ScopeViolationError,
 	TooManyPendingError,
+	PermissionsFullError,
 	RegistrationsUsedUpError,
 	ValidationError,
 	InvalidPasswordError,

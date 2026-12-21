@@ -21,6 +21,8 @@ to live in the service worker while the PXE lives in the offscreen document.
 |---|---|
 | `src/dispatcher.ts` | The dispatcher. Routes every wallet-sdk method to typed service calls; narrows protocol shapes; threads the right session/capabilities through. |
 | `src/capability-negotiation.ts` | Pure consent planning for `requestCapabilities`: projects the requested capabilities, decides which the stored grants already cover, and folds the window's answer into one session decision. The dispatcher owns every service call around it. |
+| `src/grant-join.ts` | The join of approved capabilities into the held ones (`joinGrants`), the exact containment every coverage check reads (`admits`, `coversRequest`), the stored-grants ceiling (`GRANTS_CEILING_BYTES`, `grantsBytes`), the consent fingerprint and the display fold. Pure; the checkers are its oracle in `grant-join.test.ts`. |
+| `src/capability-decision.ts` | `applyCapabilityDecisionTo`: the row after a decision, joined into what the row holds when the writer applies it (the writer calls it under its lock). |
 | `src/method-descriptors.ts` | **Single source of truth** for per-method metadata: capability, routing (network/account/handler), scope-checker reference, exempt flag, batch refusal, F-/AUDIT markers. The six former parallel tables (`METHOD_CAPABILITY_MAP`, `EXEMPT_METHODS`, `METHOD_TO_KIND`, `NETWORK_ONLY_KINDS`, `ACCOUNT_KINDS`, `METHOD_SCOPE_CHECKER`) and `BATCH_REFUSED_METHODS` are DERIVED from `METHOD_REGISTRY` here. Add/reclassify a method = one row (a build-failing exhaustiveness test + the dispatch-entry guard catch a forgotten one). |
 | `src/wallet-schema-args.ts` | The schema parse every dApp call passes before any scope checker, handler or window reads it: the reference wallet's `WalletSchema`, patched on a private copy, cut to each method's arity. A pass/fail predicate; every refusal is one `InvalidWalletArgumentsError`. |
 | `src/testing/wire.ts` (`@nulo/wallet-bridge/testing`) | Test-only: call arguments as the SDK serializes them, for tests that must get past the parse. |
@@ -173,8 +175,9 @@ refusal:
 
 The message is a constant and the envelope names no field and no value. A
 dApp reads the contracts, calls, classes and flags it holds from its own
-`requestCapabilities` answer, which is the stored grant, and asks again with a
-wider manifest. The answer lists the session's accounts only when the grant
+`requestCapabilities` answer, which is the stored grant, and asks again for
+what it lacks: an approved request adds to what the app holds and never takes
+a right away. The answer lists the session's accounts only when the grant
 sets `canGet`, and `getAccounts` needs it too. `canGet` controls listing, not
 which account a session acts as: a call's `from` must name a session account,
 and a session with a simulation grant learns the account it ran as from any
@@ -259,6 +262,23 @@ same code and its own text, naming no account:
   "data": { "walletErrorCode": "SCOPE_VIOLATION" }
 }
 ```
+
+A `requestCapabilities` whose approval would store more for the app than the
+wallet keeps (64 KiB of grants per app, network and profile) is refused before
+any window opens, with one envelope:
+
+```jsonc
+{
+  "code": -32005,                                // JSON-RPC limit exceeded
+  "message": "This app holds as many permissions as Nulo keeps. Disconnect it in Nulo and connect again.",
+  "data": { "walletErrorCode": "PERMISSIONS_FULL" }
+}
+```
+
+The same code answers too many pending sends with `walletErrorCode`
+`TOO_MANY_PENDING`; only that one is worth a retry. A request the held grants
+already cover is answered as before, so an app at the limit keeps working with
+what it holds.
 
 A call whose arguments the wallet API's schema refuses (a value that is not
 an address or a field, a call without its selector, a missing option, a
@@ -371,15 +391,37 @@ against a fake services-contract; no real chain or runtime needed.
 - **Scope enforcement is per-message.** A granted session is not a free pass —
   `scope-enforcement.ts` re-checks each method's targets against the session's
   allow-list. Don't bypass it on the "trusted dispatcher" assumption.
-- **An accounts grant is widened, never re-granted.** A repeat `accounts` request from a session
-  that already holds one is compared against the profile's visible accounts on the session's
-  chain (CAIP-10 projected, `getSessionAccountAddresses`): an unheld account opens the popup with
-  the held rows locked (`grantedAccounts`); with equal flags (`accountsMembershipOnly`) the
-  decision only adds membership and the stored grant record is never replaced; a decline keeps
-  the grant, its flags and aliases; and the decision carries `requiresGrant: ["accounts"]`, which
-  `applyCapabilityDecision` enforces inside its lock so a grant revoked while the popup was open
-  refuses the addition (`CapabilityNotGrantedError`) instead of landing accounts on a grant-less
-  session. A dApp never learns which accounts it lacks — only that a prompt opened.
+- **Grants add, never replace.** An approved request is joined into the LATEST stored row inside
+  the writer's lock (`applyCapabilityDecisionTo`), so a concurrent approval or revoke is never
+  lost and no right the app held is taken away. The decision carries only the window's
+  selection, built into additions from the dispatcher's own delta: the popup's answer can name
+  nothing the window did not show. A decline writes only its rejection marks. A grant revoked
+  while the window was open refuses the decision (`requiresGrant`, `CapabilityNotGrantedError`).
+- **One call-scope record per approved window.** Transaction records, and each simulation
+  branch, are stored one per window; enforcement and coverage admit a call only through ONE
+  record, and a keyed contract in `additionalScopes` (or a utility's `scopes`) only when one
+  record lists it for every call. Two windows' approvals never combine into a right neither
+  showed. Contracts are stored one address set per flag.
+- **Coverage is containment.** A request opens no window when every unit of it (one per
+  contracts flag, one per simulation branch, otherwise the whole record) is admitted by one held
+  record (`coversRequest`, exact against the checkers). An accounts request that only shares an
+  account joins membership and changes no flag. A dApp never learns which accounts it lacks, only
+  that a prompt opened.
+- **The stored grants are bounded.** At most `GRANTS_CEILING_BYTES` (64 KiB, UTF-8, timestamps
+  and rejection marks included) per session row: the dispatcher refuses a growing request before
+  any window, measured as the writer would store it (the marks of the types it decides cleared),
+  and the writer refuses a growing decision (`PermissionsFullError`); a mark that would
+  pass the limit is left out; a request or decision that changes no grant is never refused, and
+  keeps the row's records as stored.
+- **The consent to sign without asking is bound to what was shown.** A window that showed the
+  switch stores On only while the row's `consentFingerprint` still equals the one it was built
+  from; a decision that did not show it and adds calls, signers or an account sets it back to
+  asking. Off is always stored.
+- **The answer is the stored grant.** One held record of the type is answered as stored. Several
+  transaction records answer each as its own entry, the one admitting the request first; several
+  simulation records answer the record admitting each asked branch joined into the first entry,
+  the others after; the two contracts records answer one entry over the request's list, each
+  asked flag set to whether its stored set covers that list.
 - **Capabilities encode UX, not authority.** The `capability-map.ts` columns
   determine whether a popup opens; the underlying authority is the session
   itself. Adding a capability without updating the popup model leaves a silent

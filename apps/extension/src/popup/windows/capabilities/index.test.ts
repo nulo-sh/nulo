@@ -307,7 +307,7 @@ describe("capabilities window — account widening consent (real rows)", () => {
 		await flushPromises()
 		expect(resolveInteractionMock).toHaveBeenCalledTimes(1)
 		expect(resolvedArg().selectedAccounts).toEqual([`aztec:1:${A.address}`, `aztec:1:${B.address}`])
-		expect(resolvedArg().granted).toEqual([accountsCap])
+		expect(resolvedArg().granted).toEqual([{ type: "accounts" }])
 	})
 
 	test("a picker row names its network as the person named it; a held row says SHARED", async () => {
@@ -346,7 +346,7 @@ describe("capabilities window — account widening consent (real rows)", () => {
 		await flushPromises()
 		expect(resolveInteractionMock).toHaveBeenCalledTimes(1)
 		expect(resolvedArg().selectedAccounts).toEqual([`aztec:1:${A.address}`])
-		expect(resolvedArg().granted).toEqual([wide])
+		expect(resolvedArg().granted).toEqual([{ type: "accounts" }])
 	})
 })
 
@@ -534,7 +534,7 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 		test("the answer grants what the window shows, with the switch On", async () => {
 			await mountWindow(request)
 			expect(await approve()).toEqual({
-				granted: [authwitAccounts, simulation, contracts, txListed],
+				granted: [{ type: "accounts" }, { type: "simulation" }, { type: "contracts" }, { type: "transaction" }],
 				selectedAccounts: [ALICE_CAIP],
 				accountAliases: { [ALICE_CAIP]: "Alice" },
 				authorizationsWithoutAsking: true,
@@ -629,7 +629,7 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 		test("the answer keeps the unknown type out and the authorizations Off", async () => {
 			await mountWindow(request)
 			expect(await approve()).toEqual({
-				granted: [authwitAccounts, simulation, { type: "data", addressBook: true }, txAny],
+				granted: [{ type: "accounts" }, { type: "simulation" }, { type: "data", addressBook: true }, { type: "transaction" }],
 				selectedAccounts: [ALICE_CAIP],
 				accountAliases: { [ALICE_CAIP]: "Alice" },
 				authorizationsWithoutAsking: false,
@@ -659,13 +659,13 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 			chip: "Any contract",
 		})
 		expect(read("contracts")).toMatchObject({ title: "Add any contract to your wallet", flagged: true, chip: "Any contract" })
-		expect(await approve()).toEqual({ granted: [{ type: "data", addressBook: true }, contractsAny] })
+		expect(await approve()).toEqual({ granted: [{ type: "data", addressBook: true }, { type: "contracts" }] })
 	})
 
 	test("data: both rows Off never sends a data grant", async () => {
 		await mountWindow(firstRequest([{ type: "data", addressBook: true, privateEvents: { contracts: "*" } }, contractsAny]))
 		await toggleOf("address-book").trigger("click")
-		expect(await approve()).toEqual({ granted: [contractsAny] })
+		expect(await approve()).toEqual({ granted: [{ type: "contracts" }] })
 	})
 
 	test("data on a contract its calls reach: both rows On; private events switched Off keeps the address book", async () => {
@@ -676,7 +676,7 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 			on: true,
 		})
 		await toggleOf("private-events").trigger("click")
-		expect(await approve()).toEqual({ granted: [{ type: "data", addressBook: true }, txListed] })
+		expect(await approve()).toEqual({ granted: [{ type: "data", addressBook: true }, { type: "transaction" }] })
 	})
 
 	test("the reach of each row, and private events Off for a contract outside the call scope", async () => {
@@ -710,7 +710,7 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 			flagged: false,
 			chip: undefined,
 		})
-		expect(await approve()).toEqual({ granted: [details, classes, txListed] })
+		expect(await approve()).toEqual({ granted: [{ type: "contracts" }, { type: "contractClasses" }, { type: "transaction" }] })
 	})
 
 	test("a lookup of every class is flagged with its chip, like adding any contract", async () => {
@@ -725,7 +725,7 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 			chip: "Any class",
 		})
 		expect(read("contracts")).toMatchObject({ flagged: false, chip: undefined })
-		expect(await approve()).toEqual({ granted: [register, classes] })
+		expect(await approve()).toEqual({ granted: [{ type: "contracts" }, { type: "contractClasses" }] })
 	})
 
 	test("Details shows what the app asked for, a row switched Off included, with its classes", async () => {
@@ -765,14 +765,14 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 		})
 		expect(toggleOf("authorizations").attributes("aria-checked")).toBe("true")
 		expect(await approve()).toEqual({
-			granted: [authwitAccounts, txListed],
+			granted: [{ type: "accounts" }],
 			selectedAccounts: [ALICE_CAIP],
 			accountAliases: { [ALICE_CAIP]: "Alice" },
 			authorizationsWithoutAsking: true,
 		})
 	})
 
-	test("a transaction widening with a held data record: only the transaction row is new", async () => {
+	test("a transaction widening with a held data record: only the transaction row is new, and only it is selected", async () => {
 		const heldData = { type: "data", addressBook: true, privateEvents: { contracts: [TOKEN] } }
 		await mountWindow({
 			params: {
@@ -785,10 +785,10 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 			session: { chainId: "1" },
 		})
 		expect(rowKeys()).toEqual(["transaction"])
-		expect(await approve()).toEqual({ granted: [txAny, heldData] })
+		expect(await approve()).toEqual({ granted: [{ type: "transaction" }] })
 	})
 
-	test("a transaction pattern naming additionalScopes reads the keyed-funds line, and the answer keeps the field", async () => {
+	test("a transaction pattern naming additionalScopes reads the keyed-funds line; the answer selects the type, never its scope", async () => {
 		const txKeyed = {
 			type: "transaction",
 			scope: [{ contract: TOKEN, function: "claim_winning_bid", additionalScopes: [`0x${"2c".repeat(32)}`, `0x${"2d".repeat(32)}`] }],
@@ -801,10 +801,10 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 			flagged: false,
 			chip: undefined,
 		})
-		expect((await approve()).granted).toEqual([authwitAccounts, txKeyed])
+		expect((await approve()).granted).toEqual([{ type: "accounts" }, { type: "transaction" }])
 	})
 
-	test("Details lists the held events a data request for the address book alone keeps", async () => {
+	test("Details lists the held events a data request for the address book alone keeps; only the new field is selected", async () => {
 		const heldEvents = { type: "data", privateEvents: { contracts: [TOKEN] } }
 		const book = { type: "data", addressBook: true }
 		await mountWindow({
@@ -815,7 +815,7 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 		await detailsToggle().trigger("click")
 		const row = w!.find('[data-testid="cap-details-row"]')
 		expect(w!.find(`[id="${row.attributes("aria-labelledby")}"]`).text()).toBe("Unknown contract 0x1b1b…1b1b: events")
-		expect(await approve()).toEqual({ granted: [{ type: "data", addressBook: true, privateEvents: { contracts: [TOKEN] } }] })
+		expect(await approve()).toEqual({ granted: [{ type: "data", addressBook: true }] })
 	})
 
 	describe("U1: a connected app asks for more", () => {
@@ -883,7 +883,10 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 				flagged: false,
 				chip: undefined,
 			})
-			expect(await approve()).toEqual({ granted: [simAny, txAny, authwitAccounts, contracts], authorizationsWithoutAsking: false })
+			expect(await approve()).toEqual({
+				granted: [{ type: "simulation" }, { type: "transaction" }],
+				authorizationsWithoutAsking: false,
+			})
 		})
 
 		test("a declined data widening keeps the held rows folded; private events new and Off", async () => {
@@ -907,7 +910,7 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 				title: "See private events from 1 contract",
 				line: "Private messages its contracts sent to your accounts, like a transfer you received.",
 			})
-			expect(await approve()).toEqual({ granted: TOOLS })
+			expect(await approve()).toEqual({ granted: [] })
 		})
 
 		test("every row in the fold draws its title as held; the new row does not", async () => {
@@ -930,10 +933,46 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 			expect(foldLabel()).toBe("Already allowed · 7")
 			await openFold()
 			expect(heldRowOf("address-book").find('[data-testid="cap-rerequested-badge"]').exists()).toBe(false)
-			expect(await approve()).toEqual({ granted: TOOLS })
+			expect(await approve()).toEqual({ granted: [] })
 		})
 
-		test("a membership-only accounts widening folds the authorizations row with its line; no consent sent", async () => {
+		test("a membership-only accounts entry beside a new right: Allow adds the right with no account to add", async () => {
+			const BOB = { address: `0x${"0b".repeat(32)}`, name: "Bob", chainId: 1 }
+			await mountWindow(
+				reRequest([{ type: "accounts", canGet: true }, txListed], [authwitAccounts], {
+					availableAccounts: [ALICE, BOB],
+					grantedAccounts: [ALICE.address],
+					accountsMembershipOnly: true,
+				}),
+			)
+			const result = await approve()
+			expect(result.granted).toContainEqual({ type: "transaction" })
+			expect(result.selectedAccounts).toEqual([ALICE_CAIP])
+		})
+
+		test("a membership-only accounts entry beside a new right, the held account not listed: Allow needs no pick", async () => {
+			const BOB = { address: `0x${"0b".repeat(32)}`, name: "Bob", chainId: 1 }
+			const CAROL = { address: `0x${"0c".repeat(32)}`, name: "Carol", chainId: 1 }
+			await mountWindow(
+				reRequest(
+					[
+						{ type: "accounts", canGet: true },
+						{ type: "data", addressBook: true },
+					],
+					[authwitAccounts],
+					{
+						availableAccounts: [BOB, CAROL],
+						grantedAccounts: [ALICE.address],
+						accountsMembershipOnly: true,
+					},
+				),
+			)
+			const result = await approve()
+			expect(result.granted).toContainEqual(expect.objectContaining({ type: "data" }))
+			expect(result.selectedAccounts ?? []).toEqual([])
+		})
+
+		test("a membership-only accounts widening shares an account the consent signs for: its row comes back On, and its switch is sent", async () => {
 			const BOB = { address: `0x${"0b".repeat(32)}`, name: "Bob", chainId: 1 }
 			const BOB_CAIP = `aztec:1:${BOB.address}`
 			await mountWindow(
@@ -943,21 +982,27 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 					accountsMembershipOnly: true,
 				}),
 			)
-			expect(rowKeys()).toEqual(["account-address"])
+			expect(rowKeys()).toEqual(["authorizations", "account-address"])
 			expect(w!.find("h2").text()).toBe("Accounts to share")
-			expect(w!.findAll('[data-testid="cap-toggle"]')).toHaveLength(0)
+			expect(read("authorizations")).toEqual({
+				title: "Act for you in transactions you approve",
+				line: "Nulo signs its authorizations without asking.",
+				on: true,
+				flagged: false,
+				chip: undefined,
+			})
+			expect(w!.findAll('[data-testid="cap-toggle"]')).toHaveLength(1)
 			await w!.findAll('[data-testid="cap-account-item"]')[1].trigger("click")
 			expect(foldLabel()).toBe("Already allowed · 5")
 			await openFold()
 			expect(foldGroups()).toEqual(TOOLS_FOLDED)
 			expect(readHeld("authorizations").line).toBe("Nulo signs its authorizations without asking.")
-			const answer = await approve()
-			expect(answer).toEqual({
-				granted: TOOLS,
+			expect(await approve()).toEqual({
+				granted: [{ type: "accounts" }],
 				selectedAccounts: [ALICE_CAIP, BOB_CAIP],
 				accountAliases: { [ALICE_CAIP]: "Alice", [BOB_CAIP]: "Bob" },
+				authorizationsWithoutAsking: true,
 			})
-			expect(answer).not.toHaveProperty("authorizationsWithoutAsking")
 		})
 	})
 })

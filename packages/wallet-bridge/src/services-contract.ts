@@ -19,7 +19,6 @@
  * `Operation`, `OperationResult`, …) all live in `@nulo/wallet-bridge`.
  */
 
-import type { GrantedCapabilityRecord } from "./capabilities"
 import type { CapabilityParams, CapabilityResult, ExecutionParams, ExecutionResult } from "./dapp-interaction-protocol"
 import type { Operation } from "./operation"
 import type { OperationResult } from "./operation-result"
@@ -111,7 +110,7 @@ export interface ITokenRegistryReader {
 
 /**
  * A capability-request decision expressed as DELTAS (not premerged whole-row
- * arrays). {@link IDappSessionWriter.applyCapabilityDecision} merges these against
+ * arrays). {@link IDappSessionWriter.applyCapabilityDecision} joins these into
  * the LATEST stored row inside a single lock, so a concurrent revoke or a second
  * concurrent approval cannot lose the decision or leave a partially-written row.
  * All fields are relative to whatever the row holds at apply time.
@@ -121,11 +120,9 @@ export interface CapabilityDecision {
 	addAccounts: string[]
 	/** Alias entries merged over the stored aliases. */
 	aliasPatch: Record<string, string>
-	/** Grant records to install for the approved delta types. */
-	grantRecords: GrantedCapabilityRecord[]
-	/** Types whose stored grant is REPLACED by `grantRecords` of that type
-	 *  (never-stored types simply append). */
-	replaceTypes: string[]
+	/** The capabilities the person approved, built from the dispatcher's own delta: joined into
+	 *  the held grants, never replacing them. */
+	additions: unknown[]
 	/** Types approved in this decision — their prior rejection is cleared. */
 	approvedTypes: string[]
 	/** Types rejected in this decision — recorded as rejections; their stored grant stays. */
@@ -134,9 +131,11 @@ export interface CapabilityDecision {
 	 *  accounts to a grant the popup saw; if that grant was revoked meanwhile, the writer throws
 	 *  `CapabilityNotGrantedError` for the type and writes nothing. */
 	requiresGrant?: string[]
-	/** The per-app authorizations consent: an object sets it, `null` deletes it, absent leaves
-	 *  it. */
+	/** The authorizations switch, present only when the window showed it: an object is On, stored
+	 *  only while the row's consent fingerprint still equals `fingerprint`; `null` is Off. */
 	authorizations?: { broad: boolean } | null
+	/** `consentFingerprint` of the snapshot the window was built from. */
+	fingerprint?: string
 }
 
 export interface IDappSessionWriter {

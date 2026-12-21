@@ -40,7 +40,8 @@ const formatGrantSummary = (grants) => {
 	// getSafeDisplay returns the constant "Unknown" shortLabel for
 	// unrecognized types so the per-session row in the settings list never
 	// paints a dApp-controlled wire string as a friendly summary.
-	return grants.map((g) => getSafeDisplay(g.capability.type).shortLabel).join(" \u00B7 ")
+	// One label per type: an app may hold several records of a call-scope or contracts type.
+	return [...new Set(grants.map((g) => getSafeDisplay(g.capability.type).shortLabel))].join(" \u00B7 ")
 }
 
 /** The host of the origin discovery stored, never text the site sent; "" when the URL has none. */

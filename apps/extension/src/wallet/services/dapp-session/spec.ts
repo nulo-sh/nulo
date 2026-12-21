@@ -173,7 +173,8 @@ export type Methods = {
 	refuseVerification(target: VerificationRefusalTarget): VerificationRefusal
 	confirmVerification(verificationHash: string): void
 	setVerificationHash(sessionId: string, verificationHash: string): DappSession
-	setAuthorizationsWithoutAsking(sessionId: string, on: boolean, shownBroad: boolean): DappSession
+	/** On is refused unless `fingerprint` is the row's `consentFingerprint`, as the page showed it. */
+	setAuthorizationsWithoutAsking(sessionId: string, on: boolean, fingerprint: string): DappSession
 	setAccountAliases(sessionId: string, aliases: Record<string, string>): DappSession
 	setCapabilityGrants(sessionId: string, grants: GrantedCapabilityRecord[]): DappSession
 	getCapabilityGrants(sessionId: string): GrantedCapabilityRecord[]

@@ -26,7 +26,15 @@ import { requireNetwork } from "@/utils/core"
 import { copyWithToast } from "@/utils/clipboard"
 import { getNetworkName } from "@/components/ui/utils"
 import { retiredChain } from "@/utils/chain-ids"
-import { buildCapabilityItems, buildGrant, type CapabilityWindowParams, currentLine, type WindowRow } from "./build-items"
+import {
+	buildCapabilityItems,
+	buildGrant,
+	type CapabilityWindowParams,
+	currentLine,
+	grantsAfterAllow,
+	type WindowRow,
+	windowParamsOf,
+} from "./build-items"
 import { resolveDappChain } from "./chain-mismatch"
 import { buildDetailsTable } from "./details-table"
 import { GROUP_LABELS, GROUP_ORDER } from "./permission-rows"
@@ -35,7 +43,7 @@ import { GROUP_LABELS, GROUP_ORDER } from "./permission-rows"
 import { type ProfileInfo, ProfileServiceClient } from "@/wallet/services/profile/client"
 import type { DappMetadata } from "@/wallet/services/dapp-session/client"
 import { type CapabilityPayload, DappInteractionServiceClient, type WindowEnd } from "@/wallet/services/dapp-interaction/client"
-import { type Capability, effectiveGrants } from "@nulo/wallet-bridge"
+import type { Capability } from "@nulo/wallet-bridge"
 
 /** Composables */
 import { useToast } from "@/composables/toast"
@@ -66,9 +74,10 @@ const accountAliases = ref<Record<string, string>>({})
 // Accounts the session already holds (lowercase hex): rendered locked and pre-selected, never
 // toggled here, their aliases untouched. Wallet-derived, like `availableAccounts`.
 const grantedAccountSet = ref<Set<string>>(new Set())
-// The request adds membership only (same flags as the stored grant): approving with nothing new
-// selected would be a no-op consent, so the gate asks for an account to add.
+// The held accounts grant covers the request's accounts entry: Allow adds an account only if one
+// is picked, and the picker gates follow `accountRefusal`.
 const accountsMembershipOnly = ref(false)
+const asksOnlyAccounts = ref(false)
 
 // True when the dApp asked for accounts but the wallet lists none on the session's chain: the
 // wallet already tried to provision the chain's default account and declined (a user-added
@@ -188,21 +197,7 @@ const init = async () => {
 	}
 }
 
-/** Everything the rows start from is the dispatch snapshot in `params`, never `payload.session`,
- *  which is re-read after the snapshot and may already hold a later Settings write. */
-const windowParams = (params: CapabilityPayload["params"]): CapabilityWindowParams => {
-	const existingGrants = params.existingGrants as Capability[]
-	return {
-		delta: params.delta as Capability[],
-		existingGrants,
-		heldGrants: (params.heldGrants ?? existingGrants) as Capability[],
-		reRequested: new Set(params.reRequested ?? []),
-		accountsMembershipOnly: params.accountsMembershipOnly === true,
-		consent: params.authorizationsWithoutAsking,
-		networkName: chainName.value,
-		knownContracts: params.knownContracts ?? [],
-	}
-}
+const windowParams = (params: CapabilityPayload["params"]): CapabilityWindowParams => windowParamsOf(params, chainName.value)
 
 const groupsOf = (list: WindowRow[]) =>
 	GROUP_ORDER.map((group) => ({
@@ -234,14 +229,12 @@ const setSwitch = (key: string, on: boolean) => {
 
 /** Names come only from the wallet's list in the snapshot; the request never names a contract.
  *  Grants that reach no contract or class show no Details: its table would list nothing. Details
- *  reads the request over the held grants whatever the switches say, so a row switched Off still
- *  shows what the app asked for. Allow keeps a held data field the request leaves alone, so the held
- *  data joins the request's. */
+ *  reads the request joined into the held grants whatever the switches say, so a row switched Off
+ *  still shows what the app asked for, and nothing held drops out. */
 const detailsTable = computed(() => {
 	if (!payload.value) return undefined
 	const params = windowParams(payload.value.params)
-	const heldData = params.heldGrants.filter((cap) => cap.type === "data")
-	const table = buildDetailsTable([...effectiveGrants(params.heldGrants, params.delta), ...heldData], params.knownContracts)
+	const table = buildDetailsTable(grantsAfterAllow(params.heldGrants, params.delta), params.knownContracts)
 	return table.known.length > 0 || table.unknown.length > 0 || table.classes.length > 0 || table.anyContract ? table : undefined
 })
 
@@ -256,6 +249,7 @@ const initAccountPicker = (params: CapabilityPayload["params"]) => {
 	availableAccounts.value = params.availableAccounts ?? []
 	grantedAccountSet.value = new Set((params.grantedAccounts ?? []).map((address) => address.toLowerCase()))
 	accountsMembershipOnly.value = params.accountsMembershipOnly === true
+	asksOnlyAccounts.value = (params.delta as Capability[]).every((cap) => cap.type === "accounts")
 	const held = availableAccounts.value.filter(isAccountGranted)
 	// Held rows are pre-selected and locked. Otherwise, exactly one available account is
 	// pre-selected: the user still sees the row and must Approve; this only removes a click.
@@ -280,8 +274,6 @@ const decideGrant = () => {
 	return buildGrant({
 		rows: rows.value,
 		delta: params.delta,
-		existingGrants: params.existingGrants,
-		heldGrants: params.heldGrants,
 		accountsSelected: needsAccountSelection.value && selectedAccounts.value.length > 0,
 	})
 }
@@ -296,6 +288,20 @@ const buildAccountSelectionResult = (): { selectedAccounts?: string[]; accountAl
 		aliases[caip] = accountAliases.value[caip] || acc.name
 	}
 	return { selectedAccounts: selected, accountAliases: aliases }
+}
+
+/** Why Allow still needs the picker, if it does: an account at least on a first share or a flags
+ *  widening, a new one when membership is all the request adds, none when the held accounts grant
+ *  covers the request and another right is what Allow adds. */
+function accountRefusal(): [title: string, tooltip: string] | undefined {
+	if (!needsAccountSelection.value || (accountsMembershipOnly.value && !asksOnlyAccounts.value)) return undefined
+	if (selectedAccounts.value.length === 0) {
+		return ["Select at least one account", "You must select at least one account to share with the dApp"]
+	}
+	if (accountsMembershipOnly.value && !selectedAccounts.value.some((acc) => !isAccountGranted(acc))) {
+		return ["Select an account to add", "This app already has the accounts marked SHARED. Pick one to add, or reject."]
+	}
+	return undefined
 }
 
 const approve = async () => {
@@ -313,12 +319,9 @@ const approve = async () => {
 		// so the user can't bypass via Enter / keyboard.
 		return
 	}
-	if (needsAccountSelection.value && selectedAccounts.value.length === 0) {
-		setError("Select at least one account", "You must select at least one account to share with the dApp", "warning")
-		return
-	}
-	if (needsAccountSelection.value && accountsMembershipOnly.value && !selectedAccounts.value.some((acc) => !isAccountGranted(acc))) {
-		setError("Select an account to add", "This app already has the accounts marked SHARED. Pick one to add, or reject.", "warning")
+	const refusal = accountRefusal()
+	if (refusal) {
+		setError(...refusal, "warning")
 		return
 	}
 	try {

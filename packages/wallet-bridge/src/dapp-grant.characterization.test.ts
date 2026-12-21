@@ -147,11 +147,14 @@ describe("grant coverage agrees with enforcement", () => {
 		expect(await coverage({ type: "transaction", scope: [{ contract: "*", function: "transfer" }] }, asked)).toBe("covered")
 	})
 
-	test("a requested scope * is covered only by a held scope *", async () => {
+	test("a requested scope * is covered by a held scope that matches every call, as enforcement reads both", async () => {
 		expect(
 			await coverage({ type: "transaction", scope: [{ contract: "*", function: "*" }] }, { type: "transaction", scope: "*" }),
-		).toBe("window")
+		).toBe("covered")
 		expect(await coverage({ type: "transaction", scope: "*" }, { type: "transaction", scope: "*" })).toBe("covered")
+		expect(
+			await coverage({ type: "transaction", scope: [{ contract: "*", function: "transfer" }] }, { type: "transaction", scope: "*" }),
+		).toBe("window")
 	})
 
 	test("a stored malformed address refuses both reads, a call naming it included", async () => {

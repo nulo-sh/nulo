@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest"
 import { AuthRegistryRefusalError, OwnAccountIntentRefusalError, ScopeViolationError } from "@nulo/extension-messaging/errors"
 import type { GrantedCapabilityRecord } from "./capabilities"
 import type { MethodName } from "./method-descriptors"
-import { authorizationsEffective, coversAnyContract, effectiveGrants, isAnyContractScope, readConsent } from "./method-scope-checkers"
+import { authorizationsEffective, coversAnyContract, isAnyContractScope, readConsent } from "./method-scope-checkers"
 import { enforceScopeWithSession } from "./scope-enforcement"
 
 const A = "0x1111111111111111111111111111111111111111111111111111111111111111"
@@ -81,29 +81,6 @@ describe("authorizationsEffective", () => {
 		["broad over any contract signs", { broad: true }, [accounts, tx("*")], true],
 	])("%s", (_name, consent, caps, expected) => {
 		expect(authorizationsEffective(consent, caps)).toBe(expected)
-	})
-})
-
-describe("effectiveGrants", () => {
-	test("a delta type replaces the held grant of that type", () => {
-		expect(effectiveGrants([accounts, tx(listed(A))], [tx("*")])).toEqual([accounts, tx("*")])
-	})
-
-	test("a delta type the app does not hold is appended", () => {
-		const contracts = { type: "contracts", contracts: [A] }
-		expect(effectiveGrants([accounts], [contracts])).toEqual([accounts, contracts])
-	})
-
-	test("unknown types replace and append like known ones", () => {
-		const held = { type: "x-vendor", level: 1 }
-		const next = { type: "x-vendor", level: 2 }
-		expect(effectiveGrants([accounts, held], [next])).toEqual([accounts, next])
-		expect(effectiveGrants([accounts], [held])).toEqual([accounts, held])
-	})
-
-	test("a held type absent from the delta stays, as a rejected type's grant does", () => {
-		const data = { type: "data", privateEvents: { contracts: [A] } }
-		expect(effectiveGrants([accounts, data], [tx(listed(A))])).toEqual([accounts, data, tx(listed(A))])
 	})
 })
 
