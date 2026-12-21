@@ -74,9 +74,10 @@ const accountAliases = ref<Record<string, string>>({})
 // Accounts the session already holds (lowercase hex): rendered locked and pre-selected, never
 // toggled here, their aliases untouched. Wallet-derived, like `availableAccounts`.
 const grantedAccountSet = ref<Set<string>>(new Set())
-// The request adds membership and nothing else (its accounts flags are held): approving with no new
-// account selected would be a no-op consent, so the gate asks for an account to add.
-const addsOnlyMembership = ref(false)
+// The held accounts grant covers the request's accounts entry: Allow adds an account only if one
+// is picked, and the picker gates follow `accountRefusal`.
+const accountsMembershipOnly = ref(false)
+const asksOnlyAccounts = ref(false)
 
 // True when the dApp asked for accounts but the wallet lists none on the session's chain: the
 // wallet already tried to provision the chain's default account and declined (a user-added
@@ -249,8 +250,8 @@ const initAccountPicker = (params: CapabilityPayload["params"]) => {
 	needsAccountSelection.value = true
 	availableAccounts.value = params.availableAccounts ?? []
 	grantedAccountSet.value = new Set((params.grantedAccounts ?? []).map((address) => address.toLowerCase()))
-	addsOnlyMembership.value =
-		params.accountsMembershipOnly === true && (params.delta as Capability[]).every((cap) => cap.type === "accounts")
+	accountsMembershipOnly.value = params.accountsMembershipOnly === true
+	asksOnlyAccounts.value = (params.delta as Capability[]).every((cap) => cap.type === "accounts")
 	const held = availableAccounts.value.filter(isAccountGranted)
 	// Held rows are pre-selected and locked. Otherwise, exactly one available account is
 	// pre-selected: the user still sees the row and must Approve; this only removes a click.
@@ -291,6 +292,20 @@ const buildAccountSelectionResult = (): { selectedAccounts?: string[]; accountAl
 	return { selectedAccounts: selected, accountAliases: aliases }
 }
 
+/** Why Allow still needs the picker, if it does: an account at least on a first share or a flags
+ *  widening, a new one when membership is all the request adds, none when the held accounts grant
+ *  covers the request and another right is what Allow adds. */
+function accountRefusal(): [title: string, tooltip: string] | undefined {
+	if (!needsAccountSelection.value || (accountsMembershipOnly.value && !asksOnlyAccounts.value)) return undefined
+	if (selectedAccounts.value.length === 0) {
+		return ["Select at least one account", "You must select at least one account to share with the dApp"]
+	}
+	if (accountsMembershipOnly.value && !selectedAccounts.value.some((acc) => !isAccountGranted(acc))) {
+		return ["Select an account to add", "This app already has the accounts marked SHARED. Pick one to add, or reject."]
+	}
+	return undefined
+}
+
 const approve = async () => {
 	// Full-lifetime submit latch: `loading` alone only sets pointer-events CSS,
 	// so a keyboard-focused Approve can still emit a click mid-grant — the
@@ -306,12 +321,9 @@ const approve = async () => {
 		// so the user can't bypass via Enter / keyboard.
 		return
 	}
-	if (needsAccountSelection.value && selectedAccounts.value.length === 0) {
-		setError("Select at least one account", "You must select at least one account to share with the dApp", "warning")
-		return
-	}
-	if (needsAccountSelection.value && addsOnlyMembership.value && !selectedAccounts.value.some((acc) => !isAccountGranted(acc))) {
-		setError("Select an account to add", "This app already has the accounts marked SHARED. Pick one to add, or reject.", "warning")
+	const refusal = accountRefusal()
+	if (refusal) {
+		setError(...refusal, "warning")
 		return
 	}
 	try {
