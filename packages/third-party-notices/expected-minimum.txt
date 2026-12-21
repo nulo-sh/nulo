@@ -45,6 +45,7 @@ ieee754
 sha2 by Olivier Gay
 libaegis
 Argon2 reference implementation
+libsodium
 
 # fonts, claimed by hash
 Inter
