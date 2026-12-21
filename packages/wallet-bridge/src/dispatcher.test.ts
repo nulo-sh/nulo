@@ -4566,6 +4566,27 @@ describe("dispatcher.requestCapabilities adds to what the app holds", () => {
 		expect(await roomy.stored()).toContainEqual(tx([[B, "claim"]]))
 	})
 
+	test("near the ceiling, a type re-asked after a decline is measured without its mark, which Allow clears", async () => {
+		const asked = simTx([[B, "claim"]])
+		const mark = { capabilityType: "simulation", rejectedAt: 1 }
+		const sized = (pad: number) => {
+			const session = { ...paddedTo(pad), capabilityRejections: [mark] }
+			const joined = joinGrants(session.capabilityGrants ?? [], [asked], Date.now())
+			return { session, kept: grantsBytes(joined, []), measured: grantsBytes(joined, [mark]) }
+		}
+		let pad = GRANTS_CEILING_BYTES - 400
+		while (sized(pad + 1).kept <= GRANTS_CEILING_BYTES) pad++
+		const { session, kept, measured } = sized(pad)
+		expect(kept).toBeLessThanOrEqual(GRANTS_CEILING_BYTES)
+		expect(measured).toBeGreaterThan(GRANTS_CEILING_BYTES)
+
+		const h = harness(session, (params) => ({ granted: selectAll(params.delta) }))
+		await h.request([asked])
+		expect(h.seen.windows).toBe(1)
+		expect(await h.stored()).toContainEqual(asked)
+		expect((await h.row()).capabilityRejections ?? []).toEqual([])
+	})
+
 	test("over the ceiling, a request that only shares an account still opens its window and is stored", async () => {
 		const session = paddedTo(GRANTS_CEILING_BYTES + 100, { type: "accounts", canGet: true })
 		const h = harness(session, (params) => ({ granted: selectAll(params.delta), selectedAccounts: [caip(SECOND)] }), [ACCOUNT, SECOND])
