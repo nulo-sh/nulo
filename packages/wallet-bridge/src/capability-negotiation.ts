@@ -297,12 +297,15 @@ function additionsAsAsked(plan: CapabilityPlan): Record<string, unknown>[] {
 
 /**
  * Whether approving the whole delta would change the held grants and store more than the ceiling
- * for this app session, with its rejection marks. Checked before any window opens, so a person is
- * never asked for what the wallet would refuse to keep; a request that changes no grant never is.
+ * for this app session, with the rejection marks the writer would keep: those of the delta's types
+ * are cleared by the decision. Checked before any window opens, so a person is never asked for what
+ * the wallet would refuse to keep, nor refused what it would; a request that changes no grant never is.
  */
 export function exceedsGrantsCeiling(plan: CapabilityPlan, rejections: readonly unknown[] | undefined, now: number): boolean {
 	const joined = joinGrants(plan.existingGrants, additionsAsAsked(plan), now)
-	return grantsChanged(plan.existingGrants, joined) && grantsBytes(joined, rejections) > GRANTS_CEILING_BYTES
+	const decided = new Set(plan.delta.map((cap) => cap.type))
+	const kept = (rejections ?? []).filter((mark) => !(isRecord(mark) && decided.has(mark.capabilityType)))
+	return grantsChanged(plan.existingGrants, joined) && grantsBytes(joined, kept) > GRANTS_CEILING_BYTES
 }
 
 /** The selection's entry for `type`, read strictly: the popup's result arrives unvalidated. */
