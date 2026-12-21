@@ -334,6 +334,12 @@ Final fresh pass (revision 2, new sessions):
   written into A1.8; the leg's last word is that `conditional approve`, its conditions met in the text.
 - **Gemini**: unavailable (its subscription limit, mid-run); no Gemini call follows in this run.
 
+Post-implementation loop over A0 and A0s (Codex, gpt-6.1-sol high; Gemini capped for this run):
+- Round 1: `approve`, no findings. Its prompt lacked the standard's two rules and adversarial ask.
+- Round 2 (resumed, with them): `approve`, three comment findings (a pin comment that misread a
+  digest-only red, a comment restating its test title, a long loader header), all verified and applied.
+- Round 3 (resumed, on the fix): `approve`; converged.
+
 ## Delivery
 
 A0: one draft PR from `worktree-aztec-6-2` to `dev`. A0s: branch `aztec-6-2-staged` on A0's tip, pushed, no
