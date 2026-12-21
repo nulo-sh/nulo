@@ -1,7 +1,7 @@
 ---
 plan: deps-vite-semver-1
 tier: mid (bounded work: one Codex and one Gemini pass over the plan, the diff and the bar evidence)
-status: in progress
+status: completed
 issues: none (the two advisories fail `quality-status` on every dependency PR; no issue tracks them)
 driver: claude-code
 claude_model: opus
@@ -15,6 +15,19 @@ candidate: 74680fbab
 trunk: dev
 post_implementation_hardening: not scheduled
 ---
+
+## Outcome
+
+- **Date:** 2026-12-21. Planned and delivered as one arc.
+- **Status:** completed. The lockfile move and this close-out ship in one PR into `dev`; its merge archives this plan.
+- **Shipped:** `bun.lock` only: vite 8.2.4 → 8.2.6, semver 7.8.5 → 7.8.6, and what vite drags along (rolldown 1.2.4 → 1.2.19 with its bindings, `@oxc-project/types` 0.144.0 → 0.156.0 under rolldown, two new optional bindings). The audit gate reads 40 acknowledged, 0 unacknowledged, 0 stale, 0 unreadable in enforce mode.
+- **Review:** Codex r1 `approve with fixes`, r2 one wording finding (fixed); Gemini r1 `approve with fixes`, r2 `approve`.
+- **Gates:** the same-engine bar green at `74680fbab` (inventory identical over 23,307 tests, `test:all` ×3, dispatch 50818305007); both extension builds, the playground and the landing; `lint` and `typecheck:all` again after the `origin/dev` merge (#2094, no dependency file). The PR's required lanes run the e2e suites on both browsers.
+- **Dispositions:** A1 (raise the vite floors and the override to `^8.2.6`) goes to the owner through the lane report; until then the audit gate refuses any dependency change that re-locks a vulnerable vite.
+- **Known limits:** none.
+- **Open items:** none.
+- **Lessons:** none promoted: `lessons.md` holds 8,148 of its 8,192 bytes and nothing there is superseded. The fixed-seed rule for inventory compares is in [lessons/phase-1.md](lessons/phase-1.md).
+- **Seeds retired:** the `/goal` and `/loop` below are a record, not an instruction.
 
 # deps-vite-semver-1: vite and semver to their fixed releases
 
