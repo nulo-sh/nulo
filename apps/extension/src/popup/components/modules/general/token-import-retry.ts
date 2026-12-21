@@ -3,8 +3,10 @@
  * it from its stored record through the popup's own import path. The import is idempotent, so a
  * retry of a contract the wallet already holds stores nothing new.
  */
+import { LISTED_COPY } from "@/utils/listed-class-copy"
 import type { OperationRecord } from "@/wallet/services/operation-journal/spec"
 import type { TokenServiceClient } from "@/wallet/services/token/client"
+import { PARKED_REFUSAL } from "@/wallet/services/token/spec"
 
 const INTERRUPTED_BY_RESTART = "interrupted_by_restart"
 
@@ -19,8 +21,14 @@ type Retryable = RetryableImport & Required<Pick<RetryableImport, "networkId" | 
 
 export type ImportRetryClient = Pick<TokenServiceClient, "parseTokenInterface" | "addToken">
 
+const SENTENCES: Record<string, string> = {
+	[INTERRUPTED_BY_RESTART]: RESTARTED_SENTENCE,
+	[PARKED_REFUSAL.unsupported]: LISTED_COPY.unsupported,
+	[PARKED_REFUSAL.unrunnable]: LISTED_COPY.newer,
+}
+
 export function importFailureSentence(op: Pick<OperationRecord, "error">): string | undefined {
-	return op.error?.kind === INTERRUPTED_BY_RESTART ? RESTARTED_SENTENCE : undefined
+	return op.error ? SENTENCES[op.error.kind] : undefined
 }
 
 const filled = (value: unknown): value is string => typeof value === "string" && value.length > 0

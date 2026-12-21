@@ -47,8 +47,9 @@ const LEGAL_TRANSITIONS: Readonly<Record<JobStage, ReadonlySet<JobStage>>> = {
 	// MUST pass through pending so the FSM invariant holds.
 	queued: new Set<JobStage>(["pending", "failed", "cancelled"]),
 	pending: new Set<JobStage>(["queued", "simulating", "failed", "cancelled"]),
-	// Created here, never entered: a token add parked on its contract file.
-	awaiting_contract: new Set<JobStage>(["simulating", "failed", "cancelled"]),
+	// Created here, never entered: a token add parked on its contract file. It fails only once
+	// claimed, so no stored `failed` row names it as `from`.
+	awaiting_contract: new Set<JobStage>(["simulating", "cancelled"]),
 	simulating: new Set<JobStage>(["queued", "proving", "succeeded", "failed", "cancelled"]),
 	proving: new Set<JobStage>(["submitting", "failed", "cancelled"]),
 	submitting: new Set<JobStage>(["succeeded", "failed"]),

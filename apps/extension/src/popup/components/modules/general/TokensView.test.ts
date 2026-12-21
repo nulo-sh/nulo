@@ -1375,6 +1375,17 @@ describe("TokensView — the person's adds waiting on their contract", () => {
 		expect(H.removeParkedAdd).toHaveBeenCalledWith("parked-1")
 	})
 
+	test("another profile's parked add shows once that profile becomes the active one", async () => {
+		H.getOperations.mockResolvedValue([])
+		wrapper = mount(TokensView, { shallow: true })
+		await flushPromises()
+		expect(pendingRows()).toHaveLength(0)
+		H.getOperations.mockResolvedValue([parkedOp({ profileId: "p2" })])
+		H.store.current.profile = { id: "p2" }
+		await flushPromises()
+		expect(pendingRows()).toHaveLength(1)
+	})
+
 	test("a claimed add leaves the pending row for its import row", async () => {
 		H.getOperations.mockResolvedValue([parkedOp()])
 		wrapper = mount(TokensView, { shallow: true })

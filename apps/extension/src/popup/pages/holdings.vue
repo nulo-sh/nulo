@@ -130,7 +130,6 @@ const awaitingPrices = computed(
 const tokenService = new TokenServiceClient()
 const importer = useTokenImport({ tokenService, tokenBalanceService, taskService })
 
-/** The person's adds waiting on their contract's file, from the journal's token imports. */
 const journalService = new OperationJournalServiceClient()
 const imports = useJournalMirror({
 	read: () => journalService.getOperations({ kind: "token_import" }),
@@ -241,6 +240,8 @@ watch(
 		addRefusal.value = undefined
 		void balances.fetchTokenBalances()
 		readTasks()
+		// The worker reads one profile's journal: another profile's parked adds need a read of their own.
+		readImports()
 		void pins.refresh()
 		void seed.refresh()
 	},

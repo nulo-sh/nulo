@@ -34,5 +34,6 @@ export function tokenListStub(snapshot?: TokenListSnapshot) {
 		onListChanged: new EventHandler<TokenListSnapshot>(),
 		onListedStatesChanged: new EventHandler<void>(),
 		awaitedEntries: () => [],
+		listedPushed: async () => {},
 	})
 }

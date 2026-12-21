@@ -86,7 +86,6 @@ watch(
 	},
 )
 
-/** The person's adds waiting on their contract's file, first, and counted with the tokens. */
 const journalService = new OperationJournalServiceClient()
 const imports = useJournalMirror({
 	read: () => journalService.getOperations({ kind: "token_import" }),
@@ -99,6 +98,8 @@ journalService.onOperationDeleted.add(imports.onOperationDeleted)
 const readImports = () => void imports.resnapshot().catch(() => undefined)
 journalService.onConnected.add(readImports)
 readImports()
+// The worker reads one profile's journal: another profile's parked adds need a read of their own.
+watch(() => appStore.profile?.id, readImports)
 const parked = useParkedAdds({
 	client: tokenService,
 	records: () => imports.rows.value,
@@ -132,12 +133,32 @@ onBeforeUnmount(() => {
 				data-testid="parked-add-setting"
 			>
 				<template v-if="row.state !== 'waiting'" #description>
-					<span class="color--txt-danger" data-testid="parked-add-reason">{{ parkedRowReason(row.state) }}</span>
+					<span :id="`parked-reason-${row.op.id}`" class="color--txt-danger" data-testid="parked-add-reason">{{ parkedRowReason(row.state) }}</span>
 				</template>
 				<template #right>
 					<Flex align="center" gap="8">
 						<Spinner v-if="row.state === 'waiting'" size="12" color="--txt-tertiary" />
-						<RowAction label="Remove token" data-testid="parked-add-remove" @click="parked.remove(row)">
+						<button
+							v-if="row.state === 'failed'"
+							type="button"
+							:aria-describedby="`parked-reason-${row.op.id}`"
+							:class="$style.action"
+							data-testid="parked-add-retry"
+							@click="parked.retry(row)"
+						>
+							RETRY
+						</button>
+						<button
+							v-if="row.state === 'newer' || row.state === 'unsupported'"
+							type="button"
+							:aria-describedby="`parked-reason-${row.op.id}`"
+							:class="$style.action"
+							data-testid="parked-add-dismiss"
+							@click="parked.remove(row)"
+						>
+							REMOVE
+						</button>
+						<RowAction v-else label="Remove token" data-testid="parked-add-remove" @click="parked.remove(row)">
 							<Icon name="close" size="14" color="tertiary" />
 						</RowAction>
 					</Flex>
@@ -197,3 +218,8 @@ onBeforeUnmount(() => {
 	</SettingsPageShell>
 </template>
 
+<style module>
+.action {
+	composes: outlined from "@/components/text-action.module.css";
+}
+</style>

@@ -23,10 +23,16 @@ export type ParkInput = {
 export type ParkedAddsDeps = {
 	journal: Pick<OperationJournalService, "createOperation" | "getOperations" | "getOperation" | "transitionIfStage" | "deleteOperation">
 	listedState: (classId: string) => Promise<ListedClassState>
-	/** Parses the token's interface from its verified contract; throws while it cannot. */
+	/** Parses the token's interface from the class the row names; throws while it cannot. */
 	parse: (op: OperationRecord) => Promise<TokenInterface>
+	/** A parse error no later pass can cure: the row fails instead of waiting for ever. */
+	isRefusal: (error: unknown) => boolean
+	/** Fails the claimed row, then `simulating`, with the refusal. */
+	refuse: (op: OperationRecord, error: unknown) => Promise<void>
 	/** Persists the add under the claimed row, which is then `simulating`. */
 	persist: (op: OperationRecord, parsed: TokenInterface, fence: ExecutionFence) => Promise<void>
+	/** The fence's profile is still the active, unlocked one. */
+	isLive: (fence: ExecutionFence) => boolean
 	logger: ILogger
 }
 
@@ -38,11 +44,18 @@ const sameAdd = (op: OperationRecord, input: ParkInput) =>
 
 export class ParkedAdds {
 	private finishing: Promise<void> = Promise.resolve()
+	private parking: Promise<unknown> = Promise.resolve()
 
 	public constructor(private readonly deps: ParkedAddsDeps) {}
 
-	/** One row per contract, account and network: a second press finds the first. */
-	public async park(input: ParkInput): Promise<OperationRecord> {
+	/** One row per contract, account and network: a second press, even a concurrent one, finds the first. */
+	public park(input: ParkInput): Promise<OperationRecord> {
+		const parked = this.parking.then(() => this.parkOnce(input))
+		this.parking = parked.catch(() => {})
+		return parked
+	}
+
+	private async parkOnce(input: ParkInput): Promise<OperationRecord> {
 		const held = (await this.parked(input.fence.profileId)).find((op) => sameAdd(op, input))
 		if (held) return held
 		return await this.deps.journal.createOperation({
@@ -84,12 +97,27 @@ export class ParkedAdds {
 		}
 	}
 
-	/** Parsed before the row is claimed: a parse that fails leaves it parked for the next pass. */
+	/** Parsed before the row is claimed: a parse that fails for now leaves it parked for the next pass. */
 	private async finish(op: OperationRecord, fence: ExecutionFence): Promise<void> {
-		const parsed = await this.deps.parse(op)
+		if (!this.deps.isLive(fence)) return
+		let parsed: TokenInterface
+		try {
+			parsed = await this.deps.parse(op)
+		} catch (error) {
+			if (!this.deps.isRefusal(error)) throw error
+			const claimed = await this.claim(op, fence)
+			if (claimed) await this.deps.refuse(claimed, error)
+			return
+		}
+		const claimed = await this.claim(op, fence)
+		if (claimed) await this.deps.persist(claimed, parsed, fence)
+	}
+
+	/** A lock or a switch during the parse leaves the row for that profile's next unlock. */
+	private async claim(op: OperationRecord, fence: ExecutionFence): Promise<OperationRecord | undefined> {
+		if (!this.deps.isLive(fence)) return undefined
 		const claimed = await this.deps.journal.transitionIfStage(op.id, ["awaiting_contract"], { stage: "simulating" })
-		if (claimed.outcome !== "transitioned") return
-		await this.deps.persist(claimed.record, parsed, fence)
+		return claimed.outcome === "transitioned" ? claimed.record : undefined
 	}
 
 	private async parked(profileId: string): Promise<OperationRecord[]> {

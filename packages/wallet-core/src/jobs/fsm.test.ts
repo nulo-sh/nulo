@@ -42,7 +42,6 @@ describe("job FSM", () => {
 			["submitting", "failed"],
 			// A token add parked on its contract file finishes, fails, or is removed by the person.
 			["awaiting_contract", "simulating"],
-			["awaiting_contract", "failed"],
 			["awaiting_contract", "cancelled"],
 			// "submitting" intentionally has NO cancel edge — see below.
 		]
@@ -84,6 +83,7 @@ describe("job FSM", () => {
 			["pending", "awaiting_contract"],
 			["simulating", "awaiting_contract"],
 			["awaiting_contract", "pending"],
+			["awaiting_contract", "failed"],
 			["awaiting_contract", "succeeded"],
 		]
 

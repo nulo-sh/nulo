@@ -3,6 +3,7 @@
  * finishes or goes. The token service's own add is a recorded seam here.
  */
 import type { ListedClassState } from "@nulo/aztec-runtime/listed-artifacts"
+import { normalizeError } from "@nulo/wallet-core/jobs"
 import { FakeBrowserApi } from "@nulo/wallet-core/testing"
 import { describe, expect, test, vi } from "vitest"
 import { ServiceCollection } from "@/wallet/base"
@@ -21,6 +22,8 @@ const CLASS = `0x${"0".repeat(60)}c1a5`
 const FENCE = { profileId: "p1", epoch: 0, session: 1 }
 const PARSED = { contract: CONTRACT, isComplete: true } as TokenInterface
 
+class Refused extends Error {}
+
 async function harness(states: Map<string, ListedClassState> = new Map()) {
 	const api = new FakeBrowserApi()
 	api.reset()
@@ -32,16 +35,22 @@ async function harness(states: Map<string, ListedClassState> = new Map()) {
 	await services.start()
 	const parse = vi.fn(async (_op: OperationRecord) => PARSED)
 	const persist = vi.fn(async (_op: OperationRecord, _parsed: TokenInterface) => {})
+	const live = { value: true }
 	const parked = new ParkedAdds({
 		journal,
 		listedState: async (classId) => states.get(classId) ?? "pending",
 		parse,
+		isRefusal: (error) => error instanceof Refused,
+		refuse: async (op, error) => {
+			await journal.transitionOperation(op.id, { stage: "failed" }, normalizeError(error, "contract_unsupported"))
+		},
 		persist,
+		isLive: () => live.value,
 		logger,
 	})
 	const park = (contract = CONTRACT, fence = FENCE) =>
 		parked.park({ fence, networkId: "n1", accountAddress: "0xacct", contract, classId: CLASS })
-	return { api, logger, journal, parked, park, parse, persist, states }
+	return { api, logger, journal, parked, park, parse, persist, states, live }
 }
 
 describe("ParkedAdds", () => {
@@ -81,6 +90,13 @@ describe("ParkedAdds", () => {
 				initialStage: waiting,
 			}),
 		).rejects.toThrow()
+	})
+
+	test("two presses at once keep one row", async () => {
+		const { journal, park } = await harness()
+		const [first, second] = await Promise.all([park(), park()])
+		expect(second.id).toBe(first.id)
+		expect(await journal.getOperations({ kind: "token_import", profileId: "p1" })).toHaveLength(1)
 	})
 
 	test("the reaper never fails a parked row, at boot or past any grace", async () => {
@@ -126,5 +142,36 @@ describe("ParkedAdds", () => {
 		await parked.finishReady(FENCE)
 		expect(await parked.remove("p1", claimed.id)).toBe(false)
 		expect((await journal.getOperation(claimed.id))?.progress.stage).toBe("simulating")
+	})
+
+	test("a refusal fails the row from its claim, and the failed row reads back", async () => {
+		const { journal, parked, park, parse, persist, states } = await harness()
+		const row = await park()
+		states.set(CLASS, "verified")
+		parse.mockRejectedValueOnce(new Refused("another class"))
+		await parked.finishReady(FENCE)
+		expect(persist).not.toHaveBeenCalled()
+		expect(await journal.getOperation(row.id)).toMatchObject({
+			progress: { stage: "failed", from: "simulating" },
+			error: { kind: "contract_unsupported" },
+		})
+	})
+
+	test("a lock before the parse, or during it, leaves the row parked for the next unlock", async () => {
+		const { journal, parked, park, parse, persist, states, live } = await harness()
+		const row = await park()
+		states.set(CLASS, "verified")
+		live.value = false
+		await parked.finishReady(FENCE)
+		expect(parse).not.toHaveBeenCalled()
+
+		live.value = true
+		parse.mockImplementationOnce(async () => {
+			live.value = false
+			return PARSED
+		})
+		await parked.finishReady(FENCE)
+		expect(persist).not.toHaveBeenCalled()
+		expect((await journal.getOperation(row.id))?.progress.stage).toBe("awaiting_contract")
 	})
 })

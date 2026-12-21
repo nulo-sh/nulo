@@ -293,7 +293,7 @@ describe("the host's downloads", () => {
 		await vi.waitFor(() => expect(listed.state(FAKE_CLASS)).toBe("verified"))
 	})
 
-	test("a retry downloads a failed file again at once, past its backoff, and every outcome is announced", async () => {
+	test("a retry downloads a failed file again at once, past its backoff; every outcome, and every class a set adds or drops, is announced", async () => {
 		vi.useFakeTimers()
 		const bytes = fakeFile()
 		let calls = 0
@@ -302,14 +302,20 @@ describe("the host's downloads", () => {
 		expect(listed.retryNow(FAKE_CLASS)).toBe(false)
 		listed.setClasses({ baseUrl: BASE, download: true, classes: [entryOf(bytes)] })
 		await vi.waitFor(() => expect(listed.state(FAKE_CLASS)).toBe("failed"))
-		expect(changed).toHaveBeenCalledTimes(1)
+		expect(changed).toHaveBeenCalledTimes(2)
 
 		expect(listed.retryNow(FAKE_CLASS)).toBe(true)
 		expect(listed.state(FAKE_CLASS)).toBe("pending")
 		await vi.waitFor(() => expect(listed.state(FAKE_CLASS)).toBe("verified"))
 		expect(requests).toHaveLength(2)
-		expect(changed).toHaveBeenCalledTimes(3)
+		expect(changed).toHaveBeenCalledTimes(4)
 		expect(listed.retryNow(FAKE_CLASS)).toBe(false)
+
+		listed.setClasses({ baseUrl: BASE, download: true, classes: [entryOf(bytes)] })
+		expect(changed).toHaveBeenCalledTimes(4)
+		listed.setClasses({ baseUrl: BASE, download: true, classes: [] })
+		expect(changed).toHaveBeenCalledTimes(5)
+		expect(listed.state(FAKE_CLASS)).toBe("unlisted")
 	})
 
 	test("a retry is refused while downloads are off", async () => {

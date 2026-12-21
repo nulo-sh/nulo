@@ -950,6 +950,17 @@ describe("holdings page — a token whose contract file is not verified yet", ()
 		w.unmount()
 	})
 
+	test("another profile's parked add shows once that profile becomes the active one under the open page", async () => {
+		installChromeStorage()
+		const w = await mountPage()
+		expect(w.find('[data-testid="parked-add-row"]').exists()).toBe(false)
+		journalRecords = [{ ...parked, profileId: "p2" }]
+		useAppStore().profile = { id: "p2" } as never
+		await flushPromises()
+		expect(w.get('[data-testid="parked-add-row"]').attributes("data-state")).toBe("waiting")
+		w.unmount()
+	})
+
 	test("a listed token still downloading shows last with the list's words; a failed one retries its download", async () => {
 		installChromeStorage()
 		seedRows = [row("b1", "AAA", CHAIN_IDS.TESTNET, TEST_USDC)]

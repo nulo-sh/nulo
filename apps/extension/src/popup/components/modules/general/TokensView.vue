@@ -291,6 +291,8 @@ watch(
 		// A retry's key names no profile, so it must not outlive the scope it was made in.
 		retriedDefaults.value.clear()
 		void pins.refresh()
+		// The worker reads one profile's journal: another profile's imports need a read of their own.
+		void fetchTokenImports()
 		const gen = scopeGen
 		// Tasks first: fetchTokenBalances derives isUpdating from the snapshot.
 		await balanceTasks.snapshot().catch(() => undefined)
@@ -309,7 +311,7 @@ onMounted(async () => {
 	// Seed in-flight + recently-terminal token-import journal records so
 	// the row is visible even if the user opened the popup after submission.
 	await fetchTokenImports()
-	// A scope change meanwhile fetches the balances itself; the imports above are not scoped.
+	// A scope change meanwhile fetches the balances itself.
 	if (scopeGen !== gen) return
 	await fetchTokenBalances()
 })
@@ -387,7 +389,7 @@ onBeforeUnmount(() => {
 			<PendingAddRow
 				v-for="row in parked.rows.value"
 				:key="row.op.id"
-				:address="row.op.contractAddress"
+				:address="row.op.contractAddress ?? ''"
 				:state="row.state"
 				@retry="parked.retry(row)"
 				@remove="parked.remove(row)"

@@ -253,7 +253,7 @@ export type ListedArtifactsDeps = {
 	/** A rejection is retried after the backoff, from the verified artifact. */
 	report?: (verified: VerifiedListedClass) => Promise<unknown>
 	log?: (level: "debug" | "warn", message: string, details?: Record<string, unknown>) => void
-	/** A class's state changed: a download ended, or a retry began. Carries nothing to trust. */
+	/** A class's state changed: a download ended, a retry began, or a set added or dropped it. Carries nothing to trust. */
 	changed?: () => void
 	now?: () => number
 	requestTimeoutMs?: number
@@ -299,11 +299,17 @@ export class ListedArtifacts {
 			if (same) was.entry = entry
 			next.set(entry.classId, same ? was : this.newSlot(entry))
 		}
-		for (const [classId, slot] of this.slots) if (next.get(classId) !== slot) this.release(slot)
+		let moved = next.size !== this.slots.size
+		for (const [classId, slot] of this.slots) {
+			if (next.get(classId) === slot) continue
+			moved = true
+			this.release(slot)
+		}
 		this.slots.clear()
 		for (const [classId, slot] of next) this.slots.set(classId, slot)
 		this.dirty = true
 		this.kick()
+		if (moved) this.deps.changed?.()
 	}
 
 	private newSlot(entry: ListedClassEntry): Slot {

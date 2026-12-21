@@ -4,7 +4,12 @@ import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
 import { z } from "zod"
 import type { Restored, ServiceCollection, ServiceSpec } from "@/wallet/base"
 import { Service, defineRpcMethods } from "@nulo/extension-messaging/background"
-import { ContractNotFoundError, TokenDecimalsOutOfRangeError } from "@nulo/extension-messaging/errors"
+import {
+	ContractNotFoundError,
+	ListedClassUnrunnableError,
+	TokenDecimalsOutOfRangeError,
+	UnsupportedContractClassError,
+} from "@nulo/extension-messaging/errors"
 import { isValidDecimals } from "@/utils/token-amount"
 import { normalizeError } from "@nulo/wallet-core/jobs"
 import type { ILogger } from "@/wallet/logger"
@@ -60,6 +65,8 @@ import {
 	TOKEN_SERVICE_NAME,
 	TokenSchema,
 	decodeTokenIdHighWater,
+	PARKED_REFUSAL,
+	type ParkedRefusalKind,
 	type TokenInterface,
 	type Methods,
 	type Events,
@@ -259,10 +266,16 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 		this.parkedAdds = new ParkedAdds({
 			journal: this.journal,
 			listedState: (classId) => this.pxeService.getListedClassState(classId),
-			parse: async (op) => await this.parseTokenInterface(op.networkId ?? "", op.contractAddress ?? ""),
+			// Pinned to the class the row waited on: an address that names another class now is refused.
+			parse: async (op) => await this.parseTokenInterface(op.networkId ?? "", op.contractAddress ?? "", undefined, parkedClassOf(op)),
+			isRefusal: (error) => parkedRefusalKind(error) !== undefined,
+			refuse: async (op, error) => {
+				await this.journal.transitionOperation(op.id, { stage: "failed" }, normalizeError(error, parkedRefusalKind(error)))
+			},
 			persist: async (op, parsed, fence) => {
 				await this.finishParkedAdd(op, parsed, fence)
 			},
+			isLive: (fence) => this.profiles.isFenceLive(fence),
 			logger: this.logger,
 		})
 		this.tokenList.onListChanged.add(this.onListChangedSend)
@@ -747,7 +760,8 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 		if (!Number.isSafeInteger(chainId)) return { scope: undefined, entries: [] }
 		const snapshot = await this.seeder.getStatus(chainId)
 		if (!snapshot.scope) return snapshot
-		return { scope: snapshot.scope, entries: [...snapshot.entries, ...(await this.awaitedListed(chainId, snapshot.entries))] }
+		const awaited = await this.awaitedListed(snapshot.scope.profileId, chainId, snapshot.entries)
+		return { scope: snapshot.scope, entries: [...snapshot.entries, ...awaited] }
 	}
 
 	/**
@@ -755,12 +769,26 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 	 * own name and symbol until the class joins the seeded defaults. A class this version can never run
 	 * shows nothing.
 	 */
-	private async awaitedListed(chainId: number, seeded: readonly SeedStatusEntry[]): Promise<SeedStatusEntry[]> {
-		const shown = new Set(seeded.map((entry) => entry.contract.toLowerCase()))
+	private async awaitedListed(profileId: string, chainId: number, seeded: readonly SeedStatusEntry[]): Promise<SeedStatusEntry[]> {
+		const awaited = this.awaitedOn(chainId)
+		if (awaited.length === 0) return []
+		await this.tokenList.listedPushed().catch(() => {})
+		const held = await this.tokens.getValues()
+		// Held, restored or deleted by the person: the list never brings a row back, as the seeder never does.
+		const shown = new Set([
+			...seeded.map((entry) => entry.contract.toLowerCase()),
+			...held.filter((token) => token.profileId === profileId && token.chainId === chainId).map((t) => t.contract.toLowerCase()),
+			...(await this.seeder.deletedAmong(
+				profileId,
+				chainId,
+				awaited.map((entry) => entry.address),
+			)),
+		])
 		const entries: SeedStatusEntry[] = []
-		for (const entry of this.awaitedOn(chainId)) {
+		for (const entry of awaited) {
 			if (shown.has(entry.address.toLowerCase())) continue
 			const state = await this.pxeService.getListedClassState(entry.classId)
+			// `verified` until the worker records the file and the seeder takes the entry over.
 			const status = state === "failed" ? "download-failed" : state === "pending" || state === "verified" ? "downloading" : undefined
 			if (!status) continue
 			entries.push({ chainId, contract: entry.address, symbol: entry.symbol, displayName: entry.name, status })
@@ -780,9 +808,11 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 
 	public async retrySeed(chainId: number, contract: string): Promise<boolean> {
 		await this.ensureInitialized()
-		const awaited = this.awaitedOn(chainId).find((entry) => entry.address.toLowerCase() === contract.toLowerCase())
-		if (awaited) return await this.pxeService.retryListedClass(awaited.classId)
-		return await this.seeder.retry(chainId, contract)
+		const address = z.string().parse(contract).toLowerCase()
+		const awaited = this.awaitedOn(chainId).find((entry) => entry.address.toLowerCase() === address)
+		if (!awaited) return await this.seeder.retry(chainId, contract)
+		await requireActiveProfile(this.profiles)
+		return await this.pxeService.retryListedClass(awaited.classId)
 	}
 
 	/**
@@ -796,6 +826,7 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 		if (fence.profileId !== profileId) throw new Error("unauthorized profile")
 		const network = await this.networks.getNetwork(networkId)
 		if (!network || network.profileId !== profileId) throw new Error("unknown network id")
+		const account = z.string().min(1).parse(accountAddress)
 		const address = AztecAddress.fromStringUnsafe(z.string().parse(contract))
 		const pxe = this.pxeService.getPXE(networkInfoFrom(network))
 		const instance = await pxe.getContractInstance(address)
@@ -806,7 +837,7 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 		if (state === "verified") return "ready"
 		if (state === "failed") await this.pxeService.retryListedClass(classId)
 		else if (state !== "pending") throw listedClassError(state)
-		await this.parkedAdds.park({ fence, networkId, accountAddress, contract: address.toString(), classId })
+		await this.parkedAdds.park({ fence, networkId, accountAddress: account, contract: address.toString(), classId })
 		// A file that verified between the read and the park announced itself before the row existed.
 		void this.finishParked()
 		return "parked"
@@ -828,12 +859,14 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 		await this.ensureInitialized()
 		await requireActiveProfile(this.profiles)
 		const ids = z.array(z.string()).max(MAX_LISTED_STATE_READS).parse(classIds)
+		await this.tokenList.listedPushed().catch(() => {})
 		const states: Record<string, ListedClassState> = {}
 		for (const id of new Set(ids)) states[id] = await this.pxeService.getListedClassState(id)
+		// A file that verified with no pass after it (a parse that failed for now) finishes once a screen reads it.
+		if (Object.values(states).includes("verified")) void this.finishParked()
 		return states
 	}
 
-	/** A parked add whose file verified, continued in its own row as the person's add. */
 	private async finishParkedAdd(op: OperationRecord, parsed: TokenInterface, fence: ExecutionFence): Promise<void> {
 		const accountAddress = op.accountAddress ?? ""
 		const networkId = op.networkId ?? ""
@@ -865,6 +898,8 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 	 *  run. SW-internal (the composition root calls it once the services are up). */
 	public async resumeSeeding(): Promise<void> {
 		await this.ensureInitialized()
+		// A restored session and a host that verified before this worker started announce nothing.
+		void this.finishParked()
 		if (this.seederOverrides?.enabled === false) return
 		await this.seeder.resume()
 	}
@@ -1363,4 +1398,14 @@ function classifyTokenImportError(err: unknown): string {
 		if (msg.includes("simulate") || msg.includes("metadata")) return "metadata_fetch"
 	}
 	return "unknown"
+}
+
+const parkedClassOf = (op: OperationRecord): string | undefined =>
+	op.progress.stage === "awaiting_contract" ? op.progress.classId : undefined
+
+/** The refusals no later pass can cure, by the kind the popup reads them by. */
+function parkedRefusalKind(error: unknown): ParkedRefusalKind | undefined {
+	if (error instanceof ListedClassUnrunnableError) return PARKED_REFUSAL.unrunnable
+	if (error instanceof UnsupportedContractClassError || error instanceof PinMismatchError) return PARKED_REFUSAL.unsupported
+	return undefined
 }

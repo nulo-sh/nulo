@@ -12,6 +12,8 @@ const H = vi.hoisted(() => ({
 	records: [] as Array<Record<string, unknown>>,
 	states: {} as Record<string, string>,
 	removeParkedAdd: vi.fn(async () => true),
+	retryListedDownload: vi.fn(async () => true),
+	getOperations: vi.fn(async () => [] as unknown[]),
 }))
 const L = vi.hoisted(() => ({ refresh: vi.fn(), disconnect: vi.fn() }))
 
@@ -27,7 +29,7 @@ vi.mock("@/wallet/services/token/client", async () => {
 				deleteToken: vi.fn(),
 				getListedClassStates: vi.fn(async () => H.states),
 				removeParkedAdd: H.removeParkedAdd,
-				retryListedDownload: vi.fn(async () => true),
+				retryListedDownload: H.retryListedDownload,
 				onListedStatesChanged: new EventHandler(),
 				onConnected: new EventHandler(),
 				disconnect: H.disconnect,
@@ -41,7 +43,7 @@ vi.mock("@/wallet/services/operation-journal/client", async () => {
 	return {
 		OperationJournalServiceClient: function OperationJournalServiceClient() {
 			return {
-				getOperations: vi.fn(async () => H.records),
+				getOperations: H.getOperations,
 				onOperationAdded: new EventHandler(),
 				onOperationUpdated: new EventHandler(),
 				onOperationDeleted: new EventHandler(),
@@ -74,6 +76,9 @@ beforeEach(() => {
 	H.records = []
 	H.states = {}
 	H.removeParkedAdd.mockClear()
+	H.retryListedDownload.mockClear()
+	H.getOperations.mockReset()
+	H.getOperations.mockImplementation(async () => H.records)
 	H.disconnect.mockClear()
 	L.refresh.mockReset()
 	L.disconnect.mockClear()
@@ -209,28 +214,61 @@ test("leaving the page disconnects both clients, the token client first", async 
 	expect(H.disconnect.mock.invocationCallOrder[0]).toBeLessThan(L.disconnect.mock.invocationCallOrder[0])
 })
 
-test("a parked add stands first, says its file's state, and its × removes it", async () => {
-	const CLASS = `0x${"c1".repeat(32)}`
-	const parked = (id: string, contract: string) => ({
+test("a parked add says its file's state: RETRY and × when it failed, REMOVE alone when this Nulo cannot run it", async () => {
+	const [FAILED, NEWER] = [`0x${"c1".repeat(32)}`, `0x${"c2".repeat(32)}`]
+	const parked = (id: string, classId: string, createdAt: number) => ({
 		id,
 		kind: "token_import",
 		profileId: "p",
 		networkId: NETWORK.id,
 		accountAddress: "0xacct",
-		contractAddress: contract,
-		createdAt: 1,
+		contractAddress: `0x${id.slice(-2).repeat(32)}`,
+		createdAt,
 		terminalAt: null,
-		progress: { stage: "awaiting_contract", classId: CLASS },
+		progress: { stage: "awaiting_contract", classId },
 	})
-	H.records = [parked("parked-1", `0x${"ab".repeat(32)}`)]
-	H.states = { [CLASS]: "unrunnable" }
+	H.records = [parked("parked-1a", FAILED, 2), parked("parked-2b", NEWER, 1)]
+	H.states = { [FAILED]: "failed", [NEWER]: "unrunnable" }
 	const { wrapper } = mountPage()
 	await flushPromises()
 
-	const row = wrapper.get('[data-testid="parked-add-setting"]')
-	expect(row.attributes("data-state")).toBe("newer")
-	expect(row.get('[data-testid="parked-add-reason"]').text()).toBe("This token needs a newer version of Nulo.")
-	await row.get('[data-testid="parked-add-remove"]').trigger("click")
+	const [failed, newer] = wrapper.findAll('[data-testid="parked-add-setting"]')
+	expect([failed?.attributes("data-state"), newer?.attributes("data-state")]).toEqual(["failed", "newer"])
+	expect(newer?.get('[data-testid="parked-add-reason"]').text()).toBe("This token needs a newer version of Nulo.")
+	expect(newer?.find('[data-testid="parked-add-retry"]').exists()).toBe(false)
+	expect(newer?.find('[data-testid="parked-add-remove"]').exists()).toBe(false)
+	await newer?.get('[data-testid="parked-add-dismiss"]').trigger("click")
 	await flushPromises()
-	expect(H.removeParkedAdd).toHaveBeenCalledWith("parked-1")
+	expect(H.removeParkedAdd).toHaveBeenCalledWith("parked-2b")
+
+	expect(failed?.find('[data-testid="parked-add-dismiss"]').exists()).toBe(false)
+	await failed?.get('[data-testid="parked-add-retry"]').trigger("click")
+	await flushPromises()
+	expect(H.retryListedDownload).toHaveBeenCalledWith(FAILED)
+	await failed?.get('[data-testid="parked-add-remove"]').trigger("click")
+	await flushPromises()
+	expect(H.removeParkedAdd).toHaveBeenLastCalledWith("parked-1a")
+})
+
+test("another profile's parked adds are read when the profile changes under the open page", async () => {
+	const { wrapper, appStore } = mountPage()
+	await flushPromises()
+	const reads = H.getOperations.mock.calls.length
+	H.records = [
+		{
+			id: "parked-q",
+			kind: "token_import",
+			profileId: "q",
+			networkId: NETWORK.id,
+			accountAddress: "0xacct",
+			contractAddress: `0x${"cd".repeat(32)}`,
+			createdAt: 1,
+			terminalAt: null,
+			progress: { stage: "awaiting_contract", classId: `0x${"c3".repeat(32)}` },
+		},
+	]
+	appStore.profile = { id: "q" } as never
+	await flushPromises()
+	expect(H.getOperations.mock.calls.length).toBeGreaterThan(reads)
+	expect(wrapper.findAll('[data-testid="parked-add-setting"]')).toHaveLength(1)
 })

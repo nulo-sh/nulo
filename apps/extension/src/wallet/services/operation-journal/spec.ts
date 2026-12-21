@@ -330,9 +330,9 @@ export function wasNeverSent(op: OperationRecord): boolean {
 
 /**
  * Narrowed initial-stage schema for `createOperation` callers. Only the
- * pre-execution stages — `queued` and `pending` — are admissible as
- * initial state. Anything past `pending` (e.g. `simulating`, terminal
- * stages) would skip the FSM and is rejected here at the parse boundary.
+ * pre-execution stages (`queued`, `pending`, and a token add's
+ * `awaiting_contract`) are admissible as initial state. Anything later
+ * would skip the FSM and is rejected here at the parse boundary.
  */
 const InitialStageSchema = z.discriminatedUnion("stage", [
 	z.object({ stage: z.literal("queued") }),

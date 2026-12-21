@@ -197,6 +197,10 @@ export type SeedStatusSnapshot = { scope: SeedScope | undefined; entries: SeedSt
 
 export type ParkOutcome = "parked" | "ready"
 
+/** The error kinds of a parked add its class's file cannot finish, read by the popup's failure sentence. */
+export const PARKED_REFUSAL = { unsupported: "contract_unsupported", unrunnable: "contract_unrunnable" } as const
+export type ParkedRefusalKind = (typeof PARKED_REFUSAL)[keyof typeof PARKED_REFUSAL]
+
 /** At most this many classes per state read: a person holds a handful of parked adds and listed rows. */
 export const MAX_LISTED_STATE_READS = 32
 

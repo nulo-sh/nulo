@@ -17,6 +17,7 @@ import { describe, expect, test, vi } from "vitest"
 import type { Fr } from "@aztec-labs/foundation/curves/bn254"
 import { ProfileDeletionState } from "@/wallet/services/profile/profile-deletion-state"
 import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
+import type { ContractArtifact } from "@aztec-labs/stdlib/abi"
 import type { ContractInstanceWithAddress } from "@aztec-labs/stdlib/contract"
 import { TokenContractArtifact } from "@aztec-labs/noir-contracts.js/Token"
 import { FakeBrowserApi } from "@nulo/wallet-core/testing"
@@ -40,11 +41,12 @@ import { makeShallowPxeFake, type ShallowPxeFakeConfig } from "@/wallet/services
 import { svc } from "@/wallet/services/composition-harness"
 import { EventHandler } from "@nulo/wallet-core/utils"
 import { fakeBrowser } from "@webext-core/fake-browser"
+import type { ParkedAdds } from "./parked-adds"
 import { TokenService, type TokenServiceOptions } from "./service"
 import { PinMismatchError, TokenSeeder, type TokenSeederDeps } from "./seeder"
 import { TOKEN_LIST_SERVICE_NAME, type TokenListSnapshot } from "@/wallet/services/token-list/spec"
 import type { TokenListEntry } from "@nulo/token-list"
-import type { Token, TokenInterface } from "./spec"
+import { PARKED_REFUSAL, type Token, type TokenInterface } from "./spec"
 import { txAmount } from "@/utils/tx-amount"
 import { rowKeysForEveryProfile } from "@/wallet/storage/sealed-entity-storage.testing"
 import { advanceSeeders, markerStore } from "./seeder.harness"
@@ -96,8 +98,9 @@ async function makeHarness(
 		listedPushed?: () => Promise<void>
 		onListChanged?: EventHandler<TokenListSnapshot>
 		seeder?: boolean
-		journal?: Record<string, unknown>
+		journal?: Record<string, unknown> | "real"
 		awaited?: TokenListEntry[]
+		listedStatesChanged?: EventHandler<void>
 	} = {},
 ) {
 	const fake = makeShallowPxeFake(
@@ -122,6 +125,8 @@ async function makeHarness(
 			onActiveProfileChanged: new EventHandler(),
 			getDeletionState: () => new ProfileDeletionState(),
 			captureExecutionFence: async () => ({ profileId: "p1", epoch: 0 }),
+			isFenceLive: () => true,
+			getProfiles: async () => [{ id: "p1" }],
 		}),
 	)
 	collection.add(
@@ -137,12 +142,13 @@ async function makeHarness(
 	collection.add(svc(AccountService.name, { onAccountAdded: new EventHandler() }))
 	const startNewTask = vi.fn(() => fakeTask)
 	collection.add(svc(TaskService.name, { startNewTask }))
-	collection.add(svc(OperationJournalService.name, opts.journal ?? {}))
+	const journal = opts.journal === "real" ? new OperationJournalService(logger, api) : undefined
+	collection.add(journal ?? svc(OperationJournalService.name, (opts.journal as Record<string, unknown>) ?? {}))
 	collection.add(
 		svc(TOKEN_LIST_SERVICE_NAME, {
 			getSnapshot: () => undefined,
 			onListChanged: opts.onListChanged ?? new EventHandler(),
-			onListedStatesChanged: new EventHandler(),
+			onListedStatesChanged: opts.listedStatesChanged ?? new EventHandler(),
 			awaitedEntries: () => opts.awaited ?? [],
 			listedPushed: opts.listedPushed ?? (async () => {}),
 		}),
@@ -153,7 +159,7 @@ async function makeHarness(
 	})
 	collection.add(tokenService)
 	await collection.start()
-	return { tokenService, fake, api, fakeTask, startNewTask }
+	return { tokenService, fake, api, fakeTask, startNewTask, journal }
 }
 
 describe("TokenService composition — in-process, no sandbox", () => {
@@ -369,6 +375,7 @@ describe("TokenService seeding — composition (simulate-free slice)", () => {
 				onListChanged,
 				onListedStatesChanged: new EventHandler(),
 				awaitedEntries: () => [],
+				listedPushed: async () => {},
 			}),
 		)
 		const tokenService = new TokenService(logger, api, { pxeClientFactory: () => fake.client, seederOverrides })
@@ -661,52 +668,44 @@ describe("TokenService seeding — composition (simulate-free slice)", () => {
 
 describe("TokenService — a person's add of a contract whose listed file is not verified yet", () => {
 	const ADDRESS = AztecAddress.fromStringUnsafe(CONTRACT).toString()
-	function recordingJournal() {
-		const rows: Record<string, unknown>[] = []
-		return {
-			rows,
-			getOperations: vi.fn(async () => rows),
-			createOperation: vi.fn(async (input: { initialStage: unknown }) => {
-				const row = { id: `op-${rows.length + 1}`, ...input, progress: input.initialStage, terminalAt: null }
-				rows.push(row)
-				return row
-			}),
-		}
+	const OTHER_CLASS = `0x${"c1a56".padStart(64, "0")}`
+	async function harnessIn(state: ListedClassState | undefined) {
+		const instances = new Map([[ADDRESS, fakeTokenInstance()]])
+		const artifacts = new Map<string, ContractArtifact>(state === undefined ? [[CLASS_ID, TokenContractArtifact]] : [])
+		const listedStates = new Map<string, ListedClassState>(state === undefined ? [] : [[CLASS_ID, state]])
+		const listedStatesChanged = new EventHandler<void>()
+		const h = await makeHarness({ instances, artifacts, listedStates }, { journal: "real", seeder: false, listedStatesChanged })
+		const journal = h.journal as OperationJournalService
+		const rows = () => journal.getOperations({ kind: "token_import", profileId: "p1" })
+		return { ...h, journal, rows, instances, artifacts, listedStates, listedStatesChanged }
 	}
-	const harnessIn = (state: ListedClassState | undefined, journal = recordingJournal()) =>
-		makeHarness(
-			{
-				instances: new Map([[ADDRESS, fakeTokenInstance()]]),
-				artifacts: state === undefined ? new Map([[CLASS_ID, TokenContractArtifact]]) : new Map(),
-				listedStates: state === undefined ? undefined : new Map([[CLASS_ID, state]]),
-			},
-			{ journal, seeder: false },
-		).then((h) => ({ ...h, journal }))
 
 	test("a class that runs now is ready, and nothing is kept", async () => {
-		const { tokenService, journal } = await harnessIn(undefined)
+		const { tokenService, rows } = await harnessIn(undefined)
 		expect(await tokenService.parkTokenAdd("p1", NETWORK.id, "0xacct", CONTRACT)).toBe("ready")
-		expect(journal.createOperation).not.toHaveBeenCalled()
+		expect(await rows()).toEqual([])
 	})
 
 	test.each<ListedClassState>(["pending", "failed"])(
-		"a file %s is kept once, as the person's add under its fence, and a failed one is downloaded again",
+		"a file %s is kept once, sealed as the person's add, and only a failed one is downloaded again",
 		async (state) => {
-			const { tokenService, journal, fake } = await harnessIn(state)
+			const { tokenService, fake, rows } = await harnessIn(state)
+			const retry = vi.spyOn(fake.client, "retryListedClass")
 			expect(await tokenService.parkTokenAdd("p1", NETWORK.id, "0xacct", CONTRACT)).toBe("parked")
 			expect(await tokenService.parkTokenAdd("p1", NETWORK.id, "0xacct", CONTRACT)).toBe("parked")
-			expect(journal.createOperation).toHaveBeenCalledExactlyOnceWith({
+			const kept = await rows()
+			expect(kept).toHaveLength(1)
+			expect(kept[0]).toMatchObject({
 				kind: "token_import",
 				origin: "popup",
-				profileId: "p1",
-				profileEpoch: 0,
 				networkId: NETWORK.id,
 				accountAddress: "0xacct",
 				contractAddress: ADDRESS,
-				subtitle: "Adding token…",
-				initialStage: { stage: "awaiting_contract", classId: CLASS_ID },
+				terminalAt: null,
+				progress: { stage: "awaiting_contract", classId: CLASS_ID },
 			})
-			expect(await fake.client.getListedClassState(CLASS_ID)).toBe("pending")
+			if (state === "failed") expect(retry).toHaveBeenCalledWith(CLASS_ID)
+			else expect(retry).not.toHaveBeenCalled()
 			await expect(tokenService.parkTokenAdd("p2", NETWORK.id, "0xacct", CONTRACT)).rejects.toThrow("unauthorized profile")
 		},
 	)
@@ -715,12 +714,35 @@ describe("TokenService — a person's add of a contract whose listed file is not
 		["unrunnable", ListedClassUnrunnableError],
 		["unlisted", UnsupportedContractClassError],
 	])("a class %s is refused with its typed error, and nothing is kept", async (state, refusal) => {
-		const { tokenService, journal } = await harnessIn(state)
+		const { tokenService, rows } = await harnessIn(state)
 		await expect(tokenService.parkTokenAdd("p1", NETWORK.id, "0xacct", CONTRACT)).rejects.toBeInstanceOf(refusal)
-		expect(journal.createOperation).not.toHaveBeenCalled()
+		expect(await rows()).toEqual([])
 	})
 
-	test("the list's tokens of an unverified class show from the list's words until it verifies; Retry downloads one again", async () => {
+	test.each(["a verified file announced", "a worker that starts after it verified"])(
+		"%s finishes only under the class the row waited on: an address that now names another class fails its row",
+		async (wake) => {
+			const { tokenService, rows, instances, artifacts, listedStates, listedStatesChanged } = await harnessIn("pending")
+			const pass = vi.spyOn((tokenService as unknown as { parkedAdds: ParkedAdds }).parkedAdds, "finishReady")
+			await tokenService.parkTokenAdd("p1", NETWORK.id, "0xacct", CONTRACT)
+			// The park's own pass ends while the file is still pending.
+			await vi.waitFor(() => expect(pass).toHaveBeenCalledOnce())
+			await pass.mock.results[0]?.value
+			expect((await rows())[0]?.progress.stage).toBe("awaiting_contract")
+			listedStates.set(CLASS_ID, "verified")
+			artifacts.set(OTHER_CLASS, TokenContractArtifact)
+			instances.set(ADDRESS, {
+				...fakeTokenInstance(),
+				currentContractClassId: { toString: () => OTHER_CLASS },
+			} as unknown as ContractInstanceWithAddress)
+			if (wake === "a worker that starts after it verified") await tokenService.resumeSeeding()
+			else listedStatesChanged.invoke()
+			await vi.waitFor(async () => expect((await rows())[0]?.progress.stage).toBe("failed"))
+			expect((await rows())[0]?.error?.kind).toBe(PARKED_REFUSAL.unsupported)
+		},
+	)
+
+	test("the list's tokens of an unverified class show from the list's words until it verifies, never one held or deleted; Retry downloads one again", async () => {
 		const entry = (address: string, classId: string, symbol: string) => ({
 			chainId: NETWORK.chainId,
 			address,
@@ -743,8 +765,21 @@ describe("TokenService — a person's add of a contract whose listed file is not
 					[never, "unrunnable"],
 				]),
 			},
-			{ seeder: false, awaited: [entry("0xweth", waiting, "WETH"), entry("0xdai", failed, "DAI"), entry("0xold", never, "OLD")] },
+			{
+				seeder: false,
+				awaited: [
+					entry("0xweth", waiting, "WETH"),
+					entry("0xdai", failed, "DAI"),
+					entry("0xold", never, "OLD"),
+					entry("0xHELD", waiting, "HELD"),
+					entry("0xgone", waiting, "GONE"),
+				],
+			},
 		)
+		await tokenService.restore([
+			{ id: 0, profileId: "p1", chainId: NETWORK.chainId, contract: "0xheld", name: "Held", symbol: "HELD", decimals: 18 } as Token,
+		])
+		await (tokenService as unknown as { seeder: TokenSeeder }).seeder.markDeletedByUser("p1", NETWORK.chainId, "0xGONE")
 		const { entries } = await tokenService.getSeedStatus(NETWORK.chainId)
 		expect(entries.map((e) => [e.symbol, e.displayName, e.status])).toEqual([
 			["WETH", "Test WETH", "downloading"],

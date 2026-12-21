@@ -264,6 +264,12 @@ export class TokenSeeder {
 		return { scope: { profileId: profile.id, chainId: chain }, entries: await this.statusFor(profile.id, chain) }
 	}
 
+	/** The contracts among `contracts` the person deleted on `chainId`, lower-cased. */
+	public async deletedAmong(profileId: string, chainId: number, contracts: readonly string[]): Promise<string[]> {
+		const state = await this.readMarkerStateOrEmpty(profileId)
+		return contracts.filter((c) => state[tokenKey(chainId, c)]?.outcome === "deleted").map((c) => c.toLowerCase())
+	}
+
 	/**
 	 * Recovery kick for a `pending` default nobody is working on (the service
 	 * worker died mid-seeding and no trigger will fire again). Latched per scope
