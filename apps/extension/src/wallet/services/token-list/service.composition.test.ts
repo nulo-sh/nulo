@@ -383,7 +383,7 @@ describe("TokenListService listed classes", () => {
 			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
 			accepted: true,
 		})
-		expect((await h.service.getListedClasses())?.classes).toEqual([])
+		await expect(h.service.getListedClasses()).rejects.toThrow()
 		expect(h.service.getSnapshot()?.entries.map((e) => e.symbol)).toEqual(["USDC"])
 		failing = false
 		expect((await h.service.getListedClasses())?.classes).toEqual([])
@@ -538,7 +538,7 @@ describe("TokenListService listed classes", () => {
 	test("a caller arriving while the record's recovery read prunes waits for the classes it admits", async () => {
 		let release = () => {}
 		const { h, state } = await recovering({ set: new Promise<void>((resolve) => (release = resolve)) })
-		expect((await h.service.getListedClasses())?.classes).toEqual([])
+		await expect(h.service.getListedClasses()).rejects.toThrow()
 		state.failing = false
 		const first = h.service.getListedClasses()
 		await vi.waitFor(() => expect(state.writes).toBe(1))
@@ -548,7 +548,29 @@ describe("TokenListService listed classes", () => {
 		expect([sha(await first), sha(await second)]).toEqual([["ab".repeat(32)], ["ab".repeat(32)]])
 	})
 
-	test("a failed prune at boot leaves the service up, and the next read prunes again", async () => {
+	test("a stored list unread at boot is never answered as no list: the host asks until it is read", async () => {
+		const { pinned, sign } = await signer()
+		const first = await makeHarness({
+			keys: [pinned],
+			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
+			accepted: true,
+		})
+		const area = first.api.storage.local
+		const realGet = area.get.bind(area)
+		let failing = true
+		vi.spyOn(area, "get").mockImplementation(async (...args: Parameters<typeof area.get>) => {
+			if (args[0] === "nulo:core:token-list" && failing) throw new Error("IO error")
+			return realGet(...args)
+		})
+		const restarted = await makeHarness({ keys: [pinned], api: first.api })
+		expect(restarted.service.getSnapshot()).toBeUndefined()
+		await expect(restarted.service.getListedClasses()).rejects.toThrow()
+		failing = false
+		expect((await restarted.service.getListedClasses())?.classes.map((c) => c.classId)).toEqual([CLASS])
+		expect(restarted.service.getSnapshot()?.sequence).toBe(aboveFloor(1))
+	})
+
+	test("a failed prune at boot leaves the service up, and its classes are still admitted", async () => {
 		const { h, state } = await recovering({ setFails: true })
 		expect(state.writes).toBe(1)
 		expect(h.service.getSnapshot()?.entries.map((e) => e.symbol)).toEqual(["USDC"])

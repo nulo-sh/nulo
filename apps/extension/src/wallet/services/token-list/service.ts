@@ -119,6 +119,9 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	private record: ListedClassesRecord = { classes: {} }
 	private recordRead = false
 	private recordLoad: Promise<void> | undefined
+	/** The stored list was read, whatever it held: until then no answer may say there is no list. */
+	private storedRead = false
+	private storedLoad: Promise<void> | undefined
 	private list: VerifiedTokenList | undefined
 	private classes: readonly ListedClass[] = []
 	private baseUrl: string | undefined
@@ -186,8 +189,13 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 				.catch((error: unknown) => this.log(LogLevel.Warn, "listed class record not pruned", { error }))
 	}
 
+	/** Rejects while the record or the stored list is unread: the host takes an empty answer as "no
+	 *  class is listed" and admits what it is supplied, so an unread state must make it ask again. */
 	public async getListedClasses(): Promise<ListedClassSet | null> {
 		await this.ensureRecord()
+		if (!this.recordRead) throw new Error("listed class record unreadable")
+		if (!this.storedRead) await this.ensureStored()
+		if (!this.storedRead) throw new Error("stored token list unreadable")
 		return this.listedClassSet((await this.legal.getStatus()) === "current")
 	}
 
@@ -221,6 +229,18 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		this.getListedClasses()
 			.then((set) => (set ? push(set) : undefined))
 			.catch((error: unknown) => this.log(LogLevel.Debug, "listed classes not pushed", { error }))
+	}
+
+	/** Retries a failed boot read of the stored list, one read at a time, and adopts what it holds. */
+	private ensureStored(): Promise<void> {
+		this.storedLoad ??= this.loadStored()
+			.then((held) => {
+				if (held && !this.snapshot) this.adopt(held)
+			})
+			.finally(() => {
+				this.storedLoad = undefined
+			})
+		return this.storedLoad
 	}
 
 	/** A newly recorded class's tokens join the entries at once, as a list change. */
@@ -290,7 +310,10 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	 *  before it compares, so the stored sequence still bounds what it accepts. */
 	private async loadStored(): Promise<HeldTokenList | undefined> {
 		const source = await this.getSource()
-		if (!source) return undefined
+		if (!source) {
+			this.storedRead = true
+			return undefined
+		}
 		this.baseUrl = artifactsBase(source.url)
 		let state: StoredState
 		try {
@@ -299,6 +322,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 			this.log(LogLevel.Warn, "stored token list unreadable", { error })
 			return undefined
 		}
+		this.storedRead = true
 		return (await this.adoptStored(state, source)).list
 	}
 
@@ -327,6 +351,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		// Read before the fetch: a failed read fetches and writes nothing. With no list held (the boot
 		// read failed), the stored one is adopted first, so a replayed older list cannot pass.
 		let state = await this.readState()
+		this.storedRead = true
 		if (!this.snapshot) {
 			const stored = await this.adoptStored(state, source)
 			state = stored.state

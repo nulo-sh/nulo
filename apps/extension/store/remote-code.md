@@ -11,7 +11,7 @@ An application connected over the wallet-sdk channel can register a contract: an
 (address preimage) and, optionally, an **artifact** (`packages/wallet-bridge/src/dispatcher.ts:1099-1106`).
 The artifact is a JSON document: an ABI plus, per function, one ACIR program with any Brillig code
 inside it (`@aztec-labs/stdlib/src/abi/abi.ts:273-274`). The wallet parses it against a schema before storing it
-(`packages/aztec-runtime/src/pxe/service.ts:499-540`) and derives the contract address from the
+(`packages/aztec-runtime/src/pxe/service.ts:503-544`) and derives the contract address from the
 preimage, refusing a mismatch. The artifact is **data**: it is never evaluated as JavaScript, never
 injected into a page, never loaded as a script.
 
@@ -89,23 +89,23 @@ window, whether the package ships that contract or the list named it.
 
 One other document arrives from outside: the list of default tokens, fetched from
 `https://tokens.nulo.sh/v1/list.json` without credentials or a referrer
-(`apps/extension/src/wallet/services/token-list/service.ts:370-382`). It is data too: a signed
+(`apps/extension/src/wallet/services/token-list/service.ts:397-409`). It is data too: a signed
 JSON payload naming, per network, a token's address, contract class, symbol, decimals, label and an
 optional price id. The wallet verifies its Ed25519 signature against keys compiled into the package
 before it parses the payload, and keeps it only when its sequence is above the kept one
 (`packages/token-list/src/index.ts:67-85`,
-`apps/extension/src/wallet/services/token-list/service.ts:364-366`). Of its entries it keeps those
+`apps/extension/src/wallet/services/token-list/service.ts:391-393`). Of its entries it keeps those
 whose class the package bundles, or whose class the list names with a file the wallet verified
 (`packages/token-list/src/class-ids.ts:13-19`, `packages/token-list/src/index.ts:71-85`,
-`apps/extension/src/wallet/services/token-list/service.ts:411-415`), and the
+`apps/extension/src/wallet/services/token-list/service.ts:438-442`), and the
 wallet refuses a contract whose class on chain differs from the entry's before it asks the PXE for
-that class's artifact (`apps/extension/src/wallet/services/token/service.ts:800-810`). A list can
+that class's artifact (`apps/extension/src/wallet/services/token/service.ts:800-809`). A list can
 also flag a token by network and address, whoever added it, and the wallet then marks that token as
 a scam on its token rows, in the token picker, on its page and on Send
 (`packages/token-list/src/parse.ts:259-262`, `packages/token-list/src/index.ts:58-59`,
 `apps/extension/src/utils/token-flag.ts:1-17`, `apps/extension/tests/e2e/token-list.test.ts:184`);
 as with every list, the wallet takes no list below the one it keeps or below the sequence compiled
-into the build (`apps/extension/src/wallet/services/token-list/service.ts:364-366`,
+into the build (`apps/extension/src/wallet/services/token-list/service.ts:391-393`,
 `packages/token-list/src/index.ts:67-85`). So a list can name which token contract to track at which
 address, which tokens to warn about, and which contract versions every wallet downloads and runs.
 The same key that signs the rest of the list signs those entries; no second key is involved. A
@@ -115,8 +115,8 @@ SHA-256 equal the signed entry's and the class id it computes equals the entry's
 virtual machine above interprets it, with the reach § What the bytecode can reach describes. A list
 cannot supply JavaScript, WebAssembly, or a host to call.
 (The download and its checks: `packages/aztec-runtime/src/pxe/listed-artifacts.ts:155-177`,
-`packages/aztec-runtime/src/pxe/listed-artifacts.ts:449`; the base URL:
-`apps/extension/src/wallet/services/token-list/service.ts:428`.)
+`packages/aztec-runtime/src/pxe/listed-artifacts.ts:454`; the base URL:
+`apps/extension/src/wallet/services/token-list/service.ts:455`.)
 
 ## What this bears on
 

@@ -110,10 +110,12 @@ export interface IProfileReader {
 
 const HASH32 = z.string().regex(HEX_32)
 
-/** How long a registration of a listed class waits for its pending file: under the 90 s offscreen call. */
+/** How long a registration of a listed class waits, for the first class set and its pending file
+ *  together: under the 90 s offscreen call. */
 const LISTED_REGISTRATION_DEADLINE_MS = 45_000
-/** How long a read waits for the host's first class set, outside the PXE locks. */
-const LISTED_SET_DEADLINE_MS = 45_000
+/** How long a call waits for the host's first class set, outside the PXE locks: the startup read and
+ *  its first retries. Two in a row stay under the 60 s popup call. */
+const LISTED_SET_DEADLINE_MS = 10_000
 
 const SendPickSchema = z.object({ txHash: HASH32, anchorHash: HASH32 }).strict()
 
@@ -375,7 +377,7 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 
 	public async getContractArtifact(network: NetworkInfo, id: Fr, opts?: { pxeOnly?: boolean }): Promise<ContractArtifact | undefined> {
 		id = await Fr.schema.parseAsync(id)
-		if (!opts?.pxeOnly) await this.listed?.known(LISTED_SET_DEADLINE_MS)
+		if (!opts?.pxeOnly && !(await this.artifacts.isCompiledIn(id))) await this.listed?.known(LISTED_SET_DEADLINE_MS)
 		return this.withPxeRead("getContractArtifact", network, async (pxe) => {
 			return this.artifacts.resolve(id, (classId) => pxe.getContractArtifact(classId), opts)
 		})
@@ -461,9 +463,10 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 	private async awaitListed(classId: string): Promise<void> {
 		const listed = this.listed
 		if (!listed) return
+		const started = Date.now()
 		if (!(await listed.known(LISTED_SET_DEADLINE_MS))) throw listedClassError("pending")
 		if (listed.state(classId) === "unlisted") return
-		const state = await listed.settled(classId, LISTED_REGISTRATION_DEADLINE_MS)
+		const state = await listed.settled(classId, LISTED_REGISTRATION_DEADLINE_MS - (Date.now() - started))
 		if (!listed.artifact(classId)) throw listedClassError(state)
 	}
 
@@ -493,7 +496,8 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 	public async getListedClassState(classId: string): Promise<ListedClassState> {
 		const id = await z.string().parseAsync(classId)
 		if (!this.listed) return "unlisted"
-		return (await this.listed.known(LISTED_SET_DEADLINE_MS)) ? this.listed.state(id) : "pending"
+		// Read after a wait of its caller's (a registration, an artifact lookup), so it never waits again.
+		return this.listed.hasSet() ? this.listed.state(id) : "pending"
 	}
 
 	public async registerContract(

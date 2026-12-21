@@ -72,6 +72,12 @@ export class ArtifactRegistry {
 		await this.knownMemo.get()
 	}
 
+	/** Whether the compiled-in bundle holds the class, which resolves before any other source. */
+	public async isCompiledIn(classId: Fr): Promise<boolean> {
+		await this.ensureKnown()
+		return this.known?.artifacts.has(classId.toString()) ?? false
+	}
+
 	public getKnownInstance(address: string): ContractInstanceWithAddress | undefined {
 		return this.known?.instances.get(address)
 	}

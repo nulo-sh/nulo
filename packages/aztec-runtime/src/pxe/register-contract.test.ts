@@ -203,6 +203,39 @@ describe("PxeService.registerContract writes a listed class's signed copy or ref
 		expect(writes).toEqual([])
 	})
 
+	test("before the host holds a class set, a class's state reads pending at once", async () => {
+		const known = vi.fn(async () => false)
+		const unknown = { hasSet: () => false, known, state: () => "unlisted" } as unknown as ListedArtifacts
+		const { service } = makeHarness(new Map(), unknown)
+		expect(await service.getListedClassState(`0x${"9".padStart(64, "0")}`)).toBe("pending")
+		expect(known).not.toHaveBeenCalled()
+	})
+
+	test("a compiled-in class resolves without waiting for the host's first class set", async () => {
+		const instance = await genuineInstance()
+		const own = await ContractArtifactSchema.parseAsync(WIRE_ARTIFACT)
+		compiledIn.set(instance.originalContractClassId as string, own)
+		try {
+			const known = vi.fn(async () => false)
+			const unknown = { hasSet: () => false, known, state: () => "unlisted" } as unknown as ListedArtifacts
+			const { service } = makeHarness(new Map(), unknown)
+			expect(await service.getContractArtifact(network, instance.originalContractClassId as never)).toBe(own)
+			expect(known).not.toHaveBeenCalled()
+		} finally {
+			compiledIn.clear()
+		}
+	})
+
+	test("the wait for the first class set and for the class's file share one registration deadline", async () => {
+		const { listed } = await listedAs("pending", "verified")
+		const now = vi.spyOn(Date, "now").mockReturnValueOnce(1_000).mockReturnValueOnce(9_000)
+		const settled = vi.spyOn(listed, "settled")
+		const { service } = makeHarness(new Map(), listed)
+		await service.registerContract(network, { instance: (await genuineInstance()) as never })
+		now.mockRestore()
+		expect(settled.mock.calls[0][1]).toBe(45_000 - 8_000)
+	})
+
 	test("before the host holds a class set, a copy in the store is never read back", async () => {
 		const instance = await genuineInstance()
 		const stored = new Map<string, unknown>([
