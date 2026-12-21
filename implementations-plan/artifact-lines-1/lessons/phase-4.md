@@ -213,3 +213,16 @@ and Codex verified each fix by resuming its arc 4 session.
 - **Round 3**: Gemini conditional, the same window. Fixed in `2b773784c`: read means verified and
   adopted, at boot, in the retried read and in a refresh.
 - **Round 4**: Gemini approve; Codex approve.
+
+## Sync onto dev at `9cacfc207` (2026-12-21, after #2094 and #2103)
+
+- **#2094 appended stamp 9** (connected apps' registration limit). As at the last sync, each
+  conflicted commit took the base's `snapshot.json`, `pins.ts` and `goldens.json` whole, put this
+  stack's goldens back verbatim under the new numbers, and re-ran `bun run baseline:storage --
+  --additive` with the original reasons: the listed-class record is now stamp 10 (in `-wallet`),
+  the journal's `awaiting_contract` stage stamp 11 (in `-loading`), each with the pin the generator
+  printed. Dev's stamps and pins are untouched; this stack's earlier pins were never on `dev`.
+- A golden file rewritten by a script needs `biome format` after it, or the whole file's arrays
+  reflow and the diff hides the two entries that changed.
+- `remote-code.md`'s citations held on `-wallet` and `-screens` (no cited file moved on `dev`); on
+  `-loading` the review fixes had moved two, recomputed in their own commit.
