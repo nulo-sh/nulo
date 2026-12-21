@@ -119,7 +119,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	private record: ListedClassesRecord = { classes: {} }
 	private recordRead = false
 	private recordLoad: Promise<void> | undefined
-	/** The stored list was read, whatever it held: until then no answer may say there is no list. */
+	/** The stored list was read and what it held adopted: until then no answer may say there is no list. */
 	private storedRead = false
 	private storedLoad: Promise<void> | undefined
 	private list: VerifiedTokenList | undefined
@@ -155,10 +155,11 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		this.legal = services.get(LEGAL_ACCEPTANCE_SERVICE_NAME)
 		this.legal.onAcceptanceChanged.add(this.onAcceptanceChanged)
 		await this.loadRecord()
-		const held = await this.loadStored()
-		this.list = held?.list
-		this.snapshot = held?.snapshot
-		this.classes = held?.classes ?? []
+		const stored = await this.loadStored()
+		this.list = stored.list?.list
+		this.snapshot = stored.list?.snapshot
+		this.classes = stored.list?.classes ?? []
+		this.storedRead = stored.read
 		this.booted = this.refreshIfDue().catch((error) => this.log(LogLevel.Warn, "token list boot failed", { error }))
 	}
 
@@ -194,7 +195,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	public async getListedClasses(): Promise<ListedClassSet | null> {
 		await this.ensureRecord()
 		if (!this.recordRead) throw new Error("listed class record unreadable")
-		if (!this.storedRead) await this.ensureStored()
+		if (this.storedLoad || !this.storedRead) await this.ensureStored()
 		if (!this.storedRead) throw new Error("stored token list unreadable")
 		return this.listedClassSet((await this.legal.getStatus()) === "current")
 	}
@@ -234,8 +235,9 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	/** Retries a failed boot read of the stored list, one read at a time, and adopts what it holds. */
 	private ensureStored(): Promise<void> {
 		this.storedLoad ??= this.loadStored()
-			.then((held) => {
-				if (held && !this.snapshot) this.adopt(held)
+			.then(({ read, list }) => {
+				if (list && !this.snapshot) this.adopt(list)
+				if (read) this.storedRead = true
 			})
 			.finally(() => {
 				this.storedLoad = undefined
@@ -308,22 +310,18 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 
 	/** A failed read starts with no list: the first refresh reads again and adopts the stored one
 	 *  before it compares, so the stored sequence still bounds what it accepts. */
-	private async loadStored(): Promise<HeldTokenList | undefined> {
+	private async loadStored(): Promise<{ read: boolean; list?: HeldTokenList }> {
 		const source = await this.getSource()
-		if (!source) {
-			this.storedRead = true
-			return undefined
-		}
+		if (!source) return { read: true }
 		this.baseUrl = artifactsBase(source.url)
 		let state: StoredState
 		try {
 			state = await this.readState()
 		} catch (error) {
 			this.log(LogLevel.Warn, "stored token list unreadable", { error })
-			return undefined
+			return { read: false }
 		}
-		this.storedRead = true
-		return (await this.adoptStored(state, source)).list
+		return { read: true, list: (await this.adoptStored(state, source)).list }
 	}
 
 	/** The list `state` keeps, verified against `source`, and the state as stored after it. A list
@@ -351,12 +349,12 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		// Read before the fetch: a failed read fetches and writes nothing. With no list held (the boot
 		// read failed), the stored one is adopted first, so a replayed older list cannot pass.
 		let state = await this.readState()
-		this.storedRead = true
 		if (!this.snapshot) {
 			const stored = await this.adoptStored(state, source)
 			state = stored.state
 			if (stored.list) this.adopt(stored.list)
 		}
+		this.storedRead = true
 		const { outcome, list, envelope } = await this.fetchList(source)
 		const now = this.now()
 		const failures = FAILED.has(outcome) ? state.failures + 1 : 0

@@ -570,6 +570,37 @@ describe("TokenListService listed classes", () => {
 		expect(restarted.service.getSnapshot()?.sequence).toBe(aboveFloor(1))
 	})
 
+	test("a caller arriving while the recovered stored list is still being verified waits for it", async () => {
+		const { pinned, sign } = await signer()
+		const first = await makeHarness({
+			keys: [pinned],
+			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
+			accepted: true,
+		})
+		const area = first.api.storage.local
+		const realGet = area.get.bind(area)
+		let failing = true
+		vi.spyOn(area, "get").mockImplementation(async (...args: Parameters<typeof area.get>) => {
+			if (args[0] === "nulo:core:token-list" && failing) throw new Error("IO error")
+			return realGet(...args)
+		})
+		const restarted = await makeHarness({ keys: [pinned], api: first.api })
+		failing = false
+		const realVerify = crypto.subtle.verify.bind(crypto.subtle)
+		let release = () => {}
+		const gate = new Promise<void>((resolve) => (release = resolve))
+		const verify = vi.spyOn(crypto.subtle, "verify").mockImplementation(async (...args: Parameters<SubtleCrypto["verify"]>) => {
+			await gate
+			return realVerify(...args)
+		})
+		const recovering = restarted.service.getListedClasses()
+		await vi.waitFor(() => expect(verify).toHaveBeenCalled())
+		const arriving = restarted.service.getListedClasses()
+		release()
+		const ids = (set: ListedClassSet | null) => set?.classes.map((c) => c.classId)
+		expect([ids(await recovering), ids(await arriving)]).toEqual([[CLASS], [CLASS]])
+	})
+
 	test("a failed prune at boot leaves the service up, and its classes are still admitted", async () => {
 		const { h, state } = await recovering({ setFails: true })
 		expect(state.writes).toBe(1)
