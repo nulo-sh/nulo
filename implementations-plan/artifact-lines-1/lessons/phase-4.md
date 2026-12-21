@@ -182,3 +182,15 @@ is added. The stripped artifact's round trip is bounded by the transport measure
 - Gate G at `1ff0d6272`: `lint`, `typecheck:all`, `test:all`, `lint:actions` exit 0; `test:ci-gating`
   red only in `publish-packages.test.ts`'s registry-wait timing tests (load 90–300 here; CI's leg 3
   ran them green on #2088), code this branch does not touch.
+
+## Sync onto dev at `201abe898` (2026-12-21)
+
+- **#2085 appended stamp 8 too** (the dApp registration counts' `senders`). The rebase took dev's
+  `snapshot.json`, `pins.ts` and `goldens.json` whole, put this arc's two `listedClasses` goldens back
+  verbatim as stamp 9, and re-ran `bun run baseline:storage -- --additive` with the original reason;
+  the generator appended stamp 9 and printed its pin, added as `PINNED_STAMPS[9]`. Dev's stamp and pin
+  are untouched; this arc's earlier pin was never on `dev`. Both sides had set Biome's `maxSize` to the
+  same 4 MiB.
+- **Gates on the synced tip**: G (lint, `typecheck:all`, `test:all`); stored-shape tests 73 of 73;
+  network `listed-class`, `contracts-register`, `data-registerSender` on Chrome, where #2085's
+  registration path meets this arc's PXE registration: 3 of 3.
