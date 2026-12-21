@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest"
-import { RegistrationsUsedUpError } from "@nulo/extension-messaging/errors"
+import { RegistrationsUsedUpError, ValidationError } from "@nulo/extension-messaging/errors"
 import { MemoryStorageArea } from "@nulo/wallet-core/storage"
 import { isSealedText } from "@/wallet/storage/sealed-entity-storage"
 import { rowKeysForEveryProfile } from "@/wallet/storage/sealed-entity-storage.testing"
@@ -215,5 +215,148 @@ describe("RegistrationAllowance", () => {
 		expect(await stored()).toEqual(counts)
 		await spend(1, APP, 1, "p2")
 		expect(isSealedText((await area.get("nulo:core:dappRegistrations@p2"))["nulo:core:dappRegistrations@p2"])).toBe(true)
+	})
+})
+
+describe("a person's limit for one app", () => {
+	const raise = (allowance: RegistrationAllowance, limit: number, origin = APP, chainId = 1) =>
+		allowance.setShare("p1", chainId, origin, limit)
+
+	test("a raised limit admits the app up to it, then refuses; a row with no limit refuses at the standard", async () => {
+		const { allowance, spend, refusal } = setup()
+		await spend(APP_REGISTRATIONS_PER_CHAIN, OTHER)
+		expectUsedUp(await refusal(OTHER))
+
+		expect(await raise(allowance, 64)).toEqual({ used: 0, limit: 64, networkUsed: 32, networkTotal: DAPP_REGISTRATIONS_PER_CHAIN })
+		await spend(64)
+		expectUsedUp(await refusal())
+		expect(await allowance.useOf("p1", 1, APP)).toEqual({ used: 64, limit: 64, networkUsed: 96, networkTotal: 128 })
+	})
+
+	test("limits only bound: two apps at 128 still stop at the chain's total", async () => {
+		const { allowance, spend, refusal, stored } = setup()
+		await raise(allowance, 128)
+		await raise(allowance, 128, OTHER)
+		await spend(100)
+		await spend(DAPP_REGISTRATIONS_PER_CHAIN - 100, OTHER)
+		expectUsedUp(await refusal(OTHER))
+		expectUsedUp(await refusal())
+		expect((await stored())["1"].total).toBe(DAPP_REGISTRATIONS_PER_CHAIN)
+	})
+
+	test("an admit and a returned sender leave the limits as they were", async () => {
+		const { allowance, stored } = setup()
+		await raise(allowance, 96)
+		await raise(allowance, 64, OTHER, 2)
+		const before = JSON.stringify([(await stored())["1"].shares, (await stored())["2"].shares])
+		await allowance.admit("p1", 1, APP, undefined, sender())
+		await allowance.admit("p1", 2, OTHER, undefined, keyed())
+		await allowance.returnSender("p1", 1, SENDER)
+		expect(JSON.stringify([(await stored())["1"].shares, (await stored())["2"].shares])).toBe(before)
+	})
+
+	test.each([
+		["below the standard", 31],
+		["past the chain's total", 160],
+		["not an integer", 64.5],
+		["not a step of the standard", 48],
+		["zero", 0],
+		["not a number", "64"],
+	])("a limit %s is refused and writes nothing", async (_, limit) => {
+		const { allowance, area } = setup()
+		await expect(allowance.setShare("p1", 1, APP, limit as number)).rejects.toBeInstanceOf(ValidationError)
+		expect(await area.get()).toEqual({})
+	})
+
+	test("setting the standard back removes the app's entry, and the map once empty; lowering below its use refuses the next", async () => {
+		const { allowance, spend, refusal, stored } = setup()
+		await raise(allowance, 64)
+		await raise(allowance, 64, OTHER)
+		await spend(40)
+		expect(await raise(allowance, APP_REGISTRATIONS_PER_CHAIN)).toEqual({ used: 40, limit: 32, networkUsed: 40, networkTotal: 128 })
+		expect((await stored())["1"].shares).toEqual({ [OTHER]: 64 })
+		expectUsedUp(await refusal())
+		await raise(allowance, APP_REGISTRATIONS_PER_CHAIN, OTHER)
+		expect(await stored()).toEqual({ "1": { total: 40, apps: { [APP]: 40 } } })
+	})
+
+	test("setting the standard on a chain with no counts writes nothing", async () => {
+		const { allowance, area } = setup()
+		await raise(allowance, APP_REGISTRATIONS_PER_CHAIN)
+		expect(await area.get()).toEqual({})
+	})
+
+	test("a write its liveness check refuses writes nothing", async () => {
+		const { allowance, area } = setup()
+		const refused = allowance
+			.setShare("p1", 1, APP, 64, () => {
+				throw new Error("deleted")
+			})
+			.catch((e: unknown) => e)
+		expect(await refused).toBeInstanceOf(Error)
+		expect(await area.get()).toEqual({})
+	})
+
+	test("clearChain and purgeProfile remove the limits with the counts", async () => {
+		const { allowance, stored } = setup()
+		await raise(allowance, 64)
+		await raise(allowance, 64, APP, 2)
+		await allowance.clearChain("p1", 1)
+		expect(await allowance.useOf("p1", 1, APP)).toEqual({ used: 0, limit: 32, networkUsed: 0, networkTotal: 128 })
+		expect(await stored()).toEqual({ "2": { total: 0, apps: {}, shares: { [APP]: 64 } } })
+		await allowance.purgeProfile("p1")
+		expect(await allowance.useOf("p1", 2, APP)).toEqual({ used: 0, limit: 32, networkUsed: 0, networkTotal: 128 })
+	})
+
+	test("a stored limit past the total acts as the total, one below the standard as the standard, an inherited name as none", async () => {
+		const { area, allowance, spend, refusal } = setup()
+		await sealedEntityStorage("dappRegistrations", area, ROW_KEYS.rowKeys).set("p1", {
+			"1": { total: 0, apps: {}, shares: { [APP]: 500, [OTHER]: 1 } },
+		})
+		expect((await allowance.useOf("p1", 1, APP)).limit).toBe(DAPP_REGISTRATIONS_PER_CHAIN)
+		expect((await allowance.useOf("p1", 1, OTHER)).limit).toBe(APP_REGISTRATIONS_PER_CHAIN)
+		expect((await allowance.useOf("p1", 1, "toString")).limit).toBe(APP_REGISTRATIONS_PER_CHAIN)
+		await spend(APP_REGISTRATIONS_PER_CHAIN, OTHER)
+		expectUsedUp(await refusal(OTHER))
+		await spend(APP_REGISTRATIONS_PER_CHAIN, "toString")
+		expectUsedUp(await refusal("toString"))
+	})
+
+	test("an admit and a limit racing in either order keep both writes", async () => {
+		for (const order of ["admit first", "limit first"]) {
+			const { allowance, stored } = setup()
+			const admit = () => allowance.admit("p1", 1, APP)
+			const limit = () => raise(allowance, 64)
+			await Promise.all(order === "admit first" ? [admit(), limit()] : [limit(), admit()])
+			expect(await stored(), order).toEqual({ "1": { total: 1, apps: { [APP]: 1 }, shares: { [APP]: 64 } } })
+		}
+	})
+
+	test("a plaintext row's limits are never read nor sealed, even planted after the seal pass first read the row", async () => {
+		const { area, allowance, spend, stored } = setup()
+		await area.set({ [KEY]: JSON.stringify({ "1": { total: 1, apps: { [APP]: 1 }, shares: { [APP]: 128 } } }) })
+		expect((await allowance.useOf("p1", 1, APP)).limit).toBe(APP_REGISTRATIONS_PER_CHAIN)
+		expect(await allowance.sealLegacy("p1")).toBe(0)
+		expect(isSealedText((await area.get(KEY))[KEY])).toBe(false)
+
+		await area.set({ [KEY]: JSON.stringify({ "1": { total: 1, apps: { [APP]: 1 } } }) })
+		const get = area.get.bind(area)
+		let planted = false
+		vi.spyOn(area, "get").mockImplementation(async (keys) => {
+			const read = await get(keys)
+			if (!planted) {
+				planted = true
+				await area.set({
+					[KEY]: JSON.stringify({ "1": { total: 1, apps: { [APP]: 1 }, keyed: { [APP]: [ESCROW] }, shares: { [APP]: 128 } } }),
+				})
+			}
+			return read
+		})
+		await allowance.sealLegacy("p1")
+		expect(isSealedText((await area.get(KEY))[KEY])).toBe(false)
+		expect(await allowance.useOf("p1", 1, APP)).toEqual({ used: 1, limit: 32, networkUsed: 1, networkTotal: 128 })
+		expect(await allowance.keyedOf("p1", 1, APP)).toEqual([])
+		await spend(1)
+		expect(await stored()).toEqual({ "1": { total: 2, apps: { [APP]: 2 } } })
 	})
 })

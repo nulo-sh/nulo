@@ -109,6 +109,13 @@ const SPEC = [
 		"Connect window",
 	],
 	[
+		"Apps",
+		"registration",
+		"Registration",
+		"An address an app asks Nulo to watch, which adds work Nulo does after every new block.",
+		"Connected apps",
+	],
+	[
 		"Contracts",
 		"nulo-verified",
 		"Nulo verified",

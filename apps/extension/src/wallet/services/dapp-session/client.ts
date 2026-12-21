@@ -44,4 +44,6 @@ definePassthroughsExhaustive<Methods>()(DappSessionServiceClient.prototype, [
 	"applyCapabilityDecision",
 	"getEverySite",
 	"setEverySite",
+	"getRegistrationUse",
+	"setRegistrationShare",
 ])
