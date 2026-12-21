@@ -42,3 +42,24 @@
   refusals logged at debug.
 - #2085 changed `admitDappRegistration` to take the listed registration; T4 now passes the keyed one,
   and with the old string its keyed list stayed empty and the send failed `SCOPE_VIOLATION`.
+
+## The cross-arc pass (at 1048633, after stamp 9)
+
+- Codex `approve`. Gemini `approve-with-fixes`, both verified:
+  - A request whose accounts entry the held grant covers (D4 made a narrower one covered), beside a new
+    right, was blocked by "Select an account to add" until the person shared another account; dev
+    already did so for an equal entry. The gate now applies only when membership is all it adds.
+  - The preflight counted the rejection marks of the types the decision clears, so a request near the
+    ceiling that re-asked a declined type was refused before its window. It now measures as the
+    writer stores.
+- On verifying them, Codex found one more path of the same class: with the session's account not listed
+  in the picker, nothing is preselected and "Select at least one account" still blocked. Both account
+  refusals now follow `accountRefusal`, which needs no pick when the held grant covers the request and
+  another right is new. Codex `approve`; Gemini had approved the first two.
+- Each fix has a test that fails without it. After them: `test:all` green at 92e2104; window tests,
+  `typecheck:all` and `lint` green at f6f17f4; `cap-widening` and `cap-request-accounts` (Chrome) green.
+
+## Merging dev again
+
+- #2094 landed stamp 9 first. The merge took dev's snapshot, goldens and pins as they were, and the
+  generator cut this plan's stamp again as 10 from the same goldens and reason; no pin was edited.
