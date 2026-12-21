@@ -155,6 +155,9 @@ describe("ParkedAdds", () => {
 			progress: { stage: "failed", from: "simulating" },
 			error: { kind: "contract_unsupported" },
 		})
+		expect(await parked.remove("p2", row.id)).toBe(false)
+		expect(await parked.remove("p1", row.id)).toBe(true)
+		expect(await journal.getOperation(row.id)).toBeUndefined()
 	})
 
 	test("a lock before the parse, or during it, leaves the row parked for the next unlock", async () => {

@@ -30,12 +30,6 @@ describe("importFailureSentence", () => {
 		}
 		expect(importFailureSentence({ error: null })).toBeUndefined()
 	})
-
-	test("a parked add its verified file could not finish reads in the signed words", () => {
-		const of = (kind: string) => importFailureSentence({ error: { kind, message: "x", normalizedRaw: null } })
-		expect(of("contract_unsupported")).toBe("Nulo doesn't support this token's contract version yet.")
-		expect(of("contract_unrunnable")).toBe("This token needs a newer version of Nulo.")
-	})
 })
 
 describe("canRetryImport", () => {

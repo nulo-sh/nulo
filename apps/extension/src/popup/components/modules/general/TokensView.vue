@@ -14,6 +14,7 @@ import { TokenBalanceServiceClient } from "@/wallet/services/token-balance/clien
 import { OperationJournalServiceClient } from "@/wallet/services/operation-journal/client"
 import { PriceServiceClient } from "@/wallet/services/price/client"
 import { TokenServiceClient } from "@/wallet/services/token/client"
+import { parkedRefusalOf } from "@/wallet/services/token/spec"
 
 /** Utils */
 import { managers } from "@/utils/core"
@@ -121,7 +122,7 @@ const homeLayout = computed(() =>
 	homeSlots({
 		rows: tokenBalances.value,
 		// A parked add has no default's slot: its row stands above the list until it finishes.
-		imports: visibleTokenImports.value.filter((op) => op.progress?.stage !== "awaiting_contract"),
+		imports: visibleTokenImports.value.filter((op) => op.progress?.stage !== "awaiting_contract" && !parkedRefusalOf(op)),
 		seeds: props.seedEntries,
 		chainId: appStore.network?.chainId,
 	}),
@@ -226,7 +227,8 @@ const tokenService = new TokenServiceClient()
 /** The person's adds waiting on their contract's file: above every other row, outside the count. */
 const parked = useParkedAdds({
 	client: tokenService,
-	records: () => visibleTokenImports.value,
+	// Its own scope, past the failed rows' retention: a refused add stays until the person removes it.
+	records: () => tokenImports.value,
 	scope: () => ({ accountAddress: appStore.account?.address, profileId: appStore.profile?.id, networkId: appStore.network?.id }),
 })
 async function retryImport(op) {

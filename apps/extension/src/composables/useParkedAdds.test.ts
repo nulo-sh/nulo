@@ -57,6 +57,24 @@ describe("useParkedAdds", () => {
 		expect(ids(adds)).toEqual(["b", "a"])
 	})
 
+	test("an add its verified file refused stays a row with its reason, read from no class state, until removed", async () => {
+		const refused = (id: string, kind: string) =>
+			parked(id, {
+				progress: { stage: "failed", from: "simulating" },
+				terminalAt: 2,
+				error: { kind, message: "x", normalizedRaw: null },
+			})
+		const { adds, client } = setup([
+			refused("a", "contract_unrunnable"),
+			refused("b", "contract_unsupported"),
+			refused("c", "stale_on_resume"),
+		])
+		await flushPromises()
+		expect(ids(adds)).toEqual(["a", "b"])
+		expect(statesOf(adds)).toEqual(["newer", "unsupported"])
+		expect(client.getListedClassStates).not.toHaveBeenCalled()
+	})
+
 	test("another profile's, account's or network's add is never a row; one with no network is", async () => {
 		const { adds } = setup([
 			parked("p", { profileId: "p2" }),

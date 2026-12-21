@@ -2,7 +2,7 @@
 import type { ListedClassState } from "@nulo/aztec-runtime/listed-artifacts"
 import { z } from "zod"
 import type { FnImpl } from "@/wallet/utils/fn"
-import type { OperationContext } from "@/wallet/services/operation-journal/spec"
+import type { OperationContext, OperationRecord } from "@/wallet/services/operation-journal/spec"
 import type { RunFence } from "@/wallet/services/profile/spec"
 
 export const TOKEN_SERVICE_NAME = "token"
@@ -200,6 +200,12 @@ export type ParkOutcome = "parked" | "ready"
 /** The error kinds of a parked add its class's file cannot finish, read by the popup's failure sentence. */
 export const PARKED_REFUSAL = { unsupported: "contract_unsupported", unrunnable: "contract_unrunnable" } as const
 export type ParkedRefusalKind = (typeof PARKED_REFUSAL)[keyof typeof PARKED_REFUSAL]
+
+/** A parked add its file could not finish: it stays the person's row, with its reason, until removed. */
+export function parkedRefusalOf(op: Pick<OperationRecord, "kind" | "progress" | "error">): ParkedRefusalKind | undefined {
+	if (op.kind !== "token_import" || op.progress?.stage !== "failed") return undefined
+	return Object.values(PARKED_REFUSAL).find((kind) => kind === op.error?.kind)
+}
 
 /** At most this many classes per state read: a person holds a handful of parked adds and listed rows. */
 export const MAX_LISTED_STATE_READS = 32

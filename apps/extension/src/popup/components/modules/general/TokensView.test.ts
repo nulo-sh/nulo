@@ -1386,6 +1386,20 @@ describe("TokensView — the person's adds waiting on their contract", () => {
 		expect(pendingRows()).toHaveLength(1)
 	})
 
+	test("an add its file refused stays a pending row past the failed rows' retention, never an import row", async () => {
+		H.getOperations.mockResolvedValue([
+			parkedOp({
+				progress: { stage: "failed", from: "simulating" },
+				terminalAt: 1,
+				error: { kind: "contract_unrunnable", message: "x", normalizedRaw: null },
+			}),
+		])
+		wrapper = mount(TokensView, { shallow: true })
+		await flushPromises()
+		expect(pendingRows().map((row) => row.props("state"))).toEqual(["newer"])
+		expect(wrapper.findAllComponents({ name: "TokenImportRow" })).toHaveLength(0)
+	})
+
 	test("a claimed add leaves the pending row for its import row", async () => {
 		H.getOperations.mockResolvedValue([parkedOp()])
 		wrapper = mount(TokensView, { shallow: true })

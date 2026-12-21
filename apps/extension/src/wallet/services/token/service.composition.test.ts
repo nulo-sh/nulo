@@ -738,7 +738,10 @@ describe("TokenService — a person's add of a contract whose listed file is not
 			if (wake === "a worker that starts after it verified") await tokenService.resumeSeeding()
 			else listedStatesChanged.invoke()
 			await vi.waitFor(async () => expect((await rows())[0]?.progress.stage).toBe("failed"))
-			expect((await rows())[0]?.error?.kind).toBe(PARKED_REFUSAL.unsupported)
+			const [refused] = await rows()
+			expect(refused?.error?.kind).toBe(PARKED_REFUSAL.unsupported)
+			expect(await tokenService.removeParkedAdd(refused?.id ?? "")).toBe(true)
+			expect(await rows()).toEqual([])
 		},
 	)
 

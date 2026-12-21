@@ -3,6 +3,7 @@ import { type UseListedStatesDeps, useListedStates } from "@/composables/useList
 import { journalRecordInScope } from "@/utils/activity-rows"
 import { type ParkedRowState, parkedRowState } from "@/utils/listed-class-copy"
 import type { OperationRecord } from "@/wallet/services/operation-journal/spec"
+import { PARKED_REFUSAL, parkedRefusalOf } from "@/wallet/services/token/spec"
 
 export type ParkedAdd = { op: OperationRecord; classId: string; state: ParkedRowState }
 
@@ -27,6 +28,11 @@ export interface UseParkedAdds {
 }
 
 const parkedClass = (op: OperationRecord) => (op.progress?.stage === "awaiting_contract" ? op.progress.classId : undefined)
+const REFUSED_STATE = { [PARKED_REFUSAL.unsupported]: "unsupported", [PARKED_REFUSAL.unrunnable]: "newer" } as const
+const refusedState = (op: OperationRecord) => {
+	const refusal = parkedRefusalOf(op)
+	return refusal && REFUSED_STATE[refusal]
+}
 
 /**
  * The person's adds in this scope that wait on their contract's file, newest first, each with what its
@@ -37,14 +43,22 @@ export function useParkedAdds(deps: UseParkedAddsDeps): UseParkedAdds {
 	const parked = computed(() =>
 		deps
 			.records()
-			.filter((op) => op.kind === "token_import" && parkedClass(op) !== undefined && journalRecordInScope(op, deps.scope()))
+			.filter(
+				(op) =>
+					op.kind === "token_import" &&
+					(parkedClass(op) !== undefined || refusedState(op) !== undefined) &&
+					journalRecordInScope(op, deps.scope()),
+			)
 			.sort((a, b) => b.createdAt - a.createdAt),
 	)
-	const listed = useListedStates({ client: deps.client, classIds: () => parked.value.map((op) => parkedClass(op) ?? "") })
+	const listed = useListedStates({
+		client: deps.client,
+		classIds: () => parked.value.flatMap((op) => parkedClass(op) ?? []),
+	})
 	const rows = computed(() =>
 		parked.value.map((op) => {
 			const classId = parkedClass(op) ?? ""
-			return { op, classId, state: parkedRowState(listed.states.value[classId]) }
+			return { op, classId, state: refusedState(op) ?? parkedRowState(listed.states.value[classId]) }
 		}),
 	)
 

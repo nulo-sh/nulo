@@ -9,7 +9,7 @@ import type { ILogger } from "@/wallet/logger"
 import type { OperationJournalService } from "@/wallet/services/operation-journal/service"
 import type { OperationRecord } from "@/wallet/services/operation-journal/spec"
 import type { ExecutionFence } from "@/wallet/services/profile/profile-deletion-state"
-import { TOKEN_SERVICE_NAME, type TokenInterface } from "./spec"
+import { parkedRefusalOf, TOKEN_SERVICE_NAME, type TokenInterface } from "./spec"
 
 export type ParkInput = {
 	fence: ExecutionFence
@@ -74,7 +74,12 @@ export class ParkedAdds {
 	/** The person's remove: a row the finisher already claimed is no longer theirs to take back. */
 	public async remove(profileId: string, opId: string): Promise<boolean> {
 		const op = await this.deps.journal.getOperation(opId)
-		if (!op || op.profileId !== profileId || !isParked(op)) return false
+		if (!op || op.profileId !== profileId) return false
+		if (parkedRefusalOf(op)) {
+			await this.deps.journal.deleteOperation(opId)
+			return true
+		}
+		if (!isParked(op)) return false
 		const cancelled = await this.deps.journal.transitionIfStage(opId, ["awaiting_contract"], { stage: "cancelled" })
 		if (cancelled.outcome !== "transitioned") return false
 		await this.deps.journal.deleteOperation(opId)
