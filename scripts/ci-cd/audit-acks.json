@@ -241,12 +241,6 @@
 				"package": "minimatch",
 				"severity": "moderate",
 				"vulnerable_versions": ">=7.4.0 <=11.0.7"
-			},
-			{
-				"id": 1251594,
-				"package": "glob",
-				"severity": "moderate",
-				"vulnerable_versions": "<=14.0.5"
 			}
 		]
 	},
