@@ -145,7 +145,6 @@ describe("the callers", () => {
 		expect(ownInstallers(script)).toEqual([])
 	})
 
-	// The local runner reproduces the network lanes' install, Node included.
 	test("the local Docker runner installs the exact Node setup-aztec does", () => {
 		const action = read(".github/actions/setup-aztec/action.yml").match(/^\s*node-version: (\S+)$/m)?.[1]
 		const docker = read("apps/extension/scripts/e2e/docker-ci-like.sh").match(/^NODE_VERSION=v(\S+)$/m)?.[1]

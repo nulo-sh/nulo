@@ -11,8 +11,8 @@ import { artifactOracleMajor, installedPxeOracleMajor } from "./oracle-major.tes
 const SPONSORED_FPC_PATH = fileURLToPath(new URL("./frozen-samples/6.0.0/sponsored_fpc_contract-SponsoredFPC.json", import.meta.url))
 
 /**
- * A red digest or class id means the bytes behind the Testnet sponsor's address moved, and the
- * wallet would derive a sponsor with no instance deployed. Never re-pin to make it green.
+ * A red digest means the copy changed; a red class id means the wallet would derive a sponsor with no
+ * instance deployed. Never re-pin either to make it green.
  */
 describe("frozen SponsoredFPC", () => {
 	test("the copy's bytes are the reviewed 6.0.0 bytes", () => {
