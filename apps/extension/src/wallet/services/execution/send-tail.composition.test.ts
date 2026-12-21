@@ -322,8 +322,8 @@ describe("a dApp reads RPC_TIMEOUT from a send as not broadcast", () => {
 	test("the layers this graph leaves out of a send's tail cannot reach the PXE themselves", () => {
 		const tail = sources.filter(({ path }) => /^(?:account|dapp-interaction|wallet-sdk)\//.test(path))
 		expect(new Set(tail.map(({ path }) => path.split("/")[0])).size).toBe(3)
-		expect(tail.filter(({ text }) => /services\/pxe\/|aztec-runtime\/pxe|utils\/offscreen/.test(text)).map(({ path }) => path)).toEqual(
-			[],
-		)
+		expect(
+			tail.filter(({ text }) => /(?:services|\.\.)\/pxe\/|aztec-runtime\/pxe|utils\/offscreen/.test(text)).map(({ path }) => path),
+		).toEqual([])
 	})
 })
