@@ -112,6 +112,8 @@ const HASH32 = z.string().regex(HEX_32)
 
 /** How long a registration of a listed class waits for its pending file: under the 90 s offscreen call. */
 const LISTED_REGISTRATION_DEADLINE_MS = 45_000
+/** How long a read waits for the host's first class set, outside the PXE locks. */
+const LISTED_SET_DEADLINE_MS = 45_000
 
 const SendPickSchema = z.object({ txHash: HASH32, anchorHash: HASH32 }).strict()
 
@@ -373,12 +375,14 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 
 	public async getContractArtifact(network: NetworkInfo, id: Fr, opts?: { pxeOnly?: boolean }): Promise<ContractArtifact | undefined> {
 		id = await Fr.schema.parseAsync(id)
+		if (!opts?.pxeOnly) await this.listed?.known(LISTED_SET_DEADLINE_MS)
 		return this.withPxeRead("getContractArtifact", network, async (pxe) => {
 			return this.artifacts.resolve(id, (classId) => pxe.getContractArtifact(classId), opts)
 		})
 	}
 
 	public async getNoteSchemas(): Promise<Record<string, Record<string, NoteSchema>>> {
+		await this.listed?.known(LISTED_SET_DEADLINE_MS)
 		const schemas = await loadProductionNoteSchemas()
 		const out: Record<string, Record<string, NoteSchema>> = {}
 		for (const [classId, slots] of schemas) {
@@ -456,7 +460,9 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 	 *  where the wait would stall every other write to the chain. */
 	private async awaitListed(classId: string): Promise<void> {
 		const listed = this.listed
-		if (!listed || listed.state(classId) === "unlisted") return
+		if (!listed) return
+		if (!(await listed.known(LISTED_SET_DEADLINE_MS))) throw listedClassError("pending")
+		if (listed.state(classId) === "unlisted") return
 		const state = await listed.settled(classId, LISTED_REGISTRATION_DEADLINE_MS)
 		if (!listed.artifact(classId)) throw listedClassError(state)
 	}
@@ -464,6 +470,7 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 	/** Inside the write lock, where the state is read again: a list that named the class, or moved it to
 	 *  another file, while the registration waited gets the current signed copy or its refusal. */
 	private listedNow(classId: string): { classId: Fr; signed: ContractArtifact } | undefined {
+		if (this.listed && !this.listed.hasSet()) throw listedClassError("pending")
 		const state = this.listed?.state(classId) ?? "unlisted"
 		if (state === "unlisted") return undefined
 		const signed = this.listed?.artifact(classId)
@@ -484,7 +491,9 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 	}
 
 	public async getListedClassState(classId: string): Promise<ListedClassState> {
-		return this.listed?.state(await z.string().parseAsync(classId)) ?? "unlisted"
+		const id = await z.string().parseAsync(classId)
+		if (!this.listed) return "unlisted"
+		return (await this.listed.known(LISTED_SET_DEADLINE_MS)) ? this.listed.state(id) : "pending"
 	}
 
 	public async registerContract(
@@ -515,6 +524,8 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 					`registerContract address mismatch: PXE derived ${derived.toString()} from the preimage, expected ${instance.address.toString()}`,
 				)
 			}
+			// Every caller passes an artifact of the instance's own class (the dApp path asserts it), so the
+			// instance's class names the copy written.
 			const signed = this.listedNow(instance.originalContractClassId.toString())
 			if (signed) await this.writeSignedCopy(pxe, signed)
 			else if (artifact) {
@@ -779,6 +790,7 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 		contract: string,
 		checkpointHash: string,
 	): Promise<PublicTokenClassStatus> {
+		if (this.listed && !(await this.listed.known(LISTED_SET_DEADLINE_MS))) return "unresolved"
 		return this.withPxeRead("getPublicTokenClassStatus", network, (_pxe, node) =>
 			resolveTokenClassStatus(node, contract, checkpointHash, this.logPublicEvent, this.listed),
 		)

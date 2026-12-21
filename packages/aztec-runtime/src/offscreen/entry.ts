@@ -11,13 +11,13 @@
  * package remains free of any `chrome.*` calls.
  */
 
-import { type ILogger, LogLevel } from "@nulo/wallet-core/logger"
+import type { ILogger } from "@nulo/wallet-core/logger"
 import { ServiceCollection } from "@nulo/wallet-core/base"
 import type { PxeFactory } from "../pxe/chain-runtime"
 import type { ProvePhaseSink } from "../pxe/prove-phase-sink"
-import { type ListedArtifacts, type ListedClassSet, ListedClassSetSchema } from "../pxe/listed-artifacts"
+import type { ListedArtifacts, ListedClassSet } from "../pxe/listed-artifacts"
 import { PxeService, type IProfileReader } from "../pxe/service"
-import { PXE_SERVICE_NAME } from "../pxe/spec"
+import { pullListed } from "./pull-listed"
 
 export interface PxeOffscreenDeps {
 	profiles: IProfileReader
@@ -45,10 +45,5 @@ export async function createPxeOffscreen(deps: PxeOffscreenDeps): Promise<void> 
 	services.add(new PxeService(deps.profiles, deps.logger, deps.factory, deps.provePhaseSink, deps.listed?.artifacts))
 	await services.start()
 	// After the start, never on it: the host answers its health check while the files download.
-	const listed = deps.listed
-	if (listed)
-		void listed
-			.pull()
-			.then(async (set) => set && listed.artifacts.adopt(await ListedClassSetSchema.parseAsync(set)))
-			.catch((error: unknown) => deps.logger.log(PXE_SERVICE_NAME, LogLevel.Warn, "The listed classes could not be read", { error }))
+	if (deps.listed) void pullListed(deps.listed, deps.logger)
 }

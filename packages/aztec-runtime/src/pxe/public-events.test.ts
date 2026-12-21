@@ -527,10 +527,13 @@ describe("class gate over a listed class", () => {
 		)
 	})
 
-	test("a listed class whose file is pending is unresolved, never the cacheable non-standard", async () => {
-		const node = makeNode({ contractInstance: classes(LISTED) })
-		expect(await resolveTokenClassStatus(node, CONTRACT, CHECKPOINT_HASH, undefined, view("pending"))).toBe("unresolved")
-	})
+	test.each(["pending", "failed"] as const)(
+		"a listed class whose file is %s is unresolved, never the cacheable non-standard",
+		async (state) => {
+			const node = makeNode({ contractInstance: classes(LISTED) })
+			expect(await resolveTokenClassStatus(node, CONTRACT, CHECKPOINT_HASH, undefined, view(state))).toBe("unresolved")
+		},
+	)
 })
 
 describe("Transfer event metadata", () => {

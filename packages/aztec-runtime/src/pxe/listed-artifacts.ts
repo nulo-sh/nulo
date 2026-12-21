@@ -270,6 +270,10 @@ export class ListedArtifacts {
 	private dirty = false
 	private retry: ReturnType<typeof setTimeout> | undefined
 	private received = false
+	private onFirstSet: () => void = () => {}
+	private readonly firstSet = new Promise<void>((resolve) => {
+		this.onFirstSet = resolve
+	})
 
 	public constructor(private readonly deps: ListedArtifactsDeps) {}
 
@@ -281,6 +285,7 @@ export class ListedArtifacts {
 	 *  current class names is removed. */
 	public setClasses(set: ListedClassSet): void {
 		this.received = true
+		this.onFirstSet()
 		this.baseUrl = set.baseUrl
 		this.download = set.download
 		const next = new Map<string, Slot>()
@@ -309,8 +314,28 @@ export class ListedArtifacts {
 	}
 
 	/** The set the host pulled as it started, unless a push already replaced it. */
-	public adopt(set: ListedClassSet): void {
-		if (!this.received) this.setClasses(set)
+	public adopt(set: ListedClassSet | undefined): void {
+		if (this.received) return
+		if (set) this.setClasses(set)
+		else {
+			// The service worker holds no list, so no class is listed until one is pushed.
+			this.received = true
+			this.onFirstSet()
+		}
+	}
+
+	/** Until the host holds a set, a listed class reads as unlisted: no state may be trusted before. */
+	public hasSet(): boolean {
+		return this.received
+	}
+
+	/** Whether a set arrived, waiting for the first one up to `deadlineMs`. */
+	public async known(deadlineMs: number): Promise<boolean> {
+		if (this.received) return true
+		let timer: ReturnType<typeof setTimeout> | undefined
+		await Promise.race([this.firstSet, new Promise<void>((resolve) => (timer = setTimeout(resolve, deadlineMs)))])
+		clearTimeout(timer)
+		return this.received
 	}
 
 	public state(classId: string): ListedClassState {
@@ -423,7 +448,6 @@ export class ListedArtifacts {
 		if (current()) await this.verified(slot, checked.artifact)
 	}
 
-	/** The body, read no further than the entry's size, or why there is none. */
 	private async fetchFile(entry: ListedClassEntry): Promise<Uint8Array | "status" | "length" | "network"> {
 		const signal = AbortSignal.timeout(this.deps.requestTimeoutMs ?? REQUEST_TIMEOUT_MS)
 		try {

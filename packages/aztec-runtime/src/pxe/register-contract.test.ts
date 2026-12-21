@@ -180,6 +180,8 @@ describe("PxeService.registerContract writes a listed class's signed copy or ref
 			return current
 		}
 		const listed = {
+			hasSet: () => true,
+			known: async () => true,
 			state: (id: string) => (id === classId ? read() : "unlisted"),
 			settled: async (id: string) => (id === classId ? read() : "unlisted"),
 			artifact: (id: string) => (id === classId && current === "verified" ? signed : undefined),
@@ -192,6 +194,24 @@ describe("PxeService.registerContract writes a listed class's signed copy or ref
 		else copy.functions[0].isStatic = !copy.functions[0].isStatic
 		return copy
 	}
+
+	test("before the host holds a class set, a supplied copy is refused and nothing is written", async () => {
+		const unknown = { hasSet: () => false, known: async () => false, state: () => "unlisted" } as unknown as ListedArtifacts
+		const { service, writes } = makeHarness(new Map(), unknown)
+		const registering = service.registerContract(network, { instance: (await genuineInstance()) as never, artifact: altered() })
+		await expect(registering).rejects.toBeInstanceOf(ListedClassPendingError)
+		expect(writes).toEqual([])
+	})
+
+	test("before the host holds a class set, a copy in the store is never read back", async () => {
+		const instance = await genuineInstance()
+		const stored = new Map<string, unknown>([
+			[instance.originalContractClassId as string, await ContractArtifactSchema.parseAsync(WIRE_ARTIFACT)],
+		])
+		const unknown = { hasSet: () => false, known: async () => false, state: () => "unlisted" } as unknown as ListedArtifacts
+		const { service } = makeHarness(stored, unknown)
+		expect(await service.getContractArtifact(network, instance.originalContractClassId as never)).toBeUndefined()
+	})
 
 	test("a supplied copy is never written: the signed one is, whether the supplied one differs or not", async () => {
 		const { listed, signed } = await listedAs("verified")

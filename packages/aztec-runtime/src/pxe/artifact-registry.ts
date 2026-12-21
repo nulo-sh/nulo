@@ -17,6 +17,7 @@ const RESOLUTION_ORDER: readonly ArtifactSource[] = ["known", "listed", "pxe-loc
 
 /** The current list's classes, as the host verified them. */
 export interface ListedArtifactSource {
+	hasSet(): boolean
 	state(classId: string): ListedClassState
 	artifact(classId: string): ContractArtifact | undefined
 }
@@ -75,29 +76,15 @@ export class ArtifactRegistry {
 		return this.known?.instances.get(address)
 	}
 
-	/** Resolve an artifact by class id: "known" unless `pxeOnly`, then
-	 *  "pxe-local". The `pxeLookup` callback is invoked at most once, and
-	 *  not when the compiled-in bundle has the class — callers pass the
-	 *  chain's PXE so the registry stays PXE-agnostic.
+	/** Resolve an artifact by class id, in `RESOLUTION_ORDER` (only "pxe-local" when `pxeOnly`). The
+	 *  `pxeLookup` callback is invoked at most once per source that reads the PXE, so the registry stays
+	 *  PXE-agnostic.
 	 *
-	 *  ## Trust enforcement
-	 *
-	 *  Every artifact returned to the caller has its class id
-	 *  recomputed and compared to `classId`. Mismatches cause the
-	 *  source to be skipped (resolution falls through to the next).
-	 *
-	 *  - **"pxe-local"** branch: PXE database is trusted-to-degree
-	 *    (chain-data store) but a misconfigured PXE could feed a
-	 *    wrong artifact. Always recomputes; cached.
-	 *  - **"known"** branch: SKIPS recompute. The compiled-in
-	 *    `KnownArtifacts.artifacts` map is keyed by class-id-from-load-
-	 *    time computation (see `loadProductionKnownArtifacts` in
-	 *    `known-artifacts.ts`); the `Map.get(classId.toString())`
-	 *    lookup is by definition a class-id match. Recomputing would
-	 *    be the same Poseidon hash twice.
-	 *
-	 *  Cache: `verified` skips the recompute only for the same artifact
-	 *  object under the same class id. */
+	 *  - **"known"**: the compiled-in map is keyed by the class id computed at load, so a hit is a match.
+	 *  - **"listed"**: a class the current list names resolves to its verified file, or ends resolution
+	 *    with nothing (no verified file, another copy in this PXE, or no set held yet).
+	 *  - **"pxe-local"**: the class id is recomputed and a mismatch falls through; `verified` skips the
+	 *    recompute only for the same artifact object under the same class id. */
 	public async resolve(
 		classId: Fr,
 		pxeLookup: (id: Fr) => Promise<ContractArtifact | undefined>,
@@ -123,7 +110,9 @@ export class ArtifactRegistry {
 			case "listed": {
 				// Verified when its file was, against the signed entry's class id: no recompute.
 				const id = classId.toString()
-				if (!this.listed || this.listed.state(id) === "unlisted") return undefined
+				if (!this.listed) return undefined
+				if (!this.listed.hasSet()) return STOP
+				if (this.listed.state(id) === "unlisted") return undefined
 				const signed = this.listed.artifact(id)
 				if (!signed) return STOP
 				const stored = await pxeLookup(classId)

@@ -142,6 +142,18 @@ describe("a file is checked before any of it is used", () => {
 })
 
 describe("the host's downloads", () => {
+	test("no state is trusted before a set arrives, and the service worker's empty answer is one", async () => {
+		const { listed } = host(() => new Response(fakeFile()))
+		expect([listed.hasSet(), await listed.known(5)]).toEqual([false, false])
+		const waiting = listed.known(60_000)
+		listed.adopt(undefined)
+		expect([listed.hasSet(), await waiting, listed.state(FAKE_CLASS)]).toEqual([true, true, "unlisted"])
+		// A push that lands first wins over the pulled answer.
+		listed.setClasses({ baseUrl: BASE, download: false, classes: [entryOf(fakeFile())] })
+		listed.adopt(undefined)
+		expect(listed.state(FAKE_CLASS)).toBe("pending")
+	})
+
 	test("downloads, verifies, stores, reports and resolves a real class, with no credentials or referrer", async () => {
 		const classId = await classIdOfBytes(DRIPPER)
 		const fetched: RequestInit[] = []

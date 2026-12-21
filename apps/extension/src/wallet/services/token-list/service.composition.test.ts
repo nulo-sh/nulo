@@ -499,6 +499,61 @@ describe("TokenListService listed classes", () => {
 		expect((await released.service.getListedClasses())?.classes.map((c) => c.sha256)).toEqual(["ef".repeat(32)])
 		expect(await released.service.reportListedClass(pair("ef".repeat(32)))).toBe(true)
 	})
+
+	test("with no list held a report is thrown back, so the host retries it once a list is", async () => {
+		const { pinned } = await signer()
+		const h = await makeHarness({ keys: [pinned], accepted: true })
+		expect(h.service.getSnapshot()).toBeUndefined()
+		await expect(h.service.reportListedClass(pair("ab".repeat(32)))).rejects.toThrow()
+	})
+
+	/** A record holding an unpinned key's pair, read only after the boot's read failed. */
+	async function recovering(release: { set?: Promise<void>; setFails?: boolean } = {}) {
+		const { pinned, sign } = await signer()
+		const api = new FakeBrowserApi()
+		api.reset()
+		const KEY = "nulo:core:listed-classes"
+		await api.storage.local.set({
+			[KEY]: JSON.stringify({ classes: { [CLASS]: { sha256: "cd".repeat(32), bytes: 1000, keyId: "nulo-gone-1" } } }),
+		})
+		const area = api.storage.local
+		const [realGet, realSet] = [area.get.bind(area), area.set.bind(area)]
+		const state = { failing: release.setFails !== true, writes: 0 }
+		vi.spyOn(area, "get").mockImplementation(async (...args: Parameters<typeof area.get>) => {
+			if (args[0] === KEY && state.failing) throw new Error("IO error")
+			return realGet(...args)
+		})
+		vi.spyOn(area, "set").mockImplementation(async (items: Record<string, unknown>) => {
+			if (!(KEY in items)) return realSet(items)
+			state.writes++
+			if (release.setFails) throw new Error("IO error")
+			await release.set
+			return realSet(items)
+		})
+		const body = await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32)))
+		const h = await makeHarness({ keys: [pinned], api, answers: [{ body }], accepted: true })
+		return { h, state }
+	}
+
+	test("a caller arriving while the record's recovery read prunes waits for the classes it admits", async () => {
+		let release = () => {}
+		const { h, state } = await recovering({ set: new Promise<void>((resolve) => (release = resolve)) })
+		expect((await h.service.getListedClasses())?.classes).toEqual([])
+		state.failing = false
+		const first = h.service.getListedClasses()
+		await vi.waitFor(() => expect(state.writes).toBe(1))
+		const second = h.service.getListedClasses()
+		release()
+		const sha = (set: ListedClassSet | null) => set?.classes.map((c) => c.sha256)
+		expect([sha(await first), sha(await second)]).toEqual([["ab".repeat(32)], ["ab".repeat(32)]])
+	})
+
+	test("a failed prune at boot leaves the service up, and the next read prunes again", async () => {
+		const { h, state } = await recovering({ setFails: true })
+		expect(state.writes).toBe(1)
+		expect(h.service.getSnapshot()?.entries.map((e) => e.symbol)).toEqual(["USDC"])
+		expect((await h.service.getListedClasses())?.classes.map((c) => c.sha256)).toEqual(["ab".repeat(32)])
+	})
 })
 
 describe("TokenListService timing", () => {

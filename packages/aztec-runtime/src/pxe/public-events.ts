@@ -113,7 +113,8 @@ export interface PublicScanTips {
 
 /**
  * Node-direct class-gate verdict. `unresolved` = transient (node threw, no instance at finalized, or a
- * listed class whose file is still pending) → fail closed for this tick but DO NOT cache;
+ * listed class whose file is still pending or retried after a failed download) → fail closed for this
+ * tick but DO NOT cache;
  * `non-standard` = a resolved instance whose class is neither the bundled Token nor a verified listed
  * class with its Transfer event → fail closed, cacheable.
  */
@@ -480,11 +481,12 @@ function emitsBundledTransfer(artifact: ContractArtifact): boolean {
 }
 
 /** The bundled Token, or a verified listed class that emits its `Transfer`, is admitted; a listed
- *  class still pending is `unresolved`, so no verdict is kept before its file is. */
+ *  class whose file may still verify is `unresolved`, so no verdict is kept before its file is. */
 async function classVerdict(classId: Fr, listed: ListedClassView | undefined): Promise<PublicTokenClassStatus> {
 	if (classId.equals(await getBundledTokenClassId())) return "standard"
 	const id = classId.toString()
-	if (listed?.state(id) === "pending") return "unresolved"
+	const state = listed?.state(id)
+	if (state === "pending" || state === "failed") return "unresolved"
 	const artifact = listed?.artifact(id)
 	return artifact && emitsBundledTransfer(artifact) ? "standard" : "non-standard"
 }

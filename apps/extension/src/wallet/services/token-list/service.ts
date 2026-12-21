@@ -179,7 +179,11 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 					source.keys.map((key) => key.keyId),
 				)
 			: stored
-		if (Object.keys(this.record.classes).length !== Object.keys(stored.classes).length) await this.recordStorage.set(this.record)
+		// The pairs of an unpinned key are dropped again at every read, so a failed prune costs nothing.
+		if (Object.keys(this.record.classes).length !== Object.keys(stored.classes).length)
+			await this.recordStorage
+				.set(this.record)
+				.catch((error: unknown) => this.log(LogLevel.Warn, "listed class record not pruned", { error }))
 	}
 
 	public async getListedClasses(): Promise<ListedClassSet | null> {
@@ -190,6 +194,8 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	/** Retries a failed read of the record, one read at a time; on success the held list's classes are
 	 *  admitted anew. */
 	private ensureRecord(): Promise<void> {
+		// A recovery read sets `recordRead` before its classes are admitted: a caller waits for both.
+		if (this.recordLoad) return this.recordLoad
 		if (this.recordRead) return Promise.resolve()
 		this.recordLoad ??= this.loadRecord()
 			.then(() => {
@@ -223,7 +229,9 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 			await this.ensureRecord()
 			if (!this.recordRead) throw new Error("listed class record unreadable")
 			const snapshot = this.snapshot
-			const next = snapshot && recordingOf(this.record, verified, this.classes, snapshot.keyId)
+			// Thrown, so the host retries: with no list held the pair cannot be judged, and a `false` ends it.
+			if (!snapshot) throw new Error("no token list held")
+			const next = recordingOf(this.record, verified, this.classes, snapshot.keyId)
 			if (!next) return false
 			await this.recordStorage.set(next)
 			this.record = next

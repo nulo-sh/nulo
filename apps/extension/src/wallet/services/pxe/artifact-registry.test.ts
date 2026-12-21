@@ -253,8 +253,15 @@ describe("ArtifactRegistry.resolve, a class the current list names", () => {
 	const classId = new Fr(7)
 	const signed = FrozenSchnorrAccountArtifact
 	const listedIn = (state: ListedClassState, artifact?: ContractArtifact): ListedArtifactSource => ({
+		hasSet: () => true,
 		state: (id) => (id === classId.toString() ? state : "unlisted"),
 		artifact: (id) => (id === classId.toString() ? artifact : undefined),
+	})
+
+	test("before the host holds a set, no class resolves past the compiled-in ones, the store's copy included", async () => {
+		const noSet: ListedArtifactSource = { hasSet: () => false, state: () => "unlisted", artifact: () => undefined }
+		const reg = new ArtifactRegistry(emptyLoader, { verifier: passthroughVerifier, listed: noSet })
+		expect(await reg.resolve(classId, vi.fn().mockResolvedValue(asStored(signed)))).toBeUndefined()
 	})
 
 	test("resolves to its verified file when the store holds none or the same code", async () => {
