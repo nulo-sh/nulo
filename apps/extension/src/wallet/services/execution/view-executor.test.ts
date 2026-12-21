@@ -359,6 +359,7 @@ describe("ViewExecutor.executeAztecGetPrivateEvents — the answer the dApp's SD
 			l2BlockHash: BlockHash.random(),
 			txHash: TxHash.random(),
 			eventSelector: SELECTOR,
+			randomness: Fr.random(),
 		}
 	}
 	/** Sent as the response line sends it, and read back as the SDK's extension client reads it. */
