@@ -528,7 +528,7 @@ order (the accessibility delegation).
   REMOVE; the toast "Token added. Its contract is still downloading."; a listed token whose download
   failed says the picked text with RETRY; Home's total waits for a listed row's file (06 A).
 - Built: the add is kept as a journal row of a new stage, `awaiting_contract` (sealed, in no backup,
-  removed by a network reset or deletion and a profile deletion; additive stamp 10), finished by the
+  removed by a network reset or deletion and a profile deletion; additive stamp 11), finished by the
   token service once its class verifies, claimed by stage so a removal and a finish cannot both win.
 - Gate: as 5a, plus the smoke specs of Home and Holdings and the network `listed-class` spec.
 

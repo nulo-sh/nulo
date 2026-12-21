@@ -105,3 +105,14 @@ under B), 06 A, 07 B (D31, D32).
 - **A test-only trap**: the park's own pass is a `void` call that can read a class state after the
   test changed it, so a test of a later trigger passed with the trigger removed; it now waits for
   that pass (`vi.spyOn(parkedAdds, "finishReady")`) before the file verifies.
+
+## CI after the sync onto `9cacfc207`
+
+- All five required checks green on the four PRs. `quality-status` on #2088 went red once:
+  `@nulo/wallet-crypto`'s `password-secret-box.test.ts` "reseals BOTH secrets…" hit vitest's 5 s
+  timeout. The file took 18.7 s in that run against 8.2 s for the same file inside the extension
+  run, so the runner was contended. The stack leaves `packages/wallet-crypto` alone, so it was rerun
+  once, green. Several KDF rounds under a 5 s default is a standing flake risk.
+- `listed-class.test.ts` in CI: 26.3 s → 40.8 s on Chrome, 34.6 s → 41.6 s on Firefox (#2095 →
+  #2105). Suite envelopes moved with queueing (both PRs pushed at once); the longest job moved by at
+  most 43 s. The table is in #2105's body.

@@ -34,3 +34,4 @@
 - 2026-12-21T15:58:58Z O14 and O15 recorded (D31, D32; page 220, signed 2026-12-18 16:41Z); phase 5b built on `-loading` (230c18dc2, 08f6636a6, cce3dbce8, e2eff04fb); built screens match the picked frames; affected smoke specs on Chrome and type-roles on Firefox green; review round 1 running
 - 2026-12-21T16:37:08Z phase 5b review converged (round 3: codex approve, gemini approve); fixes 083b30da1, b78ebd407, 800ed952f; smoke type-roles and token-list on Chrome, type-roles on Firefox green
 - 2026-12-21T16:55:22Z stack synced onto dev 9cacfc207 (#2094, #2103); listed-class stamp re-cut as 10, journal stage as 11; gate G green (lint, typecheck:all, test:all)
+- 2026-12-21T17:35:10Z CI green on #2088, #2089, #2095 and #2105 at their synced tips (five required checks each); #2088's unit shard reran once for a wallet-crypto KDF test that timed out under load, a package this stack leaves alone
