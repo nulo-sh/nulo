@@ -12,7 +12,8 @@ mapfile -t hits < <(
 	git grep -i -l -E "$pattern" -- \
 		. \
 		':!scripts/check-no-local-paths.sh' \
-		':!packages/aztec-runtime/src/account/artifacts/*.json' || true
+		':!packages/aztec-runtime/src/account/artifacts/*.json' \
+		':!packages/aztec-runtime/src/pxe/frozen-samples/*/*.json' || true
 )
 
 if ((${#hits[@]} > 0)); then

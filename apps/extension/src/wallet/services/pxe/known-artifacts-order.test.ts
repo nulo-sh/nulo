@@ -28,12 +28,12 @@ import { FeeJuiceArtifact } from "@aztec-labs/protocol-contracts/fee-juice"
 import { ContractInstanceRegistryArtifact } from "@aztec-labs/protocol-contracts/instance-registry"
 import { FPCContractArtifact } from "@aztec-labs/noir-contracts.js/FPC"
 import { NFTContractArtifact } from "@aztec-labs/noir-contracts.js/NFT"
-import { SponsoredFPCContractArtifact } from "@aztec-labs/noir-contracts.js/SponsoredFPC"
 import { TokenContractArtifact } from "@aztec-labs/noir-contracts.js/Token"
 // @ts-expect-error — vite alias
 import WonderlandTokenJson from "@wonderland-token-artifact"
 // @ts-expect-error — vite alias
 import PrivateFPCJson from "@private-fpc-artifact"
+import { FrozenSponsoredFPCArtifact } from "@nulo/aztec-runtime/frozen-samples"
 import { _resetNoteSchemasForTests, loadProductionKnownArtifacts } from "@nulo/aztec-runtime/pxe"
 
 beforeEach(() => {
@@ -54,7 +54,7 @@ test("the twelve keys resolve in catalog order, each to its own artifact, and Sp
 		PublicChecksArtifact,
 		FPCContractArtifact,
 		NFTContractArtifact,
-		SponsoredFPCContractArtifact,
+		FrozenSponsoredFPCArtifact,
 		TokenContractArtifact,
 	]
 	expect(seen.hashed).toHaveLength(12)
@@ -72,6 +72,6 @@ test("the twelve keys resolve in catalog order, each to its own artifact, and Sp
 	for (const [i, artifact] of [...artifacts.values()].entries()) expect(artifact).toBe(seen.hashed[i])
 
 	expect(seen.instanceFrom).toHaveLength(1)
-	expect(seen.instanceFrom[0]).toBe(SponsoredFPCContractArtifact)
+	expect(seen.instanceFrom[0]).toBe(FrozenSponsoredFPCArtifact)
 	expect([...instances.keys()]).toEqual(["0xsponsored"])
 }, 60_000)

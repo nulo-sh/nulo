@@ -54,3 +54,6 @@ JetBrains Mono
 # source adapted into first-party files
 Azguard Wallet
 Tabler Icons
+
+# upstream files copied whole into first-party packages
+Frozen Aztec contract artifacts
