@@ -1,12 +1,14 @@
 import type { ListedClassSet, VerifiedListedClass } from "@nulo/aztec-runtime/listed-artifacts"
 import { Service, defineRpcMethods } from "@nulo/extension-messaging/background"
 import {
+	tokenKey,
 	BUNDLED_TOKEN_CLASS_IDS,
 	EnvelopeError,
 	MAX_ENVELOPE_BYTES,
 	PINNED_KEYS,
 	readTokenList,
 	type ListedClass,
+	type TokenListEntry,
 	type VerifiedTokenList,
 } from "@nulo/token-list"
 import { type ListedClassesRecord, admittedClasses, decodeListedClassesRecord, recordingOf, withoutUnpinned } from "./listed-classes"
@@ -104,11 +106,12 @@ class DownloadError extends Error {
  * never swap or roll one back.
  */
 export class TokenListService extends Service<Methods, Events> implements ServiceSpec<Methods, Events> {
-	protected readonly rpcMethods = defineRpcMethods<Methods>()("refresh", "getListedClasses", "reportListedClass")
+	protected readonly rpcMethods = defineRpcMethods<Methods>()("refresh", "getListedClasses", "reportListedClass", "listedStatesChanged")
 	public static readonly name = TOKEN_LIST_SERVICE_NAME
 	public readonly dependencies = [LEGAL_ACCEPTANCE_SERVICE_NAME] as const
 
 	public readonly onListChanged = new EventHandler<TokenListSnapshot>()
+	public readonly onListedStatesChanged = new EventHandler<void>()
 
 	/** The boot refresh, observable for tests; startup never awaits it. */
 	public booted: Promise<void> = Promise.resolve()
@@ -253,6 +256,20 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	 *  a read of what it verified that waits here never answers for the list before. */
 	public listedPushed(): Promise<void> {
 		return this.pushed
+	}
+
+	public async listedStatesChanged(): Promise<void> {
+		this.onListedStatesChanged.invoke()
+	}
+
+	/** The current list's entries of a listed class this device has not verified yet: the snapshot keeps
+	 *  none of them, and their rows show only what the signed list says. */
+	public awaitedEntries(): TokenListEntry[] {
+		const list = this.list
+		if (!list) return []
+		const listed = new Set(this.classes.map((entry) => entry.classId))
+		const kept = new Set((this.snapshot?.entries ?? []).map((entry) => tokenKey(entry.chainId, entry.address)))
+		return list.entries.filter((entry) => listed.has(entry.classId) && !kept.has(tokenKey(entry.chainId, entry.address)))
 	}
 
 	/** A newly recorded class's tokens join the entries at once, as a list change. */

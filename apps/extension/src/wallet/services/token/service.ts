@@ -1,6 +1,7 @@
 // Modified from Azguard Wallet (https://github.com/AzguardWallet/azguard-wallet), Copyright 2026 BB Strategy Pte. Ltd., Apache-2.0.
 import { sealOnRowKeysReady } from "@/wallet/services/seal-on-unlock"
 import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
+import { z } from "zod"
 import type { Restored, ServiceCollection, ServiceSpec } from "@/wallet/base"
 import { Service, defineRpcMethods } from "@nulo/extension-messaging/background"
 import { ContractNotFoundError, TokenDecimalsOutOfRangeError } from "@nulo/extension-messaging/errors"
@@ -11,7 +12,7 @@ import type { NetworkService } from "@/wallet/services/network/service"
 import { NETWORK_SERVICE_NAME, networkInfoFrom } from "@/wallet/services/network/spec"
 import type { OperationJournalService } from "@/wallet/services/operation-journal/service"
 import { OPERATION_JOURNAL_SERVICE_NAME } from "@/wallet/services/operation-journal/spec"
-import type { OperationContext, OperationOrigin } from "@/wallet/services/operation-journal/spec"
+import type { OperationContext, OperationOrigin, OperationRecord } from "@/wallet/services/operation-journal/spec"
 import type { ProfileService, ProfileInfo } from "@/wallet/services/profile/service"
 import { PROFILE_SERVICE_NAME } from "@/wallet/services/profile/spec"
 import type { RunFence } from "@/wallet/services/profile/spec"
@@ -24,7 +25,7 @@ import { restoreRows } from "@/wallet/services/restore-rows"
 import type { AccountService } from "@/wallet/services/account/service"
 import { ACCOUNT_SERVICE_NAME } from "@/wallet/services/account/spec"
 import { DEFAULT_SHALLOW_PXE_CLIENT_FACTORY, type ShallowPxeClient, type ShallowPxeClientFactory } from "@/wallet/services/pxe/shallow-port"
-import { listedClassError } from "@nulo/aztec-runtime/listed-artifacts"
+import { type ListedClassState, listedClassError } from "@nulo/aztec-runtime/listed-artifacts"
 import type { TaskService, WrappedTask } from "@/wallet/services/task/service"
 import { TASK_SERVICE_NAME, StepContent } from "@/wallet/services/task/spec"
 import { canonicalNumericStorageId, purgeMalformedRows, purgeRows } from "@/wallet/services/purge-rows"
@@ -43,6 +44,7 @@ import { TOKEN_LIST_SERVICE_NAME, type TokenListSnapshot } from "@/wallet/servic
 import { sanitizeWireString } from "@/wallet/services/dapp-session/capability-meta"
 import { type DefaultTokenSeed, seedsFromList } from "./default-tokens"
 import { NAME_MAX_LENGTH, PinMismatchError, SYMBOL_MAX_LENGTH, TokenSeeder } from "./seeder"
+import { ParkedAdds } from "./parked-adds"
 import {
 	type Token,
 	type TokenAdded,
@@ -51,6 +53,9 @@ import {
 	type TokenUpdated,
 	type SeedScope,
 	type SeedStatusSnapshot,
+	type SeedStatusEntry,
+	type ParkOutcome,
+	MAX_LISTED_STATE_READS,
 	TOKEN_ID_HIGH_WATER_KEY,
 	TOKEN_SERVICE_NAME,
 	TokenSchema,
@@ -81,6 +86,9 @@ import { getTokenInfo, isTokenComplete } from "./utils"
 
 type TokenMetadata = { name: string; symbol: string; decimals: number }
 
+/** A parked add whose verified contract no known token standard matches: the popup's own refusal. */
+const NO_TOKEN_INTERFACE = "Couldn't auto-detect this token's interface. Try a contract whose ABI matches a known standard."
+
 /** What a token-import record shows when the commit's read differs from what the approval window showed. */
 export const TOKEN_DETAILS_CHANGED = "Token details changed after you approved them."
 
@@ -92,7 +100,14 @@ type PersistTokenInput = {
 	profileId: string
 	networkId: string
 	tokenInterface: TokenInterface
-	journal: { origin: OperationOrigin; accountAddress: string; title: string | undefined; subtitle: string }
+	journal: {
+		origin: OperationOrigin
+		accountAddress: string
+		title: string | undefined
+		subtitle: string
+		/** A parked add's own row, already claimed to `simulating`: the add continues it. */
+		claimedOpId?: string
+	}
 	metadata:
 		| ({ kind: "seeded" } & TokenMetadata)
 		| { kind: "live"; fetch: () => Promise<[string, string, number]>; expected?: TokenMetadata }
@@ -146,6 +161,10 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 		"retrySeed",
 		"refreshRestoredTokens",
 		"getSignedListedClasses",
+		"parkTokenAdd",
+		"removeParkedAdd",
+		"retryListedDownload",
+		"getListedClassStates",
 	)
 	public static name = TOKEN_SERVICE_NAME
 
@@ -157,6 +176,7 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 	public readonly onTokenUpdated = new EventHandler<TokenUpdated>()
 	public readonly onSeedStatusChanged = new EventHandler<SeedScope>()
 	public readonly onSignedListChanged = new EventHandler<number>()
+	public readonly onListedStatesChanged = new EventHandler<number>()
 
 	private readonly tokens: SealedEntityStorage<Token>
 	private readonly lock = new Lock()
@@ -171,6 +191,8 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 	private readonly pxeClientFactory: ShallowPxeClientFactory
 	private readonly seederOverrides?: SeederOverrides
 	private seeder: TokenSeeder = null!
+	private parkedAdds: ParkedAdds = null!
+	private listedStatesSeen = 0
 
 	private pxeService: ShallowPxeClient = null!
 	private profiles: ProfileService = null!
@@ -234,7 +256,19 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 			this.seederOverrides?.getVersion ??
 				(() => `${chrome.runtime.getManifest().version}+${this.tokenList.getSnapshot()?.sequence ?? 0}`),
 		)
+		this.parkedAdds = new ParkedAdds({
+			journal: this.journal,
+			listedState: (classId) => this.pxeService.getListedClassState(classId),
+			parse: async (op) => await this.parseTokenInterface(op.networkId ?? "", op.contractAddress ?? ""),
+			persist: async (op, parsed, fence) => {
+				await this.finishParkedAdd(op, parsed, fence)
+			},
+			logger: this.logger,
+		})
 		this.tokenList.onListChanged.add(this.onListChangedSend)
+		this.tokenList.onListChanged.add(this.onParkedTrigger)
+		this.tokenList.onListedStatesChanged.add(this.onListedStatesChangedSend)
+		this.profiles.onActiveProfileChanged.add(this.onActiveProfileChangedPark)
 		if (this.seederOverrides?.enabled !== false) {
 			this.tokenList.onListChanged.add(this.onListChangedSeed)
 			this.profiles.onActiveProfileChanged.add(this.onActiveProfileChangedSeed)
@@ -274,6 +308,39 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 
 	private readonly onListChangedSend = (list: TokenListSnapshot): void => {
 		this.emit("onSignedListChanged", list.sequence)
+	}
+
+	/** A file that verified, or a list naming it, can finish a parked add. */
+	private readonly onParkedTrigger = (): void => {
+		void this.finishParked()
+	}
+
+	/** An unlock or a switch: a file verified while the profile was locked finishes its add now. */
+	private readonly onActiveProfileChangedPark = (profile: ProfileInfo | undefined): void => {
+		if (profile) void this.finishParked()
+	}
+
+	private readonly onListedStatesChangedSend = (): void => {
+		this.emit("onListedStatesChanged", ++this.listedStatesSeen)
+		void this.announceActiveSeedScope()
+		void this.finishParked()
+	}
+
+	/** Finishing writes the token row, sealed under the profile: only the unlocked profile's adds finish. */
+	private async finishParked(): Promise<void> {
+		const fence = await this.profiles.captureExecutionFence().catch(() => undefined)
+		if (fence) await this.parkedAdds.finishReady(fence)
+	}
+
+	/** The listed rows of `getSeedStatus` follow the host's states, which the seeder never sees. */
+	private async announceActiveSeedScope(): Promise<void> {
+		try {
+			const profile = await this.profiles.getActiveProfile()
+			const network = await this.networks.getActiveNetwork()
+			if (profile && network) this.emit("onSeedStatusChanged", { profileId: profile.id, chainId: network.chainId })
+		} catch {
+			// A locked or switching wallet shows no listed rows; its next read is fresh.
+		}
 	}
 
 	/**
@@ -456,7 +523,9 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 		// registerToken with the same contract address and force a PXE
 		// round-trip + journal write per attempt. The lock still protects
 		// the write path against concurrent imports of NEW addresses.
-		const existing = await this.findToken(profileId, tokenInterface.chainId, tokenInterface.contract)
+		const { claimedOpId } = input.journal
+		const existing =
+			claimedOpId === undefined ? await this.findToken(profileId, tokenInterface.chainId, tokenInterface.contract) : undefined
 		if (existing) {
 			// findToken parked: a delete + same-id re-import completing during it
 			// makes `existing` the SUCCESSOR's row — re-assert so the stale flow
@@ -465,23 +534,28 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 			return getTokenInfo(existing)
 		}
 
-		const journalOp = await this.journal.createOperation({
-			kind: "token_import",
-			origin: input.journal.origin,
-			profileId,
-			accountAddress: input.journal.accountAddress,
-			networkId,
-			contractAddress: tokenInterface.contract,
-			title: input.journal.title,
-			subtitle: input.journal.subtitle,
-		})
+		const opId =
+			claimedOpId ??
+			(
+				await this.journal.createOperation({
+					kind: "token_import",
+					origin: input.journal.origin,
+					profileId,
+					accountAddress: input.journal.accountAddress,
+					networkId,
+					contractAddress: tokenInterface.contract,
+					title: input.journal.title,
+					subtitle: input.journal.subtitle,
+				})
+			).id
 
 		// The lock's watchdog can release an attempt parked in the fetch or a liveness read; the
 		// next attempt resumes its progress under a fresh ticket. Only one fetches, so a second
-		// release needs a five-minute storage stall, and a bound would fail a slow add.
-		let progress: ResumableProgress = { stage: "start" }
+		// release needs a five-minute storage stall, and a bound would fail a slow add. A claimed row
+		// is `simulating` already, and the attempt's own read finds a token that landed meanwhile.
+		let progress: ResumableProgress = claimedOpId === undefined ? { stage: "start" } : { stage: "started" }
 		for (;;) {
-			const next = await this.withTokenLock((ownsLock) => this.persistAttempt(input, journalOp.id, progress, ownsLock))
+			const next = await this.withTokenLock((ownsLock) => this.persistAttempt(input, opId, progress, ownsLock))
 			if (next.stage === "done") return next.info
 			progress = next
 		}
@@ -671,7 +745,31 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 	public async getSeedStatus(chainId: number): Promise<SeedStatusSnapshot> {
 		await this.ensureInitialized()
 		if (!Number.isSafeInteger(chainId)) return { scope: undefined, entries: [] }
-		return await this.seeder.getStatus(chainId)
+		const snapshot = await this.seeder.getStatus(chainId)
+		if (!snapshot.scope) return snapshot
+		return { scope: snapshot.scope, entries: [...snapshot.entries, ...(await this.awaitedListed(chainId, snapshot.entries))] }
+	}
+
+	/**
+	 * The list's tokens of a class whose file is not verified on this device yet, shown from the list's
+	 * own name and symbol until the class joins the seeded defaults. A class this version can never run
+	 * shows nothing.
+	 */
+	private async awaitedListed(chainId: number, seeded: readonly SeedStatusEntry[]): Promise<SeedStatusEntry[]> {
+		const shown = new Set(seeded.map((entry) => entry.contract.toLowerCase()))
+		const entries: SeedStatusEntry[] = []
+		for (const entry of this.awaitedOn(chainId)) {
+			if (shown.has(entry.address.toLowerCase())) continue
+			const state = await this.pxeService.getListedClassState(entry.classId)
+			const status = state === "failed" ? "download-failed" : state === "pending" || state === "verified" ? "downloading" : undefined
+			if (!status) continue
+			entries.push({ chainId, contract: entry.address, symbol: entry.symbol, displayName: entry.name, status })
+		}
+		return entries
+	}
+
+	private awaitedOn(chainId: number) {
+		return this.tokenList.awaitedEntries().filter((entry) => entry.chainId === chainId)
 	}
 
 	public async ensureSeeding(): Promise<void> {
@@ -682,7 +780,79 @@ export class TokenService extends Service<Methods, Events> implements ServiceSpe
 
 	public async retrySeed(chainId: number, contract: string): Promise<boolean> {
 		await this.ensureInitialized()
+		const awaited = this.awaitedOn(chainId).find((entry) => entry.address.toLowerCase() === contract.toLowerCase())
+		if (awaited) return await this.pxeService.retryListedClass(awaited.classId)
 		return await this.seeder.retry(chainId, contract)
+	}
+
+	/**
+	 * The person's add of a token whose listed file is not verified yet: parked as a sealed journal row
+	 * that finishes once it is. `ready` when the class runs now, so the add goes on as any other. Only
+	 * the active profile, on one of its networks, parks.
+	 */
+	public async parkTokenAdd(profileId: string, networkId: string, accountAddress: string, contract: string): Promise<ParkOutcome> {
+		await this.ensureInitialized()
+		const fence = await this.profiles.captureExecutionFence()
+		if (fence.profileId !== profileId) throw new Error("unauthorized profile")
+		const network = await this.networks.getNetwork(networkId)
+		if (!network || network.profileId !== profileId) throw new Error("unknown network id")
+		const address = AztecAddress.fromStringUnsafe(z.string().parse(contract))
+		const pxe = this.pxeService.getPXE(networkInfoFrom(network))
+		const instance = await pxe.getContractInstance(address)
+		if (!instance) throw new ContractNotFoundError()
+		if (await pxe.getContractArtifact(instance.currentContractClassId)) return "ready"
+		const classId = instance.currentContractClassId.toString()
+		const state = await this.pxeService.getListedClassState(classId)
+		if (state === "verified") return "ready"
+		if (state === "failed") await this.pxeService.retryListedClass(classId)
+		else if (state !== "pending") throw listedClassError(state)
+		await this.parkedAdds.park({ fence, networkId, accountAddress, contract: address.toString(), classId })
+		// A file that verified between the read and the park announced itself before the row existed.
+		void this.finishParked()
+		return "parked"
+	}
+
+	public async removeParkedAdd(opId: string): Promise<boolean> {
+		await this.ensureInitialized()
+		const profile = await requireActiveProfile(this.profiles)
+		return await this.parkedAdds.remove(profile.id, z.string().parse(opId))
+	}
+
+	public async retryListedDownload(classId: string): Promise<boolean> {
+		await this.ensureInitialized()
+		await requireActiveProfile(this.profiles)
+		return await this.pxeService.retryListedClass(z.string().parse(classId))
+	}
+
+	public async getListedClassStates(classIds: string[]): Promise<Record<string, ListedClassState>> {
+		await this.ensureInitialized()
+		await requireActiveProfile(this.profiles)
+		const ids = z.array(z.string()).max(MAX_LISTED_STATE_READS).parse(classIds)
+		const states: Record<string, ListedClassState> = {}
+		for (const id of new Set(ids)) states[id] = await this.pxeService.getListedClassState(id)
+		return states
+	}
+
+	/** A parked add whose file verified, continued in its own row as the person's add. */
+	private async finishParkedAdd(op: OperationRecord, parsed: TokenInterface, fence: ExecutionFence): Promise<void> {
+		const accountAddress = op.accountAddress ?? ""
+		const networkId = op.networkId ?? ""
+		if (!parsed.isComplete) {
+			await this.journal.transitionOperation(
+				op.id,
+				{ stage: "failed" },
+				normalizeError(new Error(NO_TOKEN_INTERFACE), "contract_invalid"),
+			)
+			return
+		}
+		await this.persistToken({
+			fence,
+			profileId: op.profileId,
+			networkId,
+			tokenInterface: parsed,
+			journal: { origin: "popup", accountAddress, title: undefined, subtitle: "Adding token…", claimedOpId: op.id },
+			metadata: { kind: "live", fetch: () => this.fetchTokenMetadata(op.profileId, networkId, accountAddress, parsed) },
+		})
 	}
 
 	/** Listed defaults on `chainId` whose current pins `profileId`'s seeding verified on chain. SW-internal. */

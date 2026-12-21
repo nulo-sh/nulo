@@ -96,6 +96,8 @@ const listedArtifacts = new ListedArtifacts({
 	oracleMajor: PXE_ORACLE_MAJOR,
 	backoffMs: FAILURE_BACKOFF_MS,
 	report: (verified) => tokenList.reportListedClass(verified),
+	// A lost signal is caught up on the next one: the service worker reads every state it shows.
+	changed: () => void tokenList.listedStatesChanged().catch(() => {}),
 	log: (level, message, details) => logger.log("pxe", level === "warn" ? LogLevel.Warn : LogLevel.Debug, message, details),
 })
 await createPxeOffscreen({

@@ -43,6 +43,7 @@ import { fakeBrowser } from "@webext-core/fake-browser"
 import { TokenService, type TokenServiceOptions } from "./service"
 import { PinMismatchError, TokenSeeder, type TokenSeederDeps } from "./seeder"
 import { TOKEN_LIST_SERVICE_NAME, type TokenListSnapshot } from "@/wallet/services/token-list/spec"
+import type { TokenListEntry } from "@nulo/token-list"
 import type { Token, TokenInterface } from "./spec"
 import { txAmount } from "@/utils/tx-amount"
 import { rowKeysForEveryProfile } from "@/wallet/storage/sealed-entity-storage.testing"
@@ -91,7 +92,13 @@ function fakeTokenInstance(contract = CONTRACT): ContractInstanceWithAddress {
 
 async function makeHarness(
 	fakeConfig?: ShallowPxeFakeConfig,
-	opts: { listedPushed?: () => Promise<void>; onListChanged?: EventHandler<TokenListSnapshot>; seeder?: boolean } = {},
+	opts: {
+		listedPushed?: () => Promise<void>
+		onListChanged?: EventHandler<TokenListSnapshot>
+		seeder?: boolean
+		journal?: Record<string, unknown>
+		awaited?: TokenListEntry[]
+	} = {},
 ) {
 	const fake = makeShallowPxeFake(
 		fakeConfig ?? {
@@ -119,7 +126,7 @@ async function makeHarness(
 	)
 	collection.add(
 		svc(NetworkService.name, {
-			getNetwork: async () => NETWORK,
+			getNetwork: async () => ({ ...NETWORK, profileId: "p1" }),
 			registerChainPurgeSubscriber: () => {},
 			onActiveNetworkChanged: new EventHandler(),
 			isNetworkLive: async () => true,
@@ -130,11 +137,13 @@ async function makeHarness(
 	collection.add(svc(AccountService.name, { onAccountAdded: new EventHandler() }))
 	const startNewTask = vi.fn(() => fakeTask)
 	collection.add(svc(TaskService.name, { startNewTask }))
-	collection.add(svc(OperationJournalService.name, {}))
+	collection.add(svc(OperationJournalService.name, opts.journal ?? {}))
 	collection.add(
 		svc(TOKEN_LIST_SERVICE_NAME, {
 			getSnapshot: () => undefined,
 			onListChanged: opts.onListChanged ?? new EventHandler(),
+			onListedStatesChanged: new EventHandler(),
+			awaitedEntries: () => opts.awaited ?? [],
 			listedPushed: opts.listedPushed ?? (async () => {}),
 		}),
 	)
@@ -354,7 +363,14 @@ describe("TokenService seeding — composition (simulate-free slice)", () => {
 		collection.add(svc(AccountService.name, { getAccounts: async () => [{ address: "0xacc1" }], onAccountAdded }))
 		collection.add(svc(TaskService.name, { startNewTask: () => fakeTask }))
 		collection.add(svc(OperationJournalService.name, journal))
-		collection.add(svc(TOKEN_LIST_SERVICE_NAME, { getSnapshot: () => FIXTURE_LIST, onListChanged }))
+		collection.add(
+			svc(TOKEN_LIST_SERVICE_NAME, {
+				getSnapshot: () => FIXTURE_LIST,
+				onListChanged,
+				onListedStatesChanged: new EventHandler(),
+				awaitedEntries: () => [],
+			}),
+		)
 		const tokenService = new TokenService(logger, api, { pxeClientFactory: () => fake.client, seederOverrides })
 		collection.add(tokenService)
 		await collection.start()
@@ -640,5 +656,101 @@ describe("TokenService seeding — composition (simulate-free slice)", () => {
 		// later sweeps — unless this purge re-runs the journal purge itself.
 		await tokenService.purgeForProfile("p1")
 		expect(journal.purgeForProfile).toHaveBeenCalledWith("p1")
+	})
+})
+
+describe("TokenService — a person's add of a contract whose listed file is not verified yet", () => {
+	const ADDRESS = AztecAddress.fromStringUnsafe(CONTRACT).toString()
+	function recordingJournal() {
+		const rows: Record<string, unknown>[] = []
+		return {
+			rows,
+			getOperations: vi.fn(async () => rows),
+			createOperation: vi.fn(async (input: { initialStage: unknown }) => {
+				const row = { id: `op-${rows.length + 1}`, ...input, progress: input.initialStage, terminalAt: null }
+				rows.push(row)
+				return row
+			}),
+		}
+	}
+	const harnessIn = (state: ListedClassState | undefined, journal = recordingJournal()) =>
+		makeHarness(
+			{
+				instances: new Map([[ADDRESS, fakeTokenInstance()]]),
+				artifacts: state === undefined ? new Map([[CLASS_ID, TokenContractArtifact]]) : new Map(),
+				listedStates: state === undefined ? undefined : new Map([[CLASS_ID, state]]),
+			},
+			{ journal, seeder: false },
+		).then((h) => ({ ...h, journal }))
+
+	test("a class that runs now is ready, and nothing is kept", async () => {
+		const { tokenService, journal } = await harnessIn(undefined)
+		expect(await tokenService.parkTokenAdd("p1", NETWORK.id, "0xacct", CONTRACT)).toBe("ready")
+		expect(journal.createOperation).not.toHaveBeenCalled()
+	})
+
+	test.each<ListedClassState>(["pending", "failed"])(
+		"a file %s is kept once, as the person's add under its fence, and a failed one is downloaded again",
+		async (state) => {
+			const { tokenService, journal, fake } = await harnessIn(state)
+			expect(await tokenService.parkTokenAdd("p1", NETWORK.id, "0xacct", CONTRACT)).toBe("parked")
+			expect(await tokenService.parkTokenAdd("p1", NETWORK.id, "0xacct", CONTRACT)).toBe("parked")
+			expect(journal.createOperation).toHaveBeenCalledExactlyOnceWith({
+				kind: "token_import",
+				origin: "popup",
+				profileId: "p1",
+				profileEpoch: 0,
+				networkId: NETWORK.id,
+				accountAddress: "0xacct",
+				contractAddress: ADDRESS,
+				subtitle: "Adding token…",
+				initialStage: { stage: "awaiting_contract", classId: CLASS_ID },
+			})
+			expect(await fake.client.getListedClassState(CLASS_ID)).toBe("pending")
+			await expect(tokenService.parkTokenAdd("p2", NETWORK.id, "0xacct", CONTRACT)).rejects.toThrow("unauthorized profile")
+		},
+	)
+
+	test.each<[ListedClassState, new () => Error]>([
+		["unrunnable", ListedClassUnrunnableError],
+		["unlisted", UnsupportedContractClassError],
+	])("a class %s is refused with its typed error, and nothing is kept", async (state, refusal) => {
+		const { tokenService, journal } = await harnessIn(state)
+		await expect(tokenService.parkTokenAdd("p1", NETWORK.id, "0xacct", CONTRACT)).rejects.toBeInstanceOf(refusal)
+		expect(journal.createOperation).not.toHaveBeenCalled()
+	})
+
+	test("the list's tokens of an unverified class show from the list's words until it verifies; Retry downloads one again", async () => {
+		const entry = (address: string, classId: string, symbol: string) => ({
+			chainId: NETWORK.chainId,
+			address,
+			classId,
+			symbol,
+			decimals: 18,
+			name: `Test ${symbol}`,
+		})
+		// The seeder's status names the extension version its markers were written under.
+		vi.stubGlobal("chrome", {
+			...globalThis.chrome,
+			runtime: { ...globalThis.chrome.runtime, getManifest: () => ({ version: "1.0.0" }) },
+		})
+		const [waiting, failed, never] = [`0x${"a1".padStart(64, "0")}`, `0x${"a2".padStart(64, "0")}`, `0x${"a3".padStart(64, "0")}`]
+		const { tokenService, fake } = await makeHarness(
+			{
+				listedStates: new Map<string, ListedClassState>([
+					[waiting, "pending"],
+					[failed, "failed"],
+					[never, "unrunnable"],
+				]),
+			},
+			{ seeder: false, awaited: [entry("0xweth", waiting, "WETH"), entry("0xdai", failed, "DAI"), entry("0xold", never, "OLD")] },
+		)
+		const { entries } = await tokenService.getSeedStatus(NETWORK.chainId)
+		expect(entries.map((e) => [e.symbol, e.displayName, e.status])).toEqual([
+			["WETH", "Test WETH", "downloading"],
+			["DAI", "Test DAI", "download-failed"],
+		])
+		expect(await tokenService.retrySeed(NETWORK.chainId, "0xDAI")).toBe(true)
+		expect(await fake.client.getListedClassState(failed)).toBe("pending")
 	})
 })

@@ -148,7 +148,14 @@ async function harness(hold?: Hold, opts: { balances?: "real" } = {}) {
 	services.add(account)
 	services.add(new TransactionService(logger(), api))
 	const shallow = makeShallowPxeFake()
-	services.add(svc(TOKEN_LIST_SERVICE_NAME, { getSnapshot: () => undefined, onListChanged: new EventHandler() }))
+	services.add(
+		svc(TOKEN_LIST_SERVICE_NAME, {
+			getSnapshot: () => undefined,
+			onListChanged: new EventHandler(),
+			onListedStatesChanged: new EventHandler(),
+			awaitedEntries: () => [],
+		}),
+	)
 	services.add(new TokenService(logger(), api, { pxeClientFactory: () => shallow.client, seederOverrides: { getSeeds: async () => [] } }))
 	services.add(new FpcService(logger(), api))
 	services.add(svc(UI_PREFERENCE_SERVICE_NAME, { saveFeePick: async () => true }))

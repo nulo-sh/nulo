@@ -253,6 +253,8 @@ export type ListedArtifactsDeps = {
 	/** A rejection is retried after the backoff, from the verified artifact. */
 	report?: (verified: VerifiedListedClass) => Promise<unknown>
 	log?: (level: "debug" | "warn", message: string, details?: Record<string, unknown>) => void
+	/** A class's state changed: a download ended, or a retry began. Carries nothing to trust. */
+	changed?: () => void
 	now?: () => number
 	requestTimeoutMs?: number
 	classIdOf?: (artifact: ContractArtifact) => Promise<string>
@@ -336,6 +338,18 @@ export class ListedArtifacts {
 		await Promise.race([this.firstSet, new Promise<void>((resolve) => (timer = setTimeout(resolve, deadlineMs)))])
 		clearTimeout(timer)
 		return this.received
+	}
+
+	/** Downloads a failed class's file again now, past its backoff: the same file, nothing else. */
+	public retryNow(classId: string): boolean {
+		const slot = this.slots.get(classId)
+		if (slot?.state !== "failed" || !this.download) return false
+		Object.assign(slot, { state: "pending", nextAttemptAt: 0 })
+		this.deps.changed?.()
+		// A pass already running walks its own copy of the slots: another one follows it.
+		this.dirty = true
+		this.kick()
+		return true
 	}
 
 	public state(classId: string): ListedClassState {
@@ -465,6 +479,7 @@ export class ListedArtifacts {
 	private async verified(slot: Slot, artifact: ContractArtifact): Promise<void> {
 		Object.assign(slot, { state: "verified", artifact, failures: 0, reported: false })
 		this.release(slot)
+		this.deps.changed?.()
 		await this.report(slot)
 	}
 
@@ -489,12 +504,14 @@ export class ListedArtifacts {
 		this.backOff(slot)
 		slot.state = "failed"
 		this.release(slot)
+		this.deps.changed?.()
 		this.deps.log?.("debug", "A listed contract file was not downloaded", { reason })
 	}
 
 	private refused(slot: Slot, reason: VerifyRefusal): void {
 		slot.state = "unrunnable"
 		this.release(slot)
+		this.deps.changed?.()
 		this.deps.log?.("warn", "A listed contract file was refused", { reason })
 	}
 }

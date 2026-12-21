@@ -78,6 +78,12 @@ export function makeShallowPxeFake(config: ShallowPxeFakeConfig = {}): ShallowPx
 		client: {
 			getPXE: () => pxe as unknown as IPXE,
 			getListedClassState: async (classId) => config.listedStates?.get(classId) ?? "unlisted",
+			retryListedClass: async (classId) => {
+				const states = config.listedStates
+				if (states?.get(classId) !== "failed") return false
+				states?.set(classId, "pending")
+				return true
+			},
 			getSignedListedClasses: async () => config.signedListedClasses ?? [],
 		},
 		pxe,

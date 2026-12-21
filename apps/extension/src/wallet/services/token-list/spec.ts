@@ -51,6 +51,9 @@ export type Methods = {
 	getListedClasses(): ListedClassSet | null
 	/** A file the PXE host verified; recorded only when the current list names it. */
 	reportListedClass(verified: VerifiedListedClass): boolean
+	/** A class's download ended, or a retry began, on the PXE host: an invalidation carrying nothing,
+	 *  so the service worker reads every state it shows again from the host. */
+	listedStatesChanged(): void
 }
 
 export type Events = Record<never, never>

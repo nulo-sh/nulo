@@ -29,5 +29,10 @@ export async function profileKeysStub(...ids: string[]) {
 
 /** A `TokenListService` stand-in serving one fixed snapshot (none by default). */
 export function tokenListStub(snapshot?: TokenListSnapshot) {
-	return svc(TOKEN_LIST_SERVICE_NAME, { getSnapshot: () => snapshot, onListChanged: new EventHandler<TokenListSnapshot>() })
+	return svc(TOKEN_LIST_SERVICE_NAME, {
+		getSnapshot: () => snapshot,
+		onListChanged: new EventHandler<TokenListSnapshot>(),
+		onListedStatesChanged: new EventHandler<void>(),
+		awaitedEntries: () => [],
+	})
 }

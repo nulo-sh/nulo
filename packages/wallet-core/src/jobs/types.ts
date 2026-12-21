@@ -24,7 +24,16 @@
  * `transitionOperation` ensures a concurrent `cancelJob` can't race with
  * the claim.
  */
-export type JobStage = "queued" | "pending" | "simulating" | "proving" | "submitting" | "succeeded" | "failed" | "cancelled"
+export type JobStage =
+	| "queued"
+	| "pending"
+	| "awaiting_contract"
+	| "simulating"
+	| "proving"
+	| "submitting"
+	| "succeeded"
+	| "failed"
+	| "cancelled"
 
 export type TerminalStage = "succeeded" | "failed" | "cancelled"
 
@@ -92,6 +101,9 @@ export function isFeeAmount(value: unknown): value is string {
 export type JobProgress =
 	| { stage: "queued"; reask?: QueuedFeeReask }
 	| { stage: "pending" }
+	/** A person's token add whose listed contract file is not verified yet. Nothing of it is in flight, so
+	 *  a restart leaves it; it moves on once the file verifies, or when the person removes it. */
+	| { stage: "awaiting_contract"; classId: string }
 	| { stage: "simulating" }
 	| { stage: "proving"; enteredProveAt: number; backend?: ProveBackend }
 	/** `submittedEndpointUrl`: the endpoint the send goes out through, where a lost answer is checked.

@@ -156,6 +156,7 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 		"provisionChainStoreKey",
 		"setListedClasses",
 		"getListedClassState",
+		"retryListedClass",
 		"getSignedListedClasses",
 	)
 
@@ -492,6 +493,10 @@ export class PxeService extends Service<Methods, PxeEvents> implements ServiceSp
 
 	public async setListedClasses(set: ListedClassSet): Promise<void> {
 		this.listed?.setClasses(await ListedClassSetSchema.parseAsync(set))
+	}
+
+	public async retryListedClass(classId: string): Promise<boolean> {
+		return this.listed?.retryNow(await z.string().parseAsync(classId)) ?? false
 	}
 
 	public async getListedClassState(classId: string): Promise<ListedClassState> {

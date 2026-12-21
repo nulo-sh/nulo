@@ -29,6 +29,7 @@ export type ShallowPxe = Pick<IPXE, "getContractInstance" | "getContractArtifact
 export interface ShallowPxeClient {
 	getPXE(network: NetworkInfo): IPXE
 	getListedClassState(classId: string): Promise<ListedClassState>
+	retryListedClass(classId: string): Promise<boolean>
 	getSignedListedClasses(network: NetworkInfo): Promise<string[]>
 }
 

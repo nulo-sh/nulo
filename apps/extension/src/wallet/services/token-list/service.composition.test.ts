@@ -327,6 +327,24 @@ describe("TokenListService listed classes", () => {
 		expect(JSON.parse(record as string)).toEqual({ classes: { [CLASS]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "nulo-ci-1" } } })
 	})
 
+	test("a listed class's tokens are awaited until its file is recorded, and the host's state changes are announced", async () => {
+		const { pinned, sign } = await signer()
+		const h = await makeHarness({
+			keys: [pinned],
+			answers: [{ body: await sign(aboveFloor(1), "USDC", withClass("ab".repeat(32))) }],
+			accepted: true,
+		})
+		await h.service.listedPushed()
+		expect(h.service.awaitedEntries().map((e) => [e.symbol, e.classId])).toEqual([["NEW", CLASS]])
+		const heard = vi.fn()
+		h.service.onListedStatesChanged.add(heard)
+		await h.service.listedStatesChanged()
+		expect(heard).toHaveBeenCalledOnce()
+
+		expect(await h.service.reportListedClass(pair("ab".repeat(32)))).toBe(true)
+		expect(h.service.awaitedEntries()).toEqual([])
+	})
+
 	test("listedPushed settles once the host took the set of the change a listener hears, and rejects when that push failed", async () => {
 		const { pinned, sign } = await signer()
 		let land: (failure?: Error) => void = () => {}

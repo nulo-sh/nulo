@@ -2175,6 +2175,17 @@
 			"value": {
 				"classes": {}
 			}
+		},
+		{
+			"id": "journal.awaitingContract",
+			"stamp": 12,
+			"shape": "journal",
+			"key": "nulo:journal@7a41c0e2d95b3f68",
+			"sealed": true,
+			"value": {
+				"profileId": "3f9a2c71",
+				"sealed": "AW0fIo8yPexSBCv8uogDOVb8j1ocovx5fDhgYcWf1PpsdP4LcEuITp4XPKEaUv+dg9JyloqeR3nF8v5cZwtYghHhtYsIsKYB7nIsJQBbfWK8Ucn93Bqeg18+2R2/nSCDnlJJklDLtkgxkUUq7jyvJJYkZI8aZroPKtMgRvama2OQS8bse09i0XtiNnBhpRdp9gISt1eYGtJxOLEsTuvYv+Y687WU7VFztMGBx1FEOK4EqjkYLb1R3y3SiD4cuYxiHC+gIp1B/P88R0OncK9wbo3gqPtcLTf75hxkw+sr2ShfkmVo6SLMnyQlgjtxKgl+BLiWAjJxFwPw+ua9PZDqj7caqY7MhKvbcVle/a1cFGTv3U9FghFh7rtw2TeX8g+dRBJfjNqZyZET9Ycqofgzb+htZW93j6pdZI4T4tL5EtIQ0tWkuNCg3QBFMPFKGhNjMB3nxGvj8Z/DGiZV0Tmqlsg81tafBnL5FHJCE5Xx+YsxWRo5rgWy4qvul7jfHc0knblJ0rpjUPDro/b8ZFSu9/s0otW9Q40dGgJRpkQHKjB8IkGFLA1EkscD9HmaZKtISMEd0YoEOvs5ScEiE/X8x8H+L1VmbowMDLCvaPS2+SyRFTnTPRigNjSdJTr9+bu7Sm0rJ525XLpbFaUEcAH6c0528+jeaujVDqBDwKqIAMe8Pxzs4tOgK0/rpwXTH917Fvu7YiWgNWeg0WYqzUIq3RVGS/fbJ1k3xOcXEzkpi3g="
+			}
 		}
 	]
 }

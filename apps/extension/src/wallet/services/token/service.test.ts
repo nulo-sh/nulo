@@ -1584,3 +1584,36 @@ describe("TokenService — sealing a profile's plaintext tokens at unlock", () =
 		expect((await area.get(null))["nulo:core:tokens@1"]).toBeUndefined()
 	})
 })
+
+describe("TokenService — a parked add finishing in its own row", () => {
+	const parkedRow = { id: "parked-1", profileId: "p1", networkId: NETWORK.id, accountAddress: "0xacc", progress: { stage: "simulating" } }
+	const finish = (h: Harness, parsed: TokenInterface) =>
+		// biome-ignore lint/suspicious/noExplicitAny: test-only reach-in to the finisher's persist seam
+		(h.tokenService as any).finishParkedAdd(parkedRow, parsed, { profileId: "p1", epoch: h.deletionState.capture("p1"), session: 1 })
+
+	test("continues the claimed row: no second record, no second claim, and success lands on it", async () => {
+		const h = await makeHarness()
+		await finish(h, ti("0xc0ffee"))
+
+		expect(h.journal.createOperation).not.toHaveBeenCalled()
+		expect(h.journal.transitionOperation).not.toHaveBeenCalledWith("parked-1", { stage: "simulating" })
+		expect(h.journal.transitionOperation).toHaveBeenLastCalledWith("parked-1", { stage: "succeeded" })
+		expect(h.fetchStub).toHaveBeenCalledWith("p1", NETWORK.id, "0xacc", expect.objectContaining({ contract: "0xc0ffee" }))
+		expect((await h.tokenService.getTokensRaw("p1"))[0]).toMatchObject({ contract: "0xc0ffee", symbol: "FTCH" })
+	})
+
+	test("a verified contract no standard matches fails its row with the popup's sentence, and adds nothing", async () => {
+		const h = await makeHarness()
+		await finish(h, { ...ti("0xc0ffee"), isComplete: false })
+
+		expect(h.journal.transitionOperation).toHaveBeenCalledExactlyOnceWith(
+			"parked-1",
+			{ stage: "failed" },
+			expect.objectContaining({
+				kind: "contract_invalid",
+				message: "Couldn't auto-detect this token's interface. Try a contract whose ABI matches a known standard.",
+			}),
+		)
+		expect(await h.tokenService.getTokensRaw("p1")).toEqual([])
+	})
+})

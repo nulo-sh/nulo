@@ -22,4 +22,8 @@ export class TokenListServiceClient extends ServiceClient<Methods, Events> imple
 	public reportListedClass(verified: VerifiedListedClass): Promise<boolean> {
 		return this.request("reportListedClass", verified)
 	}
+
+	public listedStatesChanged(): Promise<void> {
+		return this.request("listedStatesChanged")
+	}
 }

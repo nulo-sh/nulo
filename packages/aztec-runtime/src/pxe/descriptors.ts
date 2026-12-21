@@ -72,6 +72,7 @@ export const PXE_METHOD_DESCRIPTORS = {
 	provisionChainStoreKey: { rpc: true, ipxe: false, requiresNetwork: false },
 	setListedClasses: { rpc: true, ipxe: false, requiresNetwork: false },
 	getListedClassState: { rpc: true, ipxe: false, requiresNetwork: false },
+	retryListedClass: { rpc: true, ipxe: false, requiresNetwork: false },
 	getSignedListedClasses: { rpc: true, ipxe: false, requiresNetwork: true },
 } as const satisfies Record<keyof Methods, PxeMethodDescriptor>
 
