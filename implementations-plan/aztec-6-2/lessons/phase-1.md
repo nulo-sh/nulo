@@ -16,3 +16,17 @@
   56 s (`bcrypto`'s node-gyp rebuild included), and `tx-sendTx-sponsoredFpc.test.ts` passed
   prover-ON against that sandbox in 167 s: 26.15.0 serves today's line before CI shows it.
 - The docker-equals-setup-aztec Node check was shown red once on a one-patch mismatch.
+
+# Phases 3 and 4 — lessons
+
+- Phase 3: lint and `check:plans` green.
+- Phase 4, on `aztec-6-2-staged`: lint and the notices package's tests green. Seen red as expected:
+  `setup-aztec-pins.test.ts` (2 of 22: the installer and its manifest), `build:chrome` (the notices
+  policy refuses every override "reviewed at 6.2.0"), and the extension typecheck (TS2353 on the
+  fixture's `randomness`), the one red revision 2 did not list.
+- Re-checked for the notices at the 6.2.0 tarballs and tags: the four `@aztec-foundation` packages keep
+  their licence fields and ship no licence file; l1-artifacts carries `@aztec/l1-contracts` 0.1.0
+  (Apache-2.0) with `network-defaults.json` byte-equal to the v6.2.0 tag; the sqlite3mc MIT text, the
+  sha2 and Argon2 headers, the AEGIS file set, and the Emscripten and musl texts are unchanged at
+  v2.6.1 / Emscripten 6.0.3. Of the four includes new in 2.6.1, `hwcheck.c` and `sqlite3mc_vle.c` are
+  sqlite3mc's MIT, `csprng_entropy.c` is sqleet's public-domain code, and `chacha20/` is libsodium (ISC).
