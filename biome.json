@@ -3,6 +3,7 @@
 	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "defaultBranch": "dev" },
 	"files": {
 		"ignoreUnknown": false,
+		"maxSize": 4194304,
 		"includes": [
 			"apps/**",
 			"infra/**",

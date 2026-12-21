@@ -280,7 +280,7 @@ export class TooManyPendingError extends WalletError {
 /**
  * Raised when approving a capability request would store more for one app session than the
  * wallet keeps. Permanent until the app is disconnected, so it is not backpressure: dApps tell it
- * from `TooManyPendingError` by `data.walletErrorCode = "PERMISSIONS_FULL"` under the same -32005.
+ * from the other -32005 refusals by `data.walletErrorCode = "PERMISSIONS_FULL"`.
  * The message is a constant public contract.
  */
 export class PermissionsFullError extends WalletError {
@@ -289,6 +289,20 @@ export class PermissionsFullError extends WalletError {
 
 	public constructor() {
 		super(PermissionsFullError.CODE, PermissionsFullError.MESSAGE, undefined, "PermissionsFullError")
+	}
+}
+
+/**
+ * A dApp's `registerSender`, or `registerContract` with a secret key, found its app's registrations
+ * on the profile's chain, or all apps' together, used up. The same constant answers both, so the
+ * refusal never says which ran out. Not backpressure: it stays until a count comes back.
+ */
+export class RegistrationsUsedUpError extends WalletError {
+	public static readonly CODE = "REGISTRATIONS_USED_UP"
+	public static readonly MESSAGE = "This app has no registrations left on this network."
+
+	public constructor() {
+		super(RegistrationsUsedUpError.CODE, RegistrationsUsedUpError.MESSAGE, undefined, "RegistrationsUsedUpError")
 	}
 }
 
@@ -813,6 +827,7 @@ const REBUILT_AS = [
 	ScopeViolationError,
 	TooManyPendingError,
 	PermissionsFullError,
+	RegistrationsUsedUpError,
 	ValidationError,
 	InvalidPasswordError,
 	AccountAddressInconsistencyError,

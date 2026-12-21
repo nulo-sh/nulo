@@ -46,6 +46,7 @@ import {
 	SessionEndedError,
 	TermsAcceptanceRequiredError,
 	TooManyPendingError,
+	RegistrationsUsedUpError,
 	UnsupportedMethodError,
 	UserRejectedError,
 	ValidationError,
@@ -227,6 +228,13 @@ describe("every WalletError subclass: identity and wire shape", () => {
 				kind: "constant",
 				message: "This app holds as many permissions as Nulo keeps. Disconnect it in Nulo and connect again.",
 			},
+		},
+		{
+			ctor: RegistrationsUsedUpError,
+			make: () => new RegistrationsUsedUpError(),
+			name: "RegistrationsUsedUpError",
+			code: "REGISTRATIONS_USED_UP",
+			rebuild: { kind: "constant", message: "This app has no registrations left on this network." },
 		},
 		{
 			ctor: DuplicateInitializationError,

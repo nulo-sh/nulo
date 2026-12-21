@@ -632,3 +632,4 @@ Closed plans, one line each: `- [plan-name](plan-name/plan.md) — status — on
 - [est-pause-1](est-pause-1/plan.md) — completed — a pick starts the fee estimate at once, typing and an answer's re-ask keep the pause: the request leaves ~0.8 s sooner on Send, ~0.5 s in the approval window and the authorization popups
 - [extra-scopes-1](extra-scopes-1/plan.md) — completed — a send may name a contract its own app registered with a key, when the grant lists it (#2055)
 - [update-from-1.4.0](update-from-1.4.0/plan.md) — completed — the update scenarios run from v1.4.0: its pins, traits equal to v1.3.0's with no new trait or driver change, and its Chrome recording; the live scenario and the replay green on both browsers (closes #2080)
+- [reg-refusal-1](reg-refusal-1/plan.md) — completed — a repeat sender spends no registration, a removed one returns its count, and running out answers -32005 (#2085)

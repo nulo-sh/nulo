@@ -28,6 +28,7 @@ import {
 	PermissionsFullError,
 	PxeScopeUnregisteredError,
 	PxeStaleAnchorError,
+	RegistrationsUsedUpError,
 	RpcDisconnectedError,
 	RpcTimeoutError,
 	ScopeViolationError,
@@ -68,9 +69,11 @@ export const WALLET_LOCKED_MESSAGE = "The wallet is locked. Unlock it to continu
  * - 4900, a request on a connected session while the wallet is locked: as with SESSION_ENDED, the
  *   dApp may retry once the person unlocks. It discloses one bit, locked or not, to an origin the
  *   person connected.
- * - -32005 (JSON-RPC "Limit exceeded"), a capability request that would store more for the app than
- *   the wallet keeps: unlike TOO_MANY_PENDING under the same code, a retry fails until the person
- *   disconnects the app.
+ * - -32005 (JSON-RPC "Limit exceeded"), each told apart by `data.walletErrorCode`, none of them
+ *   backpressure as TOO_MANY_PENDING is. REGISTRATIONS_USED_UP, not 4100: the person granted the
+ *   permission, and a dApp that asks again on 4100 would loop; it stays until a count comes back.
+ *   PERMISSIONS_FULL: a capability request would store more for the app than the wallet keeps; a
+ *   retry fails until the person disconnects the app.
  */
 const CONSTANT_ENVELOPES = [
 	[PxeStaleAnchorError, -32603, "The wallet's view of the chain was behind the node. Retry the request."],
@@ -79,6 +82,7 @@ const CONSTANT_ENVELOPES = [
 	[InvalidWalletArgumentsError, -32602, INVALID_PARAMS_MESSAGE],
 	[WalletLockedError, 4900, WALLET_LOCKED_MESSAGE],
 	[PermissionsFullError, -32005, PermissionsFullError.MESSAGE],
+	[RegistrationsUsedUpError, -32005, RegistrationsUsedUpError.MESSAGE],
 ] as const
 
 export function toWalletResponseError(error: unknown): WalletErrorEnvelope {

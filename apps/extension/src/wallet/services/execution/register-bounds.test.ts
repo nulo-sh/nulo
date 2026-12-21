@@ -12,7 +12,7 @@ import { jsonStringify } from "@aztec-labs/foundation/json-rpc"
 import type { PXE } from "@aztec-labs/pxe/client/bundle"
 import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
 import { computePartialAddress, type ContractInstanceWithAddress } from "@aztec-labs/stdlib/contract"
-import { ScopeViolationError } from "@nulo/extension-messaging/errors"
+import { RegistrationsUsedUpError } from "@nulo/extension-messaging/errors"
 import { MemoryStorageArea } from "@nulo/wallet-core/storage"
 import { FrozenSchnorrAccountArtifact, NuloAccount } from "@nulo/aztec-runtime/account"
 import { ChainRuntime, endpointsKey, PxeService } from "@nulo/aztec-runtime/pxe"
@@ -20,7 +20,11 @@ import type { ILogger } from "@nulo/wallet-core/logger"
 import { ConfigStore } from "@/wallet/config"
 import { LoggerStore } from "@/wallet/logger"
 import { AccountStateService } from "@/wallet/services/account-state/service"
-import { APP_REGISTRATIONS_PER_CHAIN, RegistrationAllowance } from "@/wallet/services/dapp-session/registration-allowance"
+import {
+	APP_REGISTRATIONS_PER_CHAIN,
+	type ListedRegistration,
+	RegistrationAllowance,
+} from "@/wallet/services/dapp-session/registration-allowance"
 import { toWalletResponseError } from "@/wallet/services/wallet-sdk/error-envelope"
 import { rowKeysForEveryProfile } from "@/wallet/storage/sealed-entity-storage.testing"
 import { sealedEntityStorage } from "@/wallet/storage/stores"
@@ -99,8 +103,8 @@ function makeService(senders: AztecAddress[], accounts: AztecAddress[]) {
 		networkService,
 		pxeService: wirePxe,
 		dappSessionService: {
-			admitDappRegistration: (origin: string, fence: { profileId: string }, chainId: number) =>
-				allowance.admit(fence.profileId, chainId, origin),
+			admitDappRegistration: (origin: string, fence: { profileId: string }, chainId: number, listed?: ListedRegistration) =>
+				allowance.admit(fence.profileId, chainId, origin, undefined, listed),
 		},
 	} as never) as unknown as {
 		executeAztecRegisterSender(op: unknown, registrant: unknown): Promise<unknown>
@@ -131,19 +135,24 @@ function makeService(senders: AztecAddress[], accounts: AztecAddress[]) {
 	return { writes, dappSender, dappContract, ownSender, useUpShare }
 }
 
-/** What a dApp receives for a refusal: the scope envelope every grant refusal shares. */
 const dappReads = (error: unknown) => toWalletResponseError(error)
-const SCOPE_ENVELOPE = toWalletResponseError(
-	new ScopeViolationError("Scope violation: requested account not authorized for this dApp session"),
-)
+const USED_UP_ENVELOPE = toWalletResponseError(new RegistrationsUsedUpError())
 
 describe(`an app's registrations on a profile's chain stop at ${APP_REGISTRATIONS_PER_CHAIN}`, () => {
 	test("past its share, its keyed contract registers neither the account nor the contract", async () => {
 		const { writes, dappContract, useUpShare } = makeService([], [])
 		await useUpShare()
 		const refusal = await dappContract(await keyedInstance(2n)).catch((e: unknown) => e)
-		expect(refusal).toBeInstanceOf(ScopeViolationError)
+		expect(refusal).toBeInstanceOf(RegistrationsUsedUpError)
 		expect(writes).toEqual([])
+	})
+
+	test("31 registrations of one sender spend one, so a second keyed contract still registers", async () => {
+		const { writes, dappSender, dappContract } = makeService([], [])
+		for (let i = 0; i < 31; i++) await dappSender(addressAt(500))
+		await dappContract(await keyedInstance(2n))
+		await dappContract(await keyedInstance(3n))
+		expect(writes.filter((w) => w === "registerAccount")).toHaveLength(2)
 	})
 
 	test("an address the chain holds and a fresh one get the same answer, under the share and past it", async () => {
@@ -154,7 +163,7 @@ describe(`an app's registrations on a profile's chain stop at ${APP_REGISTRATION
 		expect(writes).toEqual(["registerSender", "registerSender"])
 		await useUpShare(2)
 		const refusals = await Promise.all([held[1], addressAt(501)].map((a) => dappSender(a).catch((e: unknown) => e)))
-		expect(refusals.map(dappReads)).toEqual([SCOPE_ENVELOPE, SCOPE_ENVELOPE])
+		expect(refusals.map(dappReads)).toEqual([USED_UP_ENVELOPE, USED_UP_ENVELOPE])
 		expect(writes).toEqual([])
 	})
 

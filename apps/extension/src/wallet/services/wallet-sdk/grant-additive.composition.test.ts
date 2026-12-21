@@ -127,7 +127,10 @@ async function harness() {
 				const address = String((op.instance as { address: unknown }).address)
 				registered.push(address)
 				if (op.secretKey !== undefined) {
-					await sessions.admitDappRegistration(String(origin.name), fence ?? (await captureExecutionFence()), CHAIN_ID, address)
+					await sessions.admitDappRegistration(String(origin.name), fence ?? (await captureExecutionFence()), CHAIN_ID, {
+						kind: "keyed",
+						address,
+					})
 				}
 			}
 			return operations.map(() => ({ status: "ok" as const, result: undefined }))
