@@ -300,15 +300,30 @@ describe("a dApp reads RPC_TIMEOUT from a send as not broadcast", () => {
 		expect(await h.grants()).toEqual(operation.kind === "send_transaction" ? [GRANT_HASH] : [])
 	})
 
+	const sources = sourceFiles({ roots: ["apps/extension/src"], exts: ["ts"], skip: [TEST_FILE] }).map((file) => ({
+		path: relative("apps/extension/src/wallet/services", file),
+		text: readFileSync(join(REPO_ROOT, file), "utf8"),
+	}))
+
 	test("the pipelines above are all of them: a new one joins the table", () => {
-		const calls = sourceFiles({ roots: ["apps/extension/src"], exts: ["ts"], skip: [TEST_FILE] }).flatMap((file) => {
-			const found = readFileSync(join(REPO_ROOT, file), "utf8").match(/\.proveAndSend\(/g)
-			return found ? [[relative("apps/extension/src/wallet/services/execution", file), found.length]] : []
+		const calls = sources.flatMap(({ path, text }) => {
+			const found = text.match(/\.(?:proveAndSend|sendTxTask)\(/g)
+			return found ? [[path, found.length]] : []
 		})
 		expect(calls).toEqual([
-			["dapp-send-executor.ts", PIPELINES.length],
+			["execution/dapp-send-executor.ts", PIPELINES.length],
+			// `proveAndSend` itself.
+			["execution/execution-coordinator.ts", 1],
 			// The person's own transfer, which answers the popup.
-			["transfer-executor.ts", 1],
+			["execution/transfer-executor.ts", 1],
 		])
+	})
+
+	test("the layers this graph leaves out of a send's tail cannot reach the PXE themselves", () => {
+		const tail = sources.filter(({ path }) => /^(?:account|dapp-interaction|wallet-sdk)\//.test(path))
+		expect(new Set(tail.map(({ path }) => path.split("/")[0])).size).toBe(3)
+		expect(tail.filter(({ text }) => /services\/pxe\/|aztec-runtime\/pxe|utils\/offscreen/.test(text)).map(({ path }) => path)).toEqual(
+			[],
+		)
 	})
 })

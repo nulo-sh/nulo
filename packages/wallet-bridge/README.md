@@ -161,8 +161,9 @@ still handles.
 On a send, that envelope does not say whether the transaction left the wallet:
 the node may have taken it and its answer been lost. Check before sending again.
 
-A request the wallet's PXE did not answer in time (90 seconds, 30 minutes for a
-proof), or whose connection to the PXE dropped, answers one of two envelopes:
+A request the wallet's PXE did not answer in time (at most 90 seconds, 30
+minutes for a proof), or that could not be delivered to it, answers one of two
+envelopes:
 
 ```jsonc
 {
@@ -185,9 +186,10 @@ the method:
   it hands a transaction to the node, so neither code can follow a broadcast.
 - **`simulateTx`, `executeUtility`, `getPrivateEvents`, `getContractMetadata`,
   `getContractClassMetadata`, `createAuthWit`**: no result. Ask again.
-- **`registerContract`, `registerSender`, `registerToken`**: the registration may
-  still have completed. Repeat it: a repeat of one that did changes nothing, and
-  the two count once.
+- **`registerContract`, `registerSender`**: the registration may still have
+  completed. Repeat it: a repeat of one that did changes nothing, and the two
+  count once.
+- **`registerToken`**: the token was not added. A repeat opens its window again.
 
 The PXE does not stop work the wallet gave up on, so a retry sent at once can
 wait behind it and time out too. A `batch` answers its first failing leg's
