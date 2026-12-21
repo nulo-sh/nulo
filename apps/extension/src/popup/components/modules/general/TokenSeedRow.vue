@@ -10,6 +10,7 @@ import { Skeleton } from "@nulo/design"
 import TokenMark from "@/components/composite/general/TokenMark.vue"
 
 /** Utils */
+import { LISTED_COPY } from "@/utils/listed-class-copy"
 import { isSeedWorking } from "./home-slots"
 
 const props = defineProps({
@@ -27,7 +28,10 @@ const emit = defineEmits(["retry"])
 // `seeded` reaches this row only while its balance row is still on its way.
 const isWorking = computed(() => isSeedWorking(props.entry.status))
 const isFailed = computed(() => props.entry.status === "failed")
+/** A listed token whose contract file failed to download: its sentence goes under the row. */
+const isDownloadFailed = computed(() => props.entry.status === "download-failed")
 const reason = computed(() => (isFailed.value ? "Couldn't set up" : "Couldn't verify"))
+const reasonId = useId()
 </script>
 
 <template>
@@ -36,34 +40,50 @@ const reason = computed(() => (isFailed.value ? "Couldn't set up" : "Couldn't ve
 		:data-status="entry.status"
 		:data-symbol="entry.symbol"
 		:aria-busy="isWorking || undefined"
-		:class="$style.row"
+		:class="$style.wrap"
 	>
-		<Flex align="center" gap="12" :class="$style.lead">
-			<TokenMark :symbol="entry.symbol" :icon="icon" :bridgeIcon="bridgeIcon" :size="32" :badge="false" :class="!isWorking && $style.dimmed" />
-			<Flex direction="column" gap="2" :class="$style.lead">
-				<span :class="[$style.symbol, !isWorking && $style.dimmed]">{{ entry.symbol }}</span>
-				<span v-if="isWorking" :class="$style.sub">{{ entry.displayName }}</span>
-				<span v-else :class="$style.reason" data-testid="token-seed-reason">{{ reason }}</span>
+		<div :class="$style.row">
+			<Flex align="center" gap="12" :class="$style.lead">
+				<TokenMark :symbol="entry.symbol" :icon="icon" :bridgeIcon="bridgeIcon" :size="32" :badge="false" :class="!isWorking && $style.dimmed" />
+				<Flex direction="column" gap="2" :class="$style.lead">
+					<span :class="[$style.symbol, !isWorking && $style.dimmed]">{{ entry.symbol }}</span>
+					<span v-if="isWorking || isDownloadFailed" :class="$style.sub">{{ entry.displayName }}</span>
+					<span v-else :class="$style.reason" data-testid="token-seed-reason">{{ reason }}</span>
+				</Flex>
 			</Flex>
-		</Flex>
 
-		<Flex v-if="isWorking" direction="column" align="end" justify="center" gap="2" :class="$style.loading_block">
-			<Skeleton :width="64" :height="13" />
-			<Skeleton :width="92" :height="11" />
-		</Flex>
-		<button v-else-if="isFailed" type="button" @click="emit('retry')" data-testid="token-seed-retry" :class="$style.retry">
-			RETRY
-		</button>
+			<Flex v-if="isWorking" direction="column" align="end" justify="center" gap="2" :class="$style.loading_block">
+				<Skeleton :width="64" :height="13" />
+				<Skeleton :width="92" :height="11" />
+			</Flex>
+			<button
+				v-else-if="isFailed || isDownloadFailed"
+				type="button"
+				:aria-describedby="isDownloadFailed ? reasonId : undefined"
+				@click="emit('retry')"
+				data-testid="token-seed-retry"
+				:class="$style.retry"
+			>
+				RETRY
+			</button>
+		</div>
+		<span v-if="isDownloadFailed" :id="reasonId" role="alert" :class="$style.reason_line" data-testid="token-seed-reason">{{
+			LISTED_COPY.failed
+		}}</span>
 	</div>
 </template>
 
 <style module>
+.wrap {
+	display: flex;
+	flex-direction: column;
+	padding: 8px 0;
+}
+
 .row {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-
-	padding: 8px 0;
 }
 
 .symbol {
@@ -83,6 +103,13 @@ const reason = computed(() => (isFailed.value ? "Couldn't set up" : "Couldn't ve
 
 .reason {
 	composes: type--caption from global;
+	color: var(--txt-danger);
+}
+
+/* Under the symbol, so a sentence never squeezes the row's Retry. */
+.reason_line {
+	composes: type--caption from global;
+	margin: 4px 0 0 44px;
 	color: var(--txt-danger);
 }
 

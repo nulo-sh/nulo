@@ -44,6 +44,7 @@ function setup() {
 		getTokens: vi.fn(async () => [] as { contract: string }[]),
 		parseTokenInterface: vi.fn(async () => ({ isComplete: true })),
 		addToken: vi.fn(async () => TOKEN),
+		parkTokenAdd: vi.fn(async (): Promise<"parked" | "ready"> => "parked"),
 	}
 	const tokenBalanceService = { getTokenBalances: vi.fn(async () => [] as unknown[]), onTokenBalanceAdded: balanceAdded }
 	const importer = useTokenImport({ tokenService, tokenBalanceService, taskService: { onTaskUpdated: taskUpdated } } as never)
@@ -129,12 +130,6 @@ describe("useTokenImport", () => {
 		["any other throw", () => Promise.reject(new Error("pxe down")), "Something went wrong. Try again."],
 		// As the popup receives them: rebuilt from the wire payload the worker sent.
 		[
-			"a contract file whose download failed",
-			() =>
-				Promise.reject(walletErrorFromPayload({ code: ListedClassDownloadError.CODE, message: ListedClassDownloadError.MESSAGE })),
-			"Couldn't download this token's contract. Check your connection and try again.",
-		],
-		[
 			"a contract this version cannot run",
 			() =>
 				Promise.reject(
@@ -150,11 +145,6 @@ describe("useTokenImport", () => {
 				),
 			"Nulo doesn't support this token's contract version yet.",
 		],
-		[
-			"a contract file still downloading, whose loading state is not designed yet",
-			() => Promise.reject(walletErrorFromPayload({ code: ListedClassPendingError.CODE, message: ListedClassPendingError.MESSAGE })),
-			"Something went wrong. Try again.",
-		],
 	])("%s is refused with the popup's sentence, no add and no toast", async (_case, parse, message) => {
 		const { importer, tokenService } = setup()
 		tokenService.parseTokenInterface.mockImplementationOnce(parse as never)
@@ -162,6 +152,38 @@ describe("useTokenImport", () => {
 		expect(tokenService.addToken).not.toHaveBeenCalled()
 		expect(openToast).not.toHaveBeenCalled()
 		expect(importer.phase.value).toBe("idle")
+	})
+
+	test.each([
+		["still downloading", ListedClassPendingError],
+		["whose download failed", ListedClassDownloadError],
+	])("a contract file %s parks the add: its own toast, no add, and the popup's outcome", async (_case, Refusal) => {
+		const { importer, tokenService } = setup()
+		tokenService.parseTokenInterface.mockRejectedValueOnce(walletErrorFromPayload({ code: Refusal.CODE, message: Refusal.MESSAGE }))
+		expect(await importer.importToken(CONTRACT)).toEqual({ kind: "parked", inScope: true })
+		expect(tokenService.parkTokenAdd).toHaveBeenCalledWith("p1", "net-1", "0xacct", CONTRACT)
+		expect(tokenService.addToken).not.toHaveBeenCalled()
+		expect(openToast).toHaveBeenCalledExactlyOnceWith({ kind: "success", label: "Token added. Its contract is still downloading." })
+		expect(importer.phase.value).toBe("idle")
+	})
+
+	test("a file that verified before the park runs the add once more; a second wait is refused, not parked", async () => {
+		const { importer, tokenService, landBalance } = setup()
+		const pending = () => walletErrorFromPayload({ code: ListedClassPendingError.CODE, message: ListedClassPendingError.MESSAGE })
+		tokenService.parkTokenAdd.mockResolvedValue("ready")
+		tokenService.parseTokenInterface.mockRejectedValueOnce(pending())
+		const added = importer.importToken(CONTRACT)
+		await vi.waitFor(() => expect(tokenService.addToken).toHaveBeenCalledOnce())
+		landBalance()
+		expect(await added).toMatchObject({ kind: "added", token: TOKEN })
+
+		tokenService.parseTokenInterface.mockRejectedValueOnce(pending()).mockRejectedValueOnce(pending())
+		expect(await importer.importToken(CONTRACT)).toEqual({
+			kind: "refused",
+			message: "Something went wrong. Try again.",
+			inScope: true,
+		})
+		expect(tokenService.parkTokenAdd).toHaveBeenCalledTimes(2)
 	})
 
 	test("a token past the decimals bound is refused with its own sentence, and no toast", async () => {

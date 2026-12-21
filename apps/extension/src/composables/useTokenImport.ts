@@ -1,6 +1,7 @@
 import {
 	ContractNotFoundError,
 	ListedClassDownloadError,
+	ListedClassPendingError,
 	ListedClassUnrunnableError,
 	TokenDecimalsOutOfRangeError,
 	UnsupportedContractClassError,
@@ -17,6 +18,7 @@ import type { TokenBalanceInfo } from "@/wallet/services/token-balance/spec"
 import type { TokenServiceClient } from "@/wallet/services/token/client"
 import type { TokenInfo } from "@/wallet/services/token/spec"
 import { MAX_DECIMALS } from "@/utils/token-amount"
+import { LISTED_COPY } from "@/utils/listed-class-copy"
 
 /** Why `value` cannot be imported beside `tokens`, or `null`; an empty value has no verdict yet. */
 export function contractVerdict(value: string | undefined, tokens: readonly { contract: string }[]): string | null {
@@ -31,18 +33,20 @@ export type TokenImportPhase = "idle" | "adding" | "loading-balance"
 
 /**
  * `inScope` on an add: the token is on the chain and in the scope the import began in, so its row is
- * the screen's; on a refusal: that scope is still the screen's. `aborted` has nothing to report: the
- * wait was ended, the hook disposed, or another import was running.
+ * the screen's; on a refusal: that scope is still the screen's. `parked`: the add waits on its
+ * contract's file, as a row of its own. `aborted` has nothing to report: the wait was ended, the hook
+ * disposed, or another import was running.
  */
 export type TokenImportOutcome =
 	| { kind: "added"; token: TokenInfo; inScope: boolean }
+	| { kind: "parked"; inScope: boolean }
 	| { kind: "refused"; message: string; inScope: boolean }
 	| { kind: "aborted" }
 
 interface TokenImportDeps {
 	/** Connected and disconnected by the caller; the task client's port must be open before an import,
 	 *  since its events reach only an open port. */
-	tokenService: Pick<TokenServiceClient, "getTokens" | "parseTokenInterface" | "addToken">
+	tokenService: Pick<TokenServiceClient, "getTokens" | "parseTokenInterface" | "addToken" | "parkTokenAdd">
 	tokenBalanceService: Pick<TokenBalanceServiceClient, "getTokenBalances" | "onTokenBalanceAdded">
 	taskService: Pick<TaskServiceClient, "onTaskUpdated">
 }
@@ -58,12 +62,13 @@ const NO_INTERFACE = "Couldn't auto-detect this token's interface. Try a contrac
 const TOO_MANY_DECIMALS = `This token has more than ${MAX_DECIMALS} decimals. Nulo supports up to ${MAX_DECIMALS}.`
 
 /** Only these typed refusals have copy of their own; any other error's text is a developer's, for the
- *  log. A contract file still downloading (`ListedClassPendingError`) gets the generic line. */
+ *  log. A contract file still downloading parks the add instead, so it reaches here only when the
+ *  park itself failed. */
 const refusalOf = (err: unknown) => {
 	if (err instanceof ContractNotFoundError) return "There is no token at this address on this network."
 	if (err instanceof TokenDecimalsOutOfRangeError) return TOO_MANY_DECIMALS
-	if (err instanceof ListedClassDownloadError) return "Couldn't download this token's contract. Check your connection and try again."
-	if (err instanceof ListedClassUnrunnableError) return "This token needs a newer version of Nulo."
+	if (err instanceof ListedClassDownloadError) return LISTED_COPY.failed
+	if (err instanceof ListedClassUnrunnableError) return LISTED_COPY.newer
 	if (err instanceof UnsupportedContractClassError) return "Nulo doesn't support this token's contract version yet."
 	return "Something went wrong. Try again."
 }
@@ -150,6 +155,7 @@ interface ImportRun {
 	/** False once the hook is disposed: the import starts no further call. */
 	live: () => boolean
 	added: (token: TokenInfo, label: string) => Extract<TokenImportOutcome, { kind: "added" }>
+	parked: () => TokenImportOutcome
 	refused: (message: string) => TokenImportOutcome
 	waiting: () => void
 }
@@ -161,12 +167,44 @@ async function listedRefusal(run: ImportRun, contract: string): Promise<TokenImp
 	return verdict ? run.refused(verdict) : undefined
 }
 
-async function addAndWait(run: ImportRun, contract: string): Promise<TokenImportOutcome> {
+/** A contract whose listed file is not verified yet: the add is kept as a row that finishes once it is. */
+const awaitsFile = (err: unknown) => err instanceof ListedClassPendingError || err instanceof ListedClassDownloadError
+
+/** `ready`: the file verified meanwhile, so the add runs once more as any other. */
+async function parkAdd(run: ImportRun, contract: string, again: boolean): Promise<TokenImportOutcome> {
+	const s = run.submission
+	const outcome = await run.deps.tokenService.parkTokenAdd(s.profileId, s.networkId, s.account, contract)
+	if (!run.live()) return ABORTED
+	if (outcome === "parked") return run.parked()
+	if (!again) throw new ListedClassPendingError()
+	return await addAndWait(run, contract, false)
+}
+
+type Parsed = Awaited<ReturnType<TokenImportDeps["tokenService"]["parseTokenInterface"]>>
+
+/** The parse, or the park's outcome when the contract's listed file is not verified yet. */
+async function parseOrPark(
+	run: ImportRun,
+	contract: string,
+	mayPark: boolean,
+): Promise<{ parsed: Parsed } | { outcome: TokenImportOutcome }> {
+	try {
+		return { parsed: await run.deps.tokenService.parseTokenInterface(run.submission.networkId, contract) }
+	} catch (error) {
+		if (!mayPark || !awaitsFile(error)) throw error
+		if (!run.live()) return { outcome: ABORTED }
+		return { outcome: await parkAdd(run, contract, true) }
+	}
+}
+
+async function addAndWait(run: ImportRun, contract: string, mayPark = true): Promise<TokenImportOutcome> {
 	const { deps, submission: s, wait } = run
 	// A dispose can land in the turn after the listed check.
 	if (!run.live()) return ABORTED
-	const parsingResult = await deps.tokenService.parseTokenInterface(s.networkId, contract)
+	const step = await parseOrPark(run, contract, mayPark)
+	if ("outcome" in step) return step.outcome
 	if (!run.live()) return ABORTED
+	const parsingResult = step.parsed
 	// Registry-only: an interface no known standard matches is refused; a dApp can still register it
 	// with an explicit artifact.
 	if (!parsingResult.isComplete) return run.refused(NO_INTERFACE)
@@ -226,6 +264,10 @@ export function useTokenImport(deps: TokenImportDeps) {
 			wait,
 			live: () => !disposed,
 			refused: (message) => ({ kind: "refused", message, inScope: inScope() }),
+			parked: () => {
+				openToast({ kind: "success", label: LISTED_COPY.parkedToast })
+				return { kind: "parked", inScope: inScope() }
+			},
 			added: (token, label) => {
 				openToast({ kind: "success", label })
 				return { kind: "added", token, inScope: inScope() }

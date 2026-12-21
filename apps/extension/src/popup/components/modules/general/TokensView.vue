@@ -6,6 +6,7 @@ import { Dropdown } from "@/components/ui/Dropdown"
 import TokenCard from "./TokenCard.vue"
 import TokenImportRow from "./TokenImportRow.vue"
 import TokenSeedRow from "./TokenSeedRow.vue"
+import PendingAddRow from "./PendingAddRow.vue"
 
 /** Services */
 import { TaskServiceClient } from "@/wallet/services/task/client"
@@ -27,6 +28,7 @@ import { useBalanceTasks } from "@/composables/useBalanceTasks"
 import { usePinnedTokens, pinScopeOf } from "@/composables/usePinnedTokens"
 import { usePrices } from "@/composables/usePrices"
 import { useJournalMirror } from "@/composables/useJournalMirror"
+import { useParkedAdds } from "@/composables/useParkedAdds"
 import { useTokenBalanceSnapshot } from "@/composables/useTokenBalanceSnapshot"
 
 /** Store */
@@ -118,7 +120,8 @@ void pins.refresh()
 const homeLayout = computed(() =>
 	homeSlots({
 		rows: tokenBalances.value,
-		imports: visibleTokenImports.value,
+		// A parked add has no default's slot: its row stands above the list until it finishes.
+		imports: visibleTokenImports.value.filter((op) => op.progress?.stage !== "awaiting_contract"),
 		seeds: props.seedEntries,
 		chainId: appStore.network?.chainId,
 	}),
@@ -130,7 +133,7 @@ const homeRows = computed(() =>
 const shownSlots = computed(() => homeRows.value.shown)
 const overflowCount = computed(() => homeRows.value.overflow)
 const userImports = computed(() => homeLayout.value.userImports)
-const hasAnyRow = computed(() => homeLayout.value.slots.length > 0 || userImports.value.length > 0)
+const hasAnyRow = computed(() => homeLayout.value.slots.length > 0 || userImports.value.length > 0 || parked.rows.value.length > 0)
 /** Waits on every default still on its way, shown or not, since one past the cap shows if it stops.
  *  Each is a slot, so this never changes the empty state or the anonymous rows. */
 const isSettled = computed(() => balancesState.value === "loaded" && props.seedReady && !homeLayout.value.slots.some(isDefaultPending))
@@ -220,6 +223,13 @@ async function fetchTokenImports() {
 let isUnmounted = false
 
 const tokenService = new TokenServiceClient()
+/** The person's adds waiting on their contract's file: above every other row, and counted. */
+const parked = useParkedAdds({
+	client: tokenService,
+	records: () => visibleTokenImports.value,
+	scope: () => ({ accountAddress: appStore.account?.address, profileId: appStore.profile?.id, networkId: appStore.network?.id }),
+})
+const holdingsCount = computed(() => homeLayout.value.slots.length + parked.rows.value.length || null)
 async function retryImport(op) {
 	if (importRetries.value.get(op.id) === "running") return
 	importRetries.value.set(op.id, "running")
@@ -314,6 +324,7 @@ onBeforeUnmount(() => {
 	tokenBalanceService.disconnect()
 	disposeImports()
 	journalService.disconnect()
+	parked.dispose()
 	tokenService.disconnect()
 	prices.dispose()
 	priceService.disconnect()
@@ -325,7 +336,7 @@ onBeforeUnmount(() => {
 	<Flex direction="column" gap="12" :class="$style.wrapper">
 		<Flex align="end" justify="between" :class="$style.section_header">
 			<Flex align="center" gap="8">
-				<SectionLabel label="Holdings" :count="homeLayout.slots.length || null" countTestid="tokens-count" data-testid="holdings-section-label" />
+				<SectionLabel label="Holdings" :count="holdingsCount" countTestid="tokens-count" data-testid="holdings-section-label" />
 				<!-- The ONE refresh-activity signal for the whole list (per-row indication is deliberately
 				     silent — batch refreshes would animate every row). Same vocabulary as the gas card's
 				     activity dot: grey pulse = a shown value being re-verified. -->
@@ -374,6 +385,14 @@ onBeforeUnmount(() => {
 		</Flex>
 
 		<Flex direction="column" :class="$style.token_list" data-testid="tokens-list" :data-settled="isSettled">
+			<PendingAddRow
+				v-for="row in parked.rows.value"
+				:key="row.op.id"
+				:address="row.op.contractAddress"
+				:state="row.state"
+				@retry="parked.retry(row)"
+				@remove="parked.remove(row)"
+			/>
 			<TokenImportRow
 				v-for="op in userImports"
 				:key="op.id"

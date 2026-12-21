@@ -92,6 +92,8 @@ const handleAddToken = async () => {
 		const onAdded = request?.onAdded
 		emit("onClose")
 		if (outcome.inScope) onAdded?.(outcome.token)
+	} else if (outcome.kind === "parked") {
+		emit("onClose")
 	}
 }
 

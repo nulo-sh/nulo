@@ -9,7 +9,7 @@ const mountRow = (status: string) => mount(TokenSeedRow, { props: { entry: entry
 
 describe("TokenSeedRow", () => {
 	test("pending, seeding and seeded-awaiting-its-row look the same: the list's symbol and label, a skeleton amount, no button", () => {
-		for (const status of ["pending", "seeding", "seeded"]) {
+		for (const status of ["pending", "seeding", "seeded", "downloading"]) {
 			const w = mountRow(status)
 			const row = w.get('[data-testid="token-seed-row"]')
 			expect(row.attributes("data-status")).toBe(status)
@@ -28,6 +28,17 @@ describe("TokenSeedRow", () => {
 		expect(w.get('[data-testid="token-seed-reason"]').text()).toBe("Couldn't set up")
 		expect(w.get('[data-testid="token-seed-row"]').attributes("aria-busy")).toBeUndefined()
 		await w.get('[data-testid="token-seed-retry"]').trigger("click")
+		expect(w.emitted("retry")).toHaveLength(1)
+	})
+
+	test("download-failed: keeps its label, says why on a line of its own that RETRY names, and emits retry", async () => {
+		const w = mountRow("download-failed")
+		const reason = w.get('[data-testid="token-seed-reason"]')
+		expect(reason.text()).toBe("Couldn't download this token's contract. Check your connection and try again.")
+		expect(w.text()).toContain("Clean USDC")
+		const retry = w.get('[data-testid="token-seed-retry"]')
+		expect(retry.attributes("aria-describedby")).toBe(reason.attributes("id"))
+		await retry.trigger("click")
 		expect(w.emitted("retry")).toHaveLength(1)
 	})
 

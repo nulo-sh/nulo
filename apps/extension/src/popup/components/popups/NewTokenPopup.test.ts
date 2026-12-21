@@ -31,6 +31,7 @@ const tokenServiceMock = {
 	getTokens: vi.fn(),
 	parseTokenInterface: vi.fn(),
 	addToken: vi.fn(),
+	parkTokenAdd: vi.fn(),
 	disconnect: vi.fn(),
 }
 
@@ -335,11 +336,6 @@ describe("NewTokenPopup", () => {
 		],
 		["a quarantined chain", walletErrorFromPayload(new ChainNotSupportedError().toPayload()), "Something went wrong. Try again."],
 		[
-			"a listed contract file that failed to download",
-			walletErrorFromPayload(new ListedClassDownloadError().toPayload()),
-			"Couldn't download this token's contract. Check your connection and try again.",
-		],
-		[
 			"a listed contract this version cannot run",
 			walletErrorFromPayload(new ListedClassUnrunnableError().toPayload()),
 			"This token needs a newer version of Nulo.",
@@ -348,11 +344,6 @@ describe("NewTokenPopup", () => {
 			"a contract neither compiled in nor listed",
 			walletErrorFromPayload(new UnsupportedContractClassError().toPayload()),
 			"Nulo doesn't support this token's contract version yet.",
-		],
-		[
-			"a listed contract file still downloading",
-			walletErrorFromPayload(new ListedClassPendingError().toPayload()),
-			"Something went wrong. Try again.",
 		],
 	])("%s reads its line under Submit, never the error's own text, and goes to the debug log", async (_, refusal, line) => {
 		const debug = vi.spyOn(console, "debug").mockImplementation(() => {})
@@ -372,6 +363,23 @@ describe("NewTokenPopup", () => {
 		expect(debug).toHaveBeenCalledWith("[new-token] add refused", { reason: refusal })
 		expect(w.emitted("onClose")).toBeUndefined()
 		debug.mockRestore()
+	})
+
+	test.each([
+		["still downloading", ListedClassPendingError],
+		["whose download failed", ListedClassDownloadError],
+	])("a contract file %s adds the token as a pending row: the popup closes with its toast", async (_, Refusal) => {
+		const w = await mountAndOpen()
+		tokenServiceMock.parseTokenInterface.mockRejectedValueOnce(walletErrorFromPayload(new Refusal().toPayload()))
+		tokenServiceMock.parkTokenAdd.mockResolvedValueOnce("parked")
+		await typeAddress(w, validHex)
+		await submitBtn(w).trigger("click")
+		await flushPromises()
+
+		expect(tokenServiceMock.addToken).not.toHaveBeenCalled()
+		expect(openToastMock).toHaveBeenCalledWith({ kind: "success", label: "Token added. Its contract is still downloading." })
+		expect(w.find('[data-testid="new-token-error"]').exists()).toBe(false)
+		expect(w.emitted("onClose")).toBeTruthy()
 	})
 
 	test("happy path: addToken → onTokenBalanceAdded → onTaskUpdated finished → close + 'Token added' toast", async () => {

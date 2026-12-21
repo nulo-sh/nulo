@@ -6,7 +6,13 @@ import { installChromeStorage } from "../../../../../tests/helpers/chrome-storag
 import { useAppStore } from "@/stores/app.store"
 import TokensIndex from "./index.vue"
 
-const H = vi.hoisted(() => ({ tokens: [] as Array<Record<string, unknown>>, disconnect: vi.fn() }))
+const H = vi.hoisted(() => ({
+	tokens: [] as Array<Record<string, unknown>>,
+	disconnect: vi.fn(),
+	records: [] as Array<Record<string, unknown>>,
+	states: {} as Record<string, string>,
+	removeParkedAdd: vi.fn(async () => true),
+}))
 const L = vi.hoisted(() => ({ refresh: vi.fn(), disconnect: vi.fn() }))
 
 vi.mock("@/wallet/services/token/client", async () => {
@@ -19,7 +25,28 @@ vi.mock("@/wallet/services/token/client", async () => {
 				onTokenUpdated: new EventHandler(),
 				onTokenDeleted: new EventHandler(),
 				deleteToken: vi.fn(),
+				getListedClassStates: vi.fn(async () => H.states),
+				removeParkedAdd: H.removeParkedAdd,
+				retryListedDownload: vi.fn(async () => true),
+				onListedStatesChanged: new EventHandler(),
+				onConnected: new EventHandler(),
 				disconnect: H.disconnect,
+			}
+		},
+	}
+})
+
+vi.mock("@/wallet/services/operation-journal/client", async () => {
+	const { EventHandler } = await import("@nulo/wallet-core/utils")
+	return {
+		OperationJournalServiceClient: function OperationJournalServiceClient() {
+			return {
+				getOperations: vi.fn(async () => H.records),
+				onOperationAdded: new EventHandler(),
+				onOperationUpdated: new EventHandler(),
+				onOperationDeleted: new EventHandler(),
+				onConnected: new EventHandler(),
+				disconnect: vi.fn(),
 			}
 		},
 	}
@@ -44,6 +71,9 @@ beforeEach(() => {
 	installChromeStorage({}, { persist: false })
 	document.body.innerHTML = '<div id="tooltip"></div>'
 	H.tokens = [{ id: "t", symbol: "TST", name: "Test token" }]
+	H.records = []
+	H.states = {}
+	H.removeParkedAdd.mockClear()
 	H.disconnect.mockClear()
 	L.refresh.mockReset()
 	L.disconnect.mockClear()
@@ -58,6 +88,7 @@ function mountPage() {
 	const appStore = useAppStore(pinia)
 	appStore.profile = { id: "p" } as never
 	appStore.network = NETWORK as never
+	appStore.account = { address: "0xacct" } as never
 	appStore.networks = [NETWORK, { id: "b", chainId: 2 }] as never
 	const wrapper = mount(TokensIndex, {
 		attachTo: document.body,
@@ -176,4 +207,30 @@ test("leaving the page disconnects both clients, the token client first", async 
 	expect(H.disconnect).toHaveBeenCalledTimes(1)
 	expect(L.disconnect).toHaveBeenCalledTimes(1)
 	expect(H.disconnect.mock.invocationCallOrder[0]).toBeLessThan(L.disconnect.mock.invocationCallOrder[0])
+})
+
+test("a parked add stands first, says its file's state, and its × removes it", async () => {
+	const CLASS = `0x${"c1".repeat(32)}`
+	const parked = (id: string, contract: string) => ({
+		id,
+		kind: "token_import",
+		profileId: "p",
+		networkId: NETWORK.id,
+		accountAddress: "0xacct",
+		contractAddress: contract,
+		createdAt: 1,
+		terminalAt: null,
+		progress: { stage: "awaiting_contract", classId: CLASS },
+	})
+	H.records = [parked("parked-1", `0x${"ab".repeat(32)}`)]
+	H.states = { [CLASS]: "unrunnable" }
+	const { wrapper } = mountPage()
+	await flushPromises()
+
+	const row = wrapper.get('[data-testid="parked-add-setting"]')
+	expect(row.attributes("data-state")).toBe("newer")
+	expect(row.get('[data-testid="parked-add-reason"]').text()).toBe("This token needs a newer version of Nulo.")
+	await row.get('[data-testid="parked-add-remove"]').trigger("click")
+	await flushPromises()
+	expect(H.removeParkedAdd).toHaveBeenCalledWith("parked-1")
 })

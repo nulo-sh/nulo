@@ -36,6 +36,11 @@ const H = vi.hoisted(() => {
 		getTokenBalances: vi.fn(),
 		parseTokenInterface: vi.fn(),
 		addToken: vi.fn(),
+		getListedClassStates: vi.fn(async (_ids: string[]) => ({}) as Record<string, string>),
+		removeParkedAdd: vi.fn(async (_opId: string) => true),
+		retryListedDownload: vi.fn(async (_classId: string) => true),
+		listedStatesChanged: makeEvent(),
+		tokenConnected: makeEvent(),
 		balanceConnected: makeEvent(),
 		balanceAdded: makeEvent(),
 		balanceUpdated: makeEvent(),
@@ -99,7 +104,16 @@ vi.mock("@/wallet/services/operation-journal/client", () => ({
 }))
 vi.mock("@/wallet/services/token/client", () => ({
 	TokenServiceClient: vi.fn(function () {
-		return { disconnect: vi.fn(), parseTokenInterface: H.parseTokenInterface, addToken: H.addToken }
+		return {
+			disconnect: vi.fn(),
+			parseTokenInterface: H.parseTokenInterface,
+			addToken: H.addToken,
+			getListedClassStates: H.getListedClassStates,
+			removeParkedAdd: H.removeParkedAdd,
+			retryListedDownload: H.retryListedDownload,
+			onListedStatesChanged: H.listedStatesChanged,
+			onConnected: H.tokenConnected,
+		}
 	}),
 }))
 // The view orders rows by price: `usePrices` calls `refreshIfStale()` at construction, so the
@@ -1306,5 +1320,70 @@ describe("TokensView — the token-import rows' events and reads", () => {
 		} finally {
 			vi.useRealTimers()
 		}
+	})
+})
+
+describe("TokensView — the person's adds waiting on their contract", () => {
+	let wrapper: ReturnType<typeof mount> | undefined
+	beforeEach(() => {
+		resetHarness()
+		for (const ev of [H.journalAdded, H.journalUpdated, H.journalDeleted, H.journalConnected, H.listedStatesChanged]) ev.clear()
+		H.getListedClassStates.mockReset().mockResolvedValue({})
+		H.removeParkedAdd.mockClear()
+		H.retryListedDownload.mockClear()
+	})
+	afterEach(() => {
+		wrapper?.unmount()
+		wrapper = undefined
+	})
+
+	const CLASS = `0x${"c1".repeat(32)}`
+	const parkedOp = (over: Record<string, unknown> = {}) => ({
+		id: "parked-1",
+		kind: "token_import",
+		origin: "popup",
+		profileId: "p1",
+		accountAddress: H.store.current.account?.address,
+		contractAddress: `0x${"ab".repeat(32)}`,
+		createdAt: 1,
+		terminalAt: null,
+		progress: { stage: "awaiting_contract", classId: CLASS },
+		...over,
+	})
+	const pendingRows = () => (wrapper as ReturnType<typeof mount>).findAllComponents({ name: "PendingAddRow" })
+
+	test("shows above the list, counted, never as an import row, and follows its file's state", async () => {
+		H.getOperations.mockResolvedValue([parkedOp()])
+		H.getListedClassStates.mockResolvedValue({ [CLASS]: "pending" })
+		wrapper = mount(TokensView, { shallow: true, global: { stubs: { SectionLabel: false } } })
+		await flushPromises()
+
+		expect(pendingRows().map((row) => row.props("state"))).toEqual(["waiting"])
+		expect(wrapper.findAllComponents({ name: "TokenImportRow" })).toHaveLength(0)
+		expect(wrapper.get('[data-testid="tokens-count"]').text()).toBe("2")
+		expect(H.getListedClassStates).toHaveBeenLastCalledWith([CLASS])
+
+		H.getListedClassStates.mockResolvedValue({ [CLASS]: "failed" })
+		H.listedStatesChanged.emit(1)
+		await flushPromises()
+		expect(pendingRows().map((row) => row.props("state"))).toEqual(["failed"])
+
+		pendingRows()[0].vm.$emit("retry")
+		pendingRows()[0].vm.$emit("remove")
+		await flushPromises()
+		expect(H.retryListedDownload).toHaveBeenCalledWith(CLASS)
+		expect(H.removeParkedAdd).toHaveBeenCalledWith("parked-1")
+	})
+
+	test("a claimed add leaves the pending row for its import row", async () => {
+		H.getOperations.mockResolvedValue([parkedOp()])
+		wrapper = mount(TokensView, { shallow: true })
+		await flushPromises()
+		expect(pendingRows()).toHaveLength(1)
+
+		H.journalUpdated.emit(parkedOp({ progress: { stage: "simulating" } }))
+		await nextTick()
+		expect(pendingRows()).toHaveLength(0)
+		expect(wrapper.findAllComponents({ name: "TokenImportRow" })).toHaveLength(1)
 	})
 })

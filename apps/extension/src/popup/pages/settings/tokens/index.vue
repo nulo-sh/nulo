@@ -13,15 +13,19 @@
 /** Services */
 import { TokenServiceClient } from "@/wallet/services/token/client"
 import { TokenListServiceClient } from "@/wallet/services/token-list/client"
+import { OperationJournalServiceClient } from "@/wallet/services/operation-journal/client"
 
 /** Utils */
-import { dashIfBlank, stringCompare } from "@/utils/string"
+import { dashIfBlank, stringCompare, trimAddress } from "@/utils/string"
+import { LISTED_COPY, parkedRowReason } from "@/utils/listed-class-copy"
 import { LIST_REFRESH_COPY, LIST_REFRESH_DANGER, LIST_REFRESH_STATE } from "./list-refresh"
 
 /** Composables */
 import { useToast } from "@/composables/toast"
 import { useConfirm } from "@/composables/useConfirm"
 import { useEntityCrud } from "@/composables/useEntityCrud"
+import { useJournalMirror } from "@/composables/useJournalMirror"
+import { useParkedAdds } from "@/composables/useParkedAdds"
 const { openToast } = useToast()
 const { requestConfirm } = useConfirm()
 
@@ -82,7 +86,29 @@ watch(
 	},
 )
 
+/** The person's adds waiting on their contract's file, first, and counted with the tokens. */
+const journalService = new OperationJournalServiceClient()
+const imports = useJournalMirror({
+	read: () => journalService.getOperations({ kind: "token_import" }),
+	accept: (op) => op.kind === "token_import",
+	place: "back",
+})
+journalService.onOperationAdded.add(imports.onOperationAdded)
+journalService.onOperationUpdated.add(imports.onOperationUpdated)
+journalService.onOperationDeleted.add(imports.onOperationDeleted)
+const readImports = () => void imports.resnapshot().catch(() => undefined)
+journalService.onConnected.add(readImports)
+readImports()
+const parked = useParkedAdds({
+	client: tokenService,
+	records: () => imports.rows.value,
+	scope: () => ({ accountAddress: appStore.account?.address, profileId: appStore.profile?.id, networkId: appStore.network?.id }),
+})
+
 onBeforeUnmount(() => {
+	imports.dispose()
+	journalService.disconnect()
+	parked.dispose()
 	tokenService.disconnect()
 	tokenListService.disconnect()
 })
@@ -90,9 +116,33 @@ onBeforeUnmount(() => {
 
 <template>
 	<SettingsPageShell title="Manage Tokens" :backTo="'/popup/settings'" gap="16">
-		<SectionLabel label="Tokens" :count="tokens.length" />
+		<SectionLabel label="Tokens" :count="tokens.length + parked.rows.value.length" />
 
-		<ItemsContainer v-if="tokens.length">
+		<ItemsContainer v-if="tokens.length || parked.rows.value.length">
+			<SettingItem
+				v-for="row in parked.rows.value"
+				:key="row.op.id"
+				:title="trimAddress(row.op.contractAddress ?? '', 6, 4, '…')"
+				titleVariant="meta"
+				:description="row.state === 'waiting' ? LISTED_COPY.downloadingRow : undefined"
+				raw
+				wrapDescription
+				:aria-busy="row.state === 'waiting' || undefined"
+				:data-state="row.state"
+				data-testid="parked-add-setting"
+			>
+				<template v-if="row.state !== 'waiting'" #description>
+					<span class="color--txt-danger" data-testid="parked-add-reason">{{ parkedRowReason(row.state) }}</span>
+				</template>
+				<template #right>
+					<Flex align="center" gap="8">
+						<Spinner v-if="row.state === 'waiting'" size="12" color="--txt-tertiary" />
+						<RowAction label="Remove token" data-testid="parked-add-remove" @click="parked.remove(row)">
+							<Icon name="close" size="14" color="tertiary" />
+						</RowAction>
+					</Flex>
+				</template>
+			</SettingItem>
 			<SettingItem
 				v-for="token in tokens"
 				:title="dashIfBlank(token.symbol)"
