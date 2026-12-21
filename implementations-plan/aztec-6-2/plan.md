@@ -19,9 +19,10 @@ post_implementation_standard: implementations-plan/README.md § Post-implementat
 
 ## Status
 
-Revision 2, written unattended from the owner decisions below. A0 builds now on `worktree-aztec-6-2`
-and installs nothing. A1 starts only when three outside releases exist and are 7 days old, and after the
-owner answers [OWNER-ASKS.md](OWNER-ASKS.md) O1. A2 follows A1's merge. Recon: [recon.md](recon.md).
+Revision 3. A0 is built on `worktree-aztec-6-2` (Phases 1–3, gates in
+[lessons/phase-1.md](lessons/phase-1.md)) and installs nothing; A0s is committed on `aztec-6-2-staged`,
+red as Phase 4 records. A1 starts only when three outside releases exist and are 7 days old, and after
+the owner answers [OWNER-ASKS.md](OWNER-ASKS.md) O1. A2 follows A1's merge. Recon: [recon.md](recon.md).
 
 ## Owner decisions (verbatim)
 
@@ -285,7 +286,9 @@ Gate: `bun run lint && bun run check:plans` (after staging), exit 0.
 ### Phase 4 — A0s, staged
 Gate: `bun run lint` and `bun run --cwd packages/third-party-notices test`, exit 0. Expected red, recorded,
 not fixed: `setup-aztec-pins.test.ts`'s installer and manifest checks (they read the extension's 6.0.0 pin),
-the extension build's notices refusal, and every 6.0.0 event read.
+the extension build's notices refusal, the extension typecheck on the fixture's `randomness` (6.0.0's
+`PackedPrivateEvent` has no such key), and every 6.0.0 event read. Each but the last was seen red on
+2026-12-21, as listed; the event reads were not run.
 
 ### A1, A2
 Their gates are A1.7–A1.8 and A2 above; a later revision writes them out as phases.
