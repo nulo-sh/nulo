@@ -950,6 +950,28 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 			expect(result.selectedAccounts).toEqual([ALICE_CAIP])
 		})
 
+		test("a membership-only accounts entry beside a new right, the held account not listed: Allow needs no pick", async () => {
+			const BOB = { address: `0x${"0b".repeat(32)}`, name: "Bob", chainId: 1 }
+			const CAROL = { address: `0x${"0c".repeat(32)}`, name: "Carol", chainId: 1 }
+			await mountWindow(
+				reRequest(
+					[
+						{ type: "accounts", canGet: true },
+						{ type: "data", addressBook: true },
+					],
+					[authwitAccounts],
+					{
+						availableAccounts: [BOB, CAROL],
+						grantedAccounts: [ALICE.address],
+						accountsMembershipOnly: true,
+					},
+				),
+			)
+			const result = await approve()
+			expect(result.granted).toContainEqual(expect.objectContaining({ type: "data" }))
+			expect(result.selectedAccounts ?? []).toEqual([])
+		})
+
 		test("a membership-only accounts widening shares an account the consent signs for: its row comes back On, and its switch is sent", async () => {
 			const BOB = { address: `0x${"0b".repeat(32)}`, name: "Bob", chainId: 1 }
 			const BOB_CAIP = `aztec:1:${BOB.address}`
