@@ -74,9 +74,9 @@ const accountAliases = ref<Record<string, string>>({})
 // Accounts the session already holds (lowercase hex): rendered locked and pre-selected, never
 // toggled here, their aliases untouched. Wallet-derived, like `availableAccounts`.
 const grantedAccountSet = ref<Set<string>>(new Set())
-// The request adds membership only (same flags as the stored grant): approving with nothing new
-// selected would be a no-op consent, so the gate asks for an account to add.
-const accountsMembershipOnly = ref(false)
+// The request adds membership and nothing else (its accounts flags are held): approving with no new
+// account selected would be a no-op consent, so the gate asks for an account to add.
+const addsOnlyMembership = ref(false)
 
 // True when the dApp asked for accounts but the wallet lists none on the session's chain: the
 // wallet already tried to provision the chain's default account and declined (a user-added
@@ -247,7 +247,8 @@ const initAccountPicker = (params: CapabilityPayload["params"]) => {
 	needsAccountSelection.value = true
 	availableAccounts.value = params.availableAccounts ?? []
 	grantedAccountSet.value = new Set((params.grantedAccounts ?? []).map((address) => address.toLowerCase()))
-	accountsMembershipOnly.value = params.accountsMembershipOnly === true
+	addsOnlyMembership.value =
+		params.accountsMembershipOnly === true && (params.delta as Capability[]).every((cap) => cap.type === "accounts")
 	const held = availableAccounts.value.filter(isAccountGranted)
 	// Held rows are pre-selected and locked. Otherwise, exactly one available account is
 	// pre-selected: the user still sees the row and must Approve; this only removes a click.
@@ -307,7 +308,7 @@ const approve = async () => {
 		setError("Select at least one account", "You must select at least one account to share with the dApp", "warning")
 		return
 	}
-	if (needsAccountSelection.value && accountsMembershipOnly.value && !selectedAccounts.value.some((acc) => !isAccountGranted(acc))) {
+	if (needsAccountSelection.value && addsOnlyMembership.value && !selectedAccounts.value.some((acc) => !isAccountGranted(acc))) {
 		setError("Select an account to add", "This app already has the accounts marked SHARED. Pick one to add, or reject.", "warning")
 		return
 	}
