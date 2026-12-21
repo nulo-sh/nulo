@@ -115,6 +115,11 @@ export const GLOSSARY = {
 		definition: "Emojis you compare with the site's, so no one can sit between Nulo and the site.",
 		where: "Connect window",
 	},
+	registration: {
+		term: "Registration",
+		definition: "An address an app asks Nulo to watch, which adds work Nulo does after every new block.",
+		where: "Connected apps",
+	},
 	"nulo-verified": {
 		term: "Nulo verified",
 		definition: "Nulo knows which contract this is, or which one pays the fee; that isn't a promise that it's safe.",
@@ -152,7 +157,7 @@ export const GLOSSARY_SECTIONS = [
 	},
 	{ title: "Balances", keys: ["private-balance", "public-balance"] },
 	{ title: "Fees", keys: ["fee-juice", "public-fee-juice", "private-fee-juice", "sponsored", "priority-fee", "fpc"] },
-	{ title: "Apps", keys: ["authorization", "name-for-this-app", "interface", "discover", "connection-check"] },
+	{ title: "Apps", keys: ["authorization", "name-for-this-app", "interface", "discover", "connection-check", "registration"] },
 	{ title: "Contracts", keys: ["nulo-verified", "aztecscan-verified", "unverified"] },
 	{ title: "Transactions", keys: ["proof", "proving"] },
 ] as const satisfies ReadonlyArray<{ title: string; keys: ReadonlyArray<GlossaryKey> }>

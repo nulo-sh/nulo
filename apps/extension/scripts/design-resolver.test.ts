@@ -36,6 +36,7 @@ const EXPECTED_MIGRATED = [
 	"Skeleton",
 	"RowAction",
 	"ScrollMoreButton",
+	"Meter",
 ]
 
 // Wrapper-backed: the extension keeps a LOCAL SFC of this name, so the bare tag must resolve to that

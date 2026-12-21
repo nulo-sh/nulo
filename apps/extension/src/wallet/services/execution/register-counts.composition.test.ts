@@ -5,10 +5,13 @@
  * this `*.test.ts`, so it never reaches a bundle. No sandbox, PXE, bb or browser
  * (`apps/extension/tests/COMPOSITION-TESTS.md`).
  */
-import { describe, expect, test, vi } from "vitest"
+import "@nulo/wallet-sdk-schema-patch/register"
+import { beforeAll, describe, expect, test, vi } from "vitest"
+import { WalletSchema } from "@aztec-labs/aztec.js/wallet"
 import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
 import { ScopeViolationError } from "@nulo/extension-messaging/errors"
 import { type IDappInteractionRunner, WalletSdkDispatcher } from "@nulo/wallet-bridge"
+import { withHeader } from "@nulo/wallet-bridge/testing"
 import { FakeBrowserApi } from "@nulo/wallet-core/testing"
 import { EventHandler } from "@nulo/wallet-core/utils"
 import { NOOP_PROOF_GATE } from "@/e2e/proof-gate"
@@ -113,11 +116,19 @@ async function makeHarness() {
 	collection.add(execution)
 	await collection.start()
 
+	/** Every capability window the dispatcher opens, each approved as asked. */
+	const capabilityWindows: unknown[][] = []
+	const interaction = {
+		requestCapabilities: async (params: { delta: unknown[] }) => {
+			capabilityWindows.push(params.delta)
+			return { granted: params.delta }
+		},
+	} as unknown as IDappInteractionRunner
 	const dispatcher = new WalletSdkDispatcher(
 		{ getNetworksRaw } as never,
 		{ provisionDefaultAccount: async () => {}, getAccounts: async () => [] } as never,
 		execution,
-		{} as IDappInteractionRunner,
+		interaction,
 		sessions,
 		logger,
 	)
@@ -129,8 +140,10 @@ async function makeHarness() {
 		] as unknown as GrantedCapabilityRecord[])
 		const ctx = { chainId: NETWORK.chainId, profileId: "p1", origin, sessionId: `wire-${origin}`, fence: await captureExecutionFence() }
 		return {
+			sessionId: row.id,
 			register: (address: string) => dispatcher.dispatch("registerSender", [address], ctx),
 			batch: (address: string) => dispatcher.dispatch("batch", [[{ name: "registerSender", args: [address] }]], ctx),
+			call: (method: string, args: unknown[]) => dispatcher.dispatch(method as never, args, ctx),
 		}
 	}
 	// biome-ignore lint/suspicious/noExplicitAny: the counts are asserted field by field
@@ -151,6 +164,8 @@ async function makeHarness() {
 	}
 	return {
 		connect,
+		sessions,
+		capabilityWindows,
 		registerSender,
 		counts,
 		holdNetwork,
@@ -239,5 +254,52 @@ describe("a dApp's token add through the facade", () => {
 		expect(results).toEqual([{ status: "ok", result: undefined }])
 		expect(addTokenAuthorized).toHaveBeenCalledTimes(1)
 		expect((addTokenAuthorized.mock.calls[0] as unknown[])[0]).toBe(fence)
+	})
+})
+
+describe("an app's limit is the person's alone", () => {
+	// __VERSION__ is a build-time define; the answer to requestCapabilities reads it.
+	beforeAll(() => {
+		;(globalThis as { __VERSION__?: string }).__VERSION__ = "test"
+	})
+
+	/** Every field a crafted call could hope a writer copies into the counts. */
+	const hopes = { limit: 128, share: 128, shares: { [APP_A]: 128 }, origin: APP_A }
+	const crafted = { type: "registrations", ...hopes }
+	const classes = { type: "contractClasses", classes: [`0x${"0c".repeat(32)}`], canGetMetadata: true, ...hopes }
+
+	test("no dApp call or capability raises it; the person's raise lets the next registration through", async () => {
+		const { connect, sessions, capabilityWindows, registerSender, counts } = await makeHarness()
+		const a = await connect(APP_A)
+		for (let i = 0; i < APP_REGISTRATIONS_PER_CHAIN; i++) await a.register(addressAt(i))
+
+		const methods = Object.keys(WalletSchema)
+		expect(methods).toEqual(
+			expect.arrayContaining(["registerSender", "registerContract", "batch", "requestCapabilities", "registerToken"]),
+		)
+		for (const method of methods) {
+			await a.call(method, [crafted]).catch(() => undefined)
+			await a.call(method, [crafted, crafted]).catch(() => undefined)
+		}
+		await a.call("requestCapabilities", [withHeader({ capabilities: [classes, crafted] })])
+		expect(capabilityWindows).toHaveLength(1)
+		expect((await sessions.getCapabilityGrants(a.sessionId)).map((g) => g.capability.type)).toContain("contractClasses")
+		await a
+			.call("batch", [
+				[
+					{ name: "requestCapabilities", args: [withHeader({ capabilities: [crafted] })] },
+					{ name: "registerSender", args: [addressAt(600)] },
+				],
+			])
+			.catch(() => undefined)
+
+		expect(Object.keys((await counts())[NETWORK.chainId])).not.toContain("shares")
+		expect(await refusalOf(a.register(addressAt(500)))).toEqual(USED_UP_ENVELOPE)
+		expect(registerSender).toHaveBeenCalledTimes(APP_REGISTRATIONS_PER_CHAIN)
+
+		await sessions.setRegistrationShare(a.sessionId, 64)
+		await a.register(addressAt(500))
+		expect(registerSender).toHaveBeenCalledTimes(APP_REGISTRATIONS_PER_CHAIN + 1)
+		expect(await sessions.getRegistrationUse(a.sessionId)).toEqual({ used: 33, limit: 64, networkUsed: 33, networkTotal: 128 })
 	})
 })
