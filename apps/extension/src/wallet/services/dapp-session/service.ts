@@ -39,6 +39,7 @@ import {
 	type Events,
 	type VerificationRefusal,
 	type VerificationRefusalTarget,
+	type RegistrationUse,
 } from "./spec"
 
 export * from "./spec"
@@ -48,6 +49,9 @@ export * from "./spec"
 function dropConsentWithoutAuthWit(session: DappSession): void {
 	if (!holdsCanCreateAuthWit(session.capabilityGrants ?? [])) session.authorizationsWithoutAsking = undefined
 }
+
+/** A chain id as `DappSession.chainId` stores one: a canonical non-negative integer. */
+const CANONICAL_CHAIN_ID = /^(0|[1-9]\d*)$/
 
 /** A key exchange's verification hash: HMAC-SHA-256, lower-case hex. */
 const VERIFICATION_HASH = /^[0-9a-f]{64}$/
@@ -82,6 +86,8 @@ export class DappSessionService extends Service<Methods, Events> implements Serv
 		"applyCapabilityDecision",
 		"getEverySite",
 		"setEverySite",
+		"getRegistrationUse",
+		"setRegistrationShare",
 	)
 	public static name = DAPP_SESSION_SERVICE_NAME
 
@@ -176,6 +182,39 @@ export class DappSessionService extends Service<Methods, Events> implements Serv
 		const deletion = this.profileService.getDeletionState()
 		await this.discoveryPolicy.set(profileId, on, () => deletion.assertCurrent(fence.profileId, fence.epoch))
 		this.emit("onEverySiteChanged", { profileId, on })
+	}
+
+	/** The registrations of the session's app on the session's chain. */
+	public async getRegistrationUse(sessionId: string): Promise<RegistrationUse> {
+		const { fence, origin, chainId } = await this.registrationTarget(sessionId)
+		return this.registrations.useOf(fence.profileId, chainId, origin)
+	}
+
+	/** The person's limit for the session's app on the session's chain, both read from the stored
+	 *  session, never an argument. A network reset deletes the chain's sessions before it clears its
+	 *  counts, so the write checks, under the counts' lock, that its session and profile still stand. */
+	public async setRegistrationShare(sessionId: string, limit: number): Promise<RegistrationUse> {
+		const { fence, origin, chainId } = await this.registrationTarget(sessionId)
+		const deletion = this.profileService.getDeletionState()
+		return this.registrations.setShare(fence.profileId, chainId, origin, limit, async () => {
+			deletion.assertCurrent(fence.profileId, fence.epoch)
+			if (!(await this.storage.contains(sessionId))) throw new SessionEndedError()
+		})
+	}
+
+	/** The live session's app and chain, under the profile the person is in. */
+	private async registrationTarget(sessionId: string): Promise<{ fence: ExecutionFence; origin: string; chainId: number }> {
+		if (typeof sessionId !== "string") throw new ValidationError("A session id is a string")
+		await this.ensureInitialized()
+		const fence = await this.profileService.captureExecutionFence()
+		const session = await this.getDappSession(sessionId)
+		if (session.profileId !== fence.profileId) throw new SessionEndedError()
+		const origin = session.dappMetadata.url
+		const chainId = Number(session.chainId)
+		if (typeof origin !== "string" || origin === "" || !CANONICAL_CHAIN_ID.test(session.chainId) || !Number.isSafeInteger(chainId)) {
+			throw new ValidationError("This session names no app or chain to count registrations for")
+		}
+		return { fence, origin, chainId }
 	}
 
 	/** Whether a new connection from `origin` skips the connect window under `profileId`. A read that

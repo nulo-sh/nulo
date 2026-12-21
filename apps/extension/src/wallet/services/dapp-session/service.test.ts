@@ -20,6 +20,7 @@ import { PROFILE_SERVICE_NAME } from "@/wallet/services/profile/service"
 import { ProfileDeletionState } from "@/wallet/services/profile/profile-deletion-state"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import { recordWrites } from "../storage-write-log"
+import { sealedEntityStorage } from "@/wallet/storage/stores"
 import { AccessLevel, DappSessionService } from "./service"
 import { RecoveryModeError, SessionEndedError } from "@nulo/extension-messaging/errors"
 import { asImportedKeysDek, asMasterSecretBytes, deriveDappSessionMacKey, deriveRowKeys, type RowKeys, sealRow } from "@nulo/wallet-crypto"
@@ -975,5 +976,104 @@ describe("the every-site switch", () => {
 		expect(await service.allowsNewSite("p1", ORIGIN)).toBe(false)
 		await service.setEverySite("p1", true)
 		expect(await service.allowsNewSite("p1", ORIGIN)).toBe(true)
+	})
+})
+
+describe("an app's registration limit", () => {
+	const A = "https://a.example"
+	const B = "https://b.example"
+	const COUNTS_KEY = "nulo:core:dappRegistrations@p1"
+	const connect = (service: DappSessionService, url: string | undefined, chainId = "1", profileId = "p1") =>
+		service.addDappSession(url === undefined ? {} : { url }, [], [], AccessLevel.Transactions, chainId, profileId)
+	const counts = async (browserApi: FakeBrowserApi, profileStub: ReturnType<typeof makeProfileStub>, profileId = "p1") =>
+		sealedEntityStorage("dappRegistrations", browserApi.storage.local, profileStub.rowKeys).get(profileId)
+
+	test("lands on the session's own app and chain only, and reads back", async () => {
+		const { service, browserApi, profileStub } = await makeService()
+		const a = await connect(service, A, "1")
+		const b = await connect(service, B, "2")
+		const aOnTwo = await connect(service, A, "2")
+
+		expect(await service.setRegistrationShare(a.id, 64)).toEqual({ used: 0, limit: 64, networkUsed: 0, networkTotal: 128 })
+		expect(await counts(browserApi, profileStub)).toEqual({ "1": { total: 0, apps: {}, shares: { [A]: 64 } } })
+		expect(await service.getRegistrationUse(a.id)).toEqual({ used: 0, limit: 64, networkUsed: 0, networkTotal: 128 })
+		expect((await service.getRegistrationUse(b.id)).limit).toBe(32)
+		expect((await service.getRegistrationUse(aOnTwo.id)).limit).toBe(32)
+	})
+
+	test.each([
+		["an unknown session", async () => "missing", "Invalid id"],
+		[
+			"an expired session",
+			async (service: DappSessionService) => {
+				const row = await connect(service, A)
+				vi.spyOn(Date, "now").mockReturnValue(row.expiry + 1)
+				return row.id
+			},
+			"Session expired",
+		],
+		[
+			"a locked wallet",
+			async (service: DappSessionService) => {
+				const row = await connect(service, A)
+				activeProfile = undefined
+				return row.id
+			},
+			"Wallet locked",
+		],
+		[
+			"another profile's session",
+			async (service: DappSessionService) => {
+				activeProfile = { id: "p2" }
+				const row = await connect(service, A, "1", "p2")
+				activeProfile = { id: "p1" }
+				return row.id
+			},
+			SessionEndedError,
+		],
+		["a session with no app address", async (service: DappSessionService) => (await connect(service, undefined)).id, ValidationError],
+		[
+			"a session whose chain is not an integer",
+			async (service: DappSessionService) => (await connect(service, A, "1.5")).id,
+			ValidationError,
+		],
+		[
+			"a session whose chain is not canonical",
+			async (service: DappSessionService) => (await connect(service, A, "01")).id,
+			ValidationError,
+		],
+		["an id that is not a string", async () => 7 as unknown as string, ValidationError],
+	])("a write for %s is refused and writes no limit", async (_, target, refusal) => {
+		const { service, browserApi } = await makeService()
+		const sessionId = await target(service)
+		const write = service.setRegistrationShare(sessionId, 64)
+		await (typeof refusal === "string" ? expect(write).rejects.toThrow(refusal) : expect(write).rejects.toBeInstanceOf(refusal))
+		vi.restoreAllMocks()
+		expect(await browserApi.storage.local.get(COUNTS_KEY)).toEqual({})
+	})
+
+	test("a write a deletion of the profile overtook writes nothing", async () => {
+		const { service, profileStub, browserApi } = await makeService()
+		const row = await connect(service, A)
+		profileStub.captureExecutionFence.mockImplementationOnce(async () => {
+			const fence = { profileId: "p1", epoch: profileStub.deletionState.capture("p1") }
+			profileStub.deletionState.beginDeletion("p1")
+			return fence
+		})
+		await expect(service.setRegistrationShare(row.id, 64)).rejects.toThrow("being deleted")
+		expect(await browserApi.storage.local.get(COUNTS_KEY)).toEqual({})
+	})
+
+	test("a write a network reset overtook leaves no limit on the cleared chain", async () => {
+		const { service, browserApi, profileStub } = await makeService()
+		const row = await connect(service, A)
+		const read = service.getDappSession.bind(service)
+		vi.spyOn(service, "getDappSession").mockImplementationOnce(async (id) => {
+			const session = await read(id)
+			await service.purgeForChain("p1", 1)
+			return session
+		})
+		await expect(service.setRegistrationShare(row.id, 64)).rejects.toBeInstanceOf(SessionEndedError)
+		expect((await counts(browserApi, profileStub)) ?? {}).not.toHaveProperty("1")
 	})
 })

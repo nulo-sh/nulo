@@ -41948,6 +41948,17 @@
 									},
 									"type": "object"
 								},
+								"shares": {
+									"additionalProperties": {
+										"maximum": 9007199254740991,
+										"minimum": 0,
+										"type": "integer"
+									},
+									"propertyNames": {
+										"type": "string"
+									},
+									"type": "object"
+								},
 								"total": {
 									"maximum": 9007199254740991,
 									"minimum": 0,
@@ -46353,151 +46364,21 @@
 						"total": 3
 					}
 				},
-				"dappSessions.joined": {
-					"accounts": ["aztec:3415328944:0x03bfc10c552ca0cbdbc67ef07d1abc238e6720e64b2e6f2e3e5d8e10c13c1213"],
-					"authorizationsWithoutAsking": {
-						"broad": false
-					},
-					"capabilityGrants": [
-						{
-							"capability": {
-								"accounts": [
-									{
-										"item": "aztec:3415328944:0x03bfc10c552ca0cbdbc67ef07d1abc238e6720e64b2e6f2e3e5d8e10c13c1213"
-									}
-								],
-								"canCreateAuthWit": true,
-								"canGet": true,
-								"type": "accounts"
-							},
-							"grantedAt": 1796601600000
+				"dappRegistrations.shares": {
+					"3415328944": {
+						"apps": {
+							"https://app.example": 45
 						},
-						{
-							"capability": {
-								"canRegister": true,
-								"contracts": ["0x0cc25f9c23b7674eb88f5869c4ecc1634417fdd8c7ca95725fc2ea294f8a5371"],
-								"type": "contracts"
-							},
-							"grantedAt": 1796601601000
+						"shares": {
+							"https://app.example": 64
 						},
-						{
-							"capability": {
-								"canGetMetadata": true,
-								"contracts": ["0x1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"],
-								"type": "contracts"
-							},
-							"grantedAt": 1796601601000
-						},
-						{
-							"capability": {
-								"transactions": {
-									"scope": [
-										{
-											"additionalScopes": ["0x0b6a1e213ae8381a0d0fd591433961cc1062fb699f24b063f06e0c2835ddb0f0"],
-											"contract": "0x0cc25f9c23b7674eb88f5869c4ecc1634417fdd8c7ca95725fc2ea294f8a5371",
-											"function": "*"
-										}
-									]
-								},
-								"type": "simulation"
-							},
-							"grantedAt": 1796601600000
-						},
-						{
-							"capability": {
-								"type": "simulation",
-								"utilities": {
-									"scope": [
-										{
-											"contract": "0x1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
-											"function": "balance_of_private"
-										}
-									]
-								}
-							},
-							"grantedAt": 1796601603000
-						},
-						{
-							"capability": {
-								"scope": [
-									{
-										"contract": "0x0cc25f9c23b7674eb88f5869c4ecc1634417fdd8c7ca95725fc2ea294f8a5371",
-										"function": "bid"
-									}
-								],
-								"type": "transaction"
-							},
-							"grantedAt": 1796601600000
-						},
-						{
-							"capability": {
-								"scope": [
-									{
-										"additionalScopes": ["0x0b6a1e213ae8381a0d0fd591433961cc1062fb699f24b063f06e0c2835ddb0f0"],
-										"contract": "0x0cc25f9c23b7674eb88f5869c4ecc1634417fdd8c7ca95725fc2ea294f8a5371",
-										"function": "claim_winning_bid"
-									}
-								],
-								"type": "transaction"
-							},
-							"grantedAt": 1796601602000
-						}
-					],
-					"chainId": "3415328944",
-					"confirmationLevel": 5,
-					"dappMetadata": {
-						"name": "Auction",
-						"url": "https://auction.example"
-					},
-					"expiry": 1797206400000,
-					"id": "4b1f0e7a9c2d38e5f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3",
-					"mac": "wlnQknwusfEn9LSOu+Jt01kRbj9w7QTaEidCgmjERuo=",
-					"permissions": [
-						{
-							"methods": []
-						}
-					],
-					"profileId": "6a1d3f08"
-				},
-				"dappSessions.noSigner": {
-					"accounts": ["aztec:3415328944:0x03bfc10c552ca0cbdbc67ef07d1abc238e6720e64b2e6f2e3e5d8e10c13c1213"],
-					"capabilityGrants": [
-						{
-							"capability": {
-								"accounts": [],
-								"canCreateAuthWit": true,
-								"type": "accounts"
-							},
-							"grantedAt": 1796601600000
-						},
-						{
-							"capability": {
-								"scope": "*",
-								"type": "transaction"
-							},
-							"grantedAt": 1796601600000
-						}
-					],
-					"chainId": "3415328944",
-					"confirmationLevel": 5,
-					"dappMetadata": {
-						"name": "Auction",
-						"url": "https://auction.example"
-					},
-					"expiry": 1797206400000,
-					"id": "5c2a1f8b0d3e49f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4",
-					"mac": "zSRjqcrnsDGHLOWVYLsD2ZF6SNAkZQmguDMVWcCtDWY=",
-					"permissions": [
-						{
-							"methods": []
-						}
-					],
-					"profileId": "6a1d3f08"
+						"total": 45
+					}
 				}
 			},
 			"additive": {
-				"names": [],
-				"reason": "rows stored before hold at most one record per type, which every checker, the join and `admits` read as they read any set of records; they are normalised only when a decision next changes the row's grants"
+				"names": ["dappRegistrations"],
+				"reason": "An optional per-app limit in a chain's counts: a row without it reads the standard limit of 32, as every stored row does today."
 			}
 		}
 	]

@@ -44,8 +44,8 @@ export const PINNED_STAMPS: readonly Pin[] = [
 		goldens: "4f4b5811f4417d16199e6eff3866a70d57981f2a5f7a4b22be68de3521c14fc1",
 	},
 	{
-		stamp: "16f364fa05523674e4739bf9af69c37bfa927b79f2f53f6e3d2a9e710a4dff25",
-		goldens: "4d2a47297096c74a3cbd251b1e2542cdc3276f49aa78c82c62f098589c8fb1c7",
+		stamp: "83d596c94b8a1d9c0aa865147015f357907f5954e7b38ac59c481d2f591b75dd",
+		goldens: "1d005cd5542f044ca59284e1b3b482d98d72344a2ca9276e42678f1fa8d9ddf4",
 	},
 ]
 

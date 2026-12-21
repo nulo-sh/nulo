@@ -2115,26 +2115,15 @@
 			"sealed": true
 		},
 		{
-			"id": "dappSessions.joined",
+			"id": "dappRegistrations.shares",
 			"stamp": 9,
-			"shape": "dappSessions",
-			"key": "nulo:core:dappSessions@4b1f0e7a9c2d38e5f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3",
-			"sealed": true,
+			"shape": "dappRegistrations",
+			"key": "nulo:core:dappRegistrations@7b2e4c90",
 			"value": {
-				"profileId": "6a1d3f08",
-				"sealed": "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"
-			}
-		},
-		{
-			"id": "dappSessions.noSigner",
-			"stamp": 9,
-			"shape": "dappSessions",
-			"key": "nulo:core:dappSessions@5c2a1f8b0d3e49f6a7b8c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4",
-			"sealed": true,
-			"value": {
-				"profileId": "6a1d3f08",
-				"sealed": "AXhUEBFe7CkSKmG/7M7BiZ9z34bazqOyPleJt6KqHf9PZnZIahonU7oc7MpMAz6a5WEwtETpdxBexd/pXr4I3mMH2YpHR0SR6VWYGLRZfo/nqm5UbwNWDbTVvGfIrTY1RF5eW2zGxiY/kV/sgJx4tEngkJz9v3fqvr2eVvVehYR7kkjn6N0WVrmGjdtCgKy1xJRskMcPu2k/P3FsF+qevxhsLVb+NBLEkTfn6/II7EBiNTVXHFVqKuAKROg82Prua2ZDs9apmXutq9p3ateinValaSDN3Dk7Wo/eqEo4k1bnSkEWCGRNmmrNBo4JzgsCkMSkKObHMeqZqRxGK2KW7mBeAACv173oOLwQq3Eb4b4pTYikT5i6KbCtcXVCawK2Fxc56kcn+97MTLc/h+L05HzgbhiISuxLu7hIo9JStxJehc1tINx9kpIs+H5+z864wIetRr5SOG8BiQSI9/acYA4ba0cf+YJPqRyL9802oq9+4L/9Da15JZ/EMSph67RwHoGTSMIeYC821gGrLk7a3iSIdnyFQxwUQ7fuEdpyLMIo/L6nVbaRnnZ5OMKV5w2sJoQ0Cu5KiRKukX3FaHbzgneX/7gRh0+0pqzOrCeT1+a03Ir9o0pSFFKSLzOdWAQ6ocrv/dGD8sAbRqKjw6Pk5Y6FDzpD0Tx9M82fA55JCnb2dhZoPeO9CxopVFOb0/Qb8P3L7ni6suCrUELYRWw1X/Y1MwcBlywnmu/DkSWIQ4HAjC9FIOXnBzWbYHPpm2obzVM9NN6nWIqTycuiTukv7DQfEdys51Gs2WPJZL3dPe+NDhWH9Z7kLjoHqnzEGnRD12MMygbTCOGNLPK+09w="
-			}
+				"profileId": "7b2e4c90",
+				"sealed": "AYvqrZcTgMshZQUHNPReYysg0qdnEv0cxFpAOgf28nozT+k80vKX7qtPfqUMaioQKFBTocvLOo2Zd9RiKKsqsHurLz1Pw47D94aNnCfzgvXM1jHt1SyczP3GpzVtLfWhqoXUCjcRwV50AS9M0Zwe+w9KQAXTA0N/1DyESHiz"
+			},
+			"sealed": true
 		}
 	]
 }
