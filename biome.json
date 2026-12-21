@@ -17,6 +17,7 @@
 			"!**/*.svg",
 			"!**/apps/extension/src/types",
 			"!**/packages/aztec-runtime/src/account/artifacts",
+			"!**/packages/aztec-runtime/src/pxe/frozen-samples",
 			"!**/apps/extension/src/wallet/storage/stored-shapes/backups"
 		]
 	},

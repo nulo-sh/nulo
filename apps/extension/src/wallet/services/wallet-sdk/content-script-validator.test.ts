@@ -294,15 +294,22 @@ describe("validateContentScriptMessage — a secure message's content", () => {
 
 describe("MAX_SECURE_MESSAGE_CIPHERTEXT_CHARS — every bundled artifact's registration fits", () => {
 	/** Every artifact JSON the wallet bundles; a bump can change which is largest, so all are read. */
+	const frozenSamples = join(resolvePackageRoot("@nulo/aztec-runtime", { from: import.meta.url }), "src/pxe/frozen-samples")
 	const artifactFiles = [
 		["@aztec-labs/noir-contracts.js", "artifacts"],
 		["@aztec-foundation/aztec-standards", "target"],
-	].flatMap(([pkg, dir]) => {
-		const root = join(resolvePackageRoot(pkg, { from: import.meta.url }), dir)
-		return readdirSync(root)
-			.filter((name) => name.endsWith(".json"))
-			.map((name) => join(root, name))
-	})
+	]
+		.map(([pkg, dir]) => join(resolvePackageRoot(pkg, { from: import.meta.url }), dir))
+		.concat(
+			readdirSync(frozenSamples, { withFileTypes: true })
+				.filter((entry) => entry.isDirectory())
+				.map((entry) => join(frozenSamples, entry.name)),
+		)
+		.flatMap((root) =>
+			readdirSync(root)
+				.filter((name) => name.endsWith(".json"))
+				.map((name) => join(root, name)),
+		)
 
 	it("each call validates and the largest is at most half the budget", async () => {
 		const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt"])

@@ -25,11 +25,13 @@ runs:
         echo "Aztec version: $VERSION (from apps/extension)"
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-    - name: Install Node.js 24
+    # Exact: a bare major takes whatever 26.x the runner has cached, which can sit below the
+    # installer manifest's `node:` minimum. The local Docker runner pins the same version.
+    - name: Install Node.js
       if: inputs.skip_cli != 'true'
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version: 24
+        node-version: 26.15.0
 
     # No foundry-rs/foundry-toolchain here: @aztec-labs/ethereum's resolveFoundryBinary prefers the
     # pin's internal-bin (priority 2, which install.sh fills from the pinned Foundry tarball) over
