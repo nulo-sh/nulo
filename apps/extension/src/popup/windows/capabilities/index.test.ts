@@ -873,8 +873,28 @@ describe("capabilities window — permission rows and the answer (real rows)", (
 			expect(w!.find('[data-testid="cap-additive-note"]').exists()).toBe(false)
 		})
 
+		test("held grants that draw no row still read as held: the note and Allow, with no empty fold", async () => {
+			await mountWindow(reRequest([txListed], [{ type: "accounts", canGet: false, canCreateAuthWit: false }]))
+			expect(w!.find('[data-testid="cap-additive-note"]').exists()).toBe(true)
+			expect(identity()).toBe("wants more permissions on Aztec:1")
+			expect(confirmLabel()).toBe("Allow")
+			expect(fold().exists()).toBe(false)
+		})
+
+		test("Details reads the join: a held pattern the request widens lists only what the app will hold", async () => {
+			const transfer = { type: "transaction", scope: [{ contract: TOKEN, function: "transfer" }] }
+			await mountWindow(reRequest([{ type: "transaction", scope: [{ contract: TOKEN, function: "*" }] }], [transfer]))
+			await detailsToggle().trigger("click")
+			const rows = w!.findAll('[data-testid="cap-details-row"]')
+			expect(rows).toHaveLength(1)
+			await rows[0].trigger("click")
+			const fns = w!.find('[data-testid="cap-details-fns"]').text()
+			expect(fns).toContain("Any function")
+			expect(fns).not.toContain("transfer")
+		})
+
 		test("Details lists the contracts the app holds before those the request adds", async () => {
-			const held = `0x${"3a".repeat(32)}`
+			const held = `0x${"2a".repeat(32)}`
 			const escrow = `0x${"2c".repeat(32)}`
 			const bid = { type: "transaction", scope: [{ contract: held, function: "bid" }] }
 			await mountWindow(reRequest([{ type: "contracts", contracts: [escrow], canGetMetadata: true }], [authwitAccounts, bid]))
