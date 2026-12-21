@@ -1,24 +1,22 @@
-import { RegistrationsUsedUpError } from "@nulo/extension-messaging/errors"
+import { RegistrationsUsedUpError, ValidationError } from "@nulo/extension-messaging/errors"
 import { z } from "zod"
 import { isSealedText, type SealedEntityStorage } from "@/wallet/storage/sealed-entity-storage"
 import { Lock } from "@/wallet/utils"
 import { isRecord } from "@nulo/wallet-core/guards"
+import { APP_REGISTRATIONS_PER_CHAIN, DAPP_REGISTRATIONS_PER_CHAIN, REGISTRATION_LIMITS, type RegistrationUse } from "./spec"
 
-export const APP_REGISTRATIONS_PER_CHAIN = 32
-
-/**
- * The most registrations all apps together may make on a profile's chain: each may add a tagging
- * secret the chain's PXE derives on every sync. A policy figure, twice the senders a backup carries
- * per network, not a measured threshold.
- */
-export const DAPP_REGISTRATIONS_PER_CHAIN = 128
+export { APP_REGISTRATIONS_PER_CHAIN, DAPP_REGISTRATIONS_PER_CHAIN }
 
 /** Per origin, the canonical addresses an app spent a count on. */
 type AppLists = Record<string, string[]>
 
 /** Chain id → the registrations all apps made on it, each app's, keyed by origin, the addresses each
- *  app registered with their own secret key, and the senders each app registered. */
-export type RegistrationCounts = Record<string, { total: number; apps: Record<string, number>; keyed?: AppLists; senders?: AppLists }>
+ *  app registered with their own secret key, the senders each app registered, and the limit the
+ *  person gave each app that is not the standard one. */
+export type RegistrationCounts = Record<
+	string,
+	{ total: number; apps: Record<string, number>; keyed?: AppLists; senders?: AppLists; shares?: Record<string, number> }
+>
 
 /** What a counted registration records: a keyed contract's address is send authority (a send may name
  *  it) and its count never comes back; a sender's count comes back when the person removes it. */
@@ -31,10 +29,12 @@ const ChainCountsSchema = z.object({
 	apps: z.record(z.string(), count),
 	keyed: appLists.optional(),
 	senders: appLists.optional(),
+	shares: z.record(z.string(), count).optional(),
 })
 export const RegistrationCountsSchema = z.record(z.string(), ChainCountsSchema)
 
-const LISTS = ["keyed", "senders"] as const
+/** The fields that postdate this root's seal. */
+const POST_SEAL = ["keyed", "senders", "shares"] as const
 
 /** The stored counts; a chain's entry that does not parse reads as none. */
 export function decodeRegistrationCounts(stored: unknown): RegistrationCounts {
@@ -52,22 +52,50 @@ function listOf(chain: RegistrationCounts[string] | undefined, list: ListedRegis
 	return lists !== undefined && Object.hasOwn(lists, origin) ? lists[origin] : []
 }
 
-/** Both lists postdate this root's seal, so a plaintext row holding one was planted by a storage
- *  writer: its counts read, its lists never do and are never sealed. */
-function plaintextHoldsLists(raw: string | undefined): boolean {
-	if (raw === undefined || isSealedText(raw)) return false
+/** The lists and limits postdate this root's seal, so a plaintext row holding one was planted by a
+ *  storage writer: its counts read, its lists and limits never do and are never sealed. */
+function plaintextHoldsPostSeal(raw: string): boolean {
+	if (isSealedText(raw)) return false
 	try {
 		const parsed: unknown = JSON.parse(raw)
 		return (
-			isRecord(parsed) && Object.values(parsed).some((chain) => isRecord(chain) && LISTS.some((list) => Object.hasOwn(chain, list)))
+			isRecord(parsed) &&
+			Object.values(parsed).some((chain) => isRecord(chain) && POST_SEAL.some((field) => Object.hasOwn(chain, field)))
 		)
 	} catch {
 		return false
 	}
 }
 
-function withoutLists(counts: RegistrationCounts): RegistrationCounts {
-	return Object.fromEntries(Object.entries(counts).map(([chainId, { keyed: _keyed, senders: _senders, ...chain }]) => [chainId, chain]))
+function withoutPostSeal(counts: RegistrationCounts): RegistrationCounts {
+	return Object.fromEntries(
+		Object.entries(counts).map(([chainId, { keyed: _keyed, senders: _senders, shares: _shares, ...chain }]) => [chainId, chain]),
+	)
+}
+
+/** The most `origin` may use on the chain: the standard unless the person gave it more, never
+ *  below the standard nor past the chain's total, whatever the row holds. */
+function limitOf(chain: RegistrationCounts[string] | undefined, origin: string): number {
+	const shares = chain?.shares
+	if (shares === undefined || !Object.hasOwn(shares, origin)) return APP_REGISTRATIONS_PER_CHAIN
+	return Math.min(Math.max(shares[origin], APP_REGISTRATIONS_PER_CHAIN), DAPP_REGISTRATIONS_PER_CHAIN)
+}
+
+function useOf(chain: RegistrationCounts[string] | undefined, origin: string): RegistrationUse {
+	return {
+		used: chain !== undefined && Object.hasOwn(chain.apps, origin) ? chain.apps[origin] : 0,
+		limit: limitOf(chain, origin),
+		networkUsed: chain?.total ?? 0,
+		networkTotal: DAPP_REGISTRATIONS_PER_CHAIN,
+	}
+}
+
+/** `chain` with `origin`'s limit set; the standard one is stored as no entry. */
+function withShare(chain: RegistrationCounts[string], origin: string, limit: number): RegistrationCounts[string] {
+	const { shares: before, ...rest } = chain
+	const { [origin]: _replaced, ...others } = before ?? {}
+	const shares = limit === APP_REGISTRATIONS_PER_CHAIN ? others : { ...others, [origin]: limit }
+	return { ...rest, ...(Object.keys(shares).length ? { shares } : {}) }
 }
 
 /** `chain` with `address` off every app's sender list and each such app's count back. Every count
@@ -102,19 +130,18 @@ export class RegistrationAllowance {
 	/** `rows` is the sealed counts root, one row per profile at the profile's id. */
 	public constructor(private readonly rows: SealedEntityStorage<unknown>) {}
 
-	/** Seals the profile's plaintext counts under the lock every writer holds; a planted list stays
-	 *  plaintext until the next write drops it. */
-	public async sealLegacy(profileId: string): Promise<number> {
-		const planted = plaintextHoldsLists(await this.rows.rawValue(profileId))
+	/** Seals the profile's plaintext counts under the lock every writer holds; a planted list or limit
+	 *  stays plaintext until the next write drops it. The skip judges the very text being sealed. */
+	public sealLegacy(profileId: string): Promise<number> {
 		return this.rows.sealLegacy(
 			profileId,
 			(fn) => this.lock.withLock(fn),
-			(id) => planted && id === profileId,
+			(_id, text) => plaintextHoldsPostSeal(text),
 		)
 	}
 
 	/** Spends one of `origin`'s registrations on the chain, or refuses, writing nothing, once the app's
-	 *  share or the chain's total is used up. `listed`, a canonical address, joins the app's list of
+	 *  limit or the chain's total is used up. `listed`, a canonical address, joins the app's list of
 	 *  its kind in the same write, and one already on it spends nothing. `assertLive` runs under the
 	 *  lock `purgeProfile` takes, so a call it refuses cannot write after the purge. */
 	public admit(
@@ -131,7 +158,7 @@ export class RegistrationAllowance {
 			const list = listed === undefined ? [] : listOf(chain, listed.kind, origin)
 			if (listed !== undefined && list.includes(listed.address)) return
 			const used = Object.hasOwn(chain.apps, origin) ? chain.apps[origin] : 0
-			if (used >= APP_REGISTRATIONS_PER_CHAIN || chain.total >= DAPP_REGISTRATIONS_PER_CHAIN) {
+			if (used >= limitOf(chain, origin) || chain.total >= DAPP_REGISTRATIONS_PER_CHAIN) {
 				throw new RegistrationsUsedUpError()
 			}
 			const joined = listed === undefined ? {} : { [listed.kind]: { ...chain[listed.kind], [origin]: [...list, listed.address] } }
@@ -153,6 +180,32 @@ export class RegistrationAllowance {
 			const returned = chain && returningSender(chain, address)
 			if (returned) await this.rows.set(profileId, { ...counts, [String(chainId)]: returned })
 		})
+	}
+
+	/** Sets the most `origin` may use on the profile's chain to one of `REGISTRATION_LIMITS`, the
+	 *  person's choice; a lower one stops new registrations once the app reaches it and removes none.
+	 *  `assertLive` runs under the lock, as in `admit`. */
+	public async setShare(
+		profileId: string,
+		chainId: number,
+		origin: string,
+		limit: number,
+		assertLive: () => void | Promise<void> = () => {},
+	): Promise<RegistrationUse> {
+		if (!REGISTRATION_LIMITS.includes(limit)) throw new ValidationError(`An app's limit is one of ${REGISTRATION_LIMITS.join(", ")}`)
+		return this.lock.withLock(async () => {
+			await assertLive()
+			const counts = await this.read(profileId)
+			const before = counts[String(chainId)]
+			const chain = withShare(before ?? { total: 0, apps: {} }, origin, limit)
+			if (before !== undefined || chain.shares !== undefined) await this.rows.set(profileId, { ...counts, [String(chainId)]: chain })
+			return useOf(chain, origin)
+		})
+	}
+
+	/** `origin`'s registrations on the profile's chain, its limit and all apps' use there. */
+	public async useOf(profileId: string, chainId: number, origin: string): Promise<RegistrationUse> {
+		return useOf((await this.read(profileId))[String(chainId)], origin)
 	}
 
 	/** The addresses `origin` registered with their own secret key on the profile's chain. */
@@ -178,6 +231,6 @@ export class RegistrationAllowance {
 	private async read(profileId: string): Promise<RegistrationCounts> {
 		const stored = await this.rows.readStorageId(profileId)
 		const counts = decodeRegistrationCounts(stored?.row)
-		return stored?.located.sealed ? counts : withoutLists(counts)
+		return stored?.located.sealed ? counts : withoutPostSeal(counts)
 	}
 }

@@ -192,7 +192,10 @@ itself must name the function its selector runs.
 
 `registerSender`, and `registerContract` with a secret key, add a sender or an
 account to the chain's PXE. Each app may make 32 of them on a profile's chain,
-and all apps together 128. Each admitted call counts, except an address the
+and all apps together 128. The person, and only the person, may raise one app's
+limit to 64, 96 or 128 from that app's page in Settings; no dApp call,
+capability or message changes it, and a raised limit reserves none of the 128.
+Each admitted call counts, except an address the
 same app already registered the same way: a repeat is free, even once the
 count is used up. An address another app or the person added still counts for
 this app. Once either count is used up, every call that would count answers

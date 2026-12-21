@@ -185,6 +185,19 @@ describe("SealedEntityStorage", () => {
 			expect(await raw(area)).toEqual(stored)
 		})
 
+		test("the skip judges the exact text each commit seals; a skipped row stays plaintext", async () => {
+			await legacy(area, contact("c-1", "p"))
+			await legacy(area, contact("c-2", "p", "skip me"))
+			const skip = vi.fn((_id: string, text: string) => text.includes("skip me"))
+
+			expect(await store().sealLegacy("p", unlocked, skip)).toBe(1)
+			expect(skip.mock.calls).toEqual([
+				["c-1", JSON.stringify(contact("c-1", "p"))],
+				["c-2", JSON.stringify(contact("c-2", "p", "skip me"))],
+			])
+			expect((await raw(area))[`${ROOT}@c-2`]).toBe(JSON.stringify(contact("c-2", "p", "skip me")))
+		})
+
 		test("a row changed after the scan is left for the next pass", async () => {
 			await legacy(area, contact("c-1", "p"))
 			const newer = contact("c-1", "p", "renamed")

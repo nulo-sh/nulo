@@ -633,3 +633,5 @@ Closed plans, one line each: `- [plan-name](plan-name/plan.md) — status — on
 - [extra-scopes-1](extra-scopes-1/plan.md) — completed — a send may name a contract its own app registered with a key, when the grant lists it (#2055)
 - [update-from-1.4.0](update-from-1.4.0/plan.md) — completed — the update scenarios run from v1.4.0: its pins, traits equal to v1.3.0's with no new trait or driver change, and its Chrome recording; the live scenario and the replay green on both browsers (closes #2080)
 - [reg-refusal-1](reg-refusal-1/plan.md) — completed — a repeat sender spends no registration, a removed one returns its count, and running out answers -32005 (#2085)
+- [reg-share-1](reg-share-1/plan.md) — completed — a person raises one app's registration limit from its Connected apps page, the 128 total kept (#2094)
+- [deps-vite-semver-1](deps-vite-semver-1/plan.md) — completed — vite 8.2.6 and semver 7.8.6 by lockfile-only moves (rolldown 1.2.19 with them), past the two advisories that failed the audit gate; the same-engine bar green with an inventory compare at fixed seeds
