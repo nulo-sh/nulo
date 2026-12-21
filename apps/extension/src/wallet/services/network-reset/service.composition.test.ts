@@ -154,6 +154,7 @@ async function harness(hold?: Hold, opts: { balances?: "real" } = {}) {
 			onListChanged: new EventHandler(),
 			onListedStatesChanged: new EventHandler(),
 			awaitedEntries: () => [],
+			listedPushed: async () => {},
 		}),
 	)
 	services.add(new TokenService(logger(), api, { pxeClientFactory: () => shallow.client, seederOverrides: { getSeeds: async () => [] } }))

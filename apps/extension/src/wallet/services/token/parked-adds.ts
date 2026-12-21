@@ -71,7 +71,7 @@ export class ParkedAdds {
 		})
 	}
 
-	/** The person's remove: a row the finisher already claimed is no longer theirs to take back. */
+	/** The person's remove: a waiting or refused row, never one the finisher is finishing. */
 	public async remove(profileId: string, opId: string): Promise<boolean> {
 		const op = await this.deps.journal.getOperation(opId)
 		if (!op || op.profileId !== profileId) return false
@@ -93,6 +93,7 @@ export class ParkedAdds {
 	}
 
 	private async finishPass(fence: ExecutionFence): Promise<void> {
+		if (!this.deps.isLive(fence)) return
 		for (const op of await this.parked(fence.profileId)) {
 			if (op.progress.stage !== "awaiting_contract") continue
 			if ((await this.deps.listedState(op.progress.classId)) !== "verified") continue

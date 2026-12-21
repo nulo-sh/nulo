@@ -197,7 +197,7 @@ export type SeedStatusSnapshot = { scope: SeedScope | undefined; entries: SeedSt
 
 export type ParkOutcome = "parked" | "ready"
 
-/** The error kinds of a parked add its class's file cannot finish, read by the popup's failure sentence. */
+/** The error kinds of a parked add its class's file cannot finish: the row they mark stays the person's. */
 export const PARKED_REFUSAL = { unsupported: "contract_unsupported", unrunnable: "contract_unrunnable" } as const
 export type ParkedRefusalKind = (typeof PARKED_REFUSAL)[keyof typeof PARKED_REFUSAL]
 

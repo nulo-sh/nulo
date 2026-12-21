@@ -133,7 +133,7 @@ onBeforeUnmount(() => {
 				data-testid="parked-add-setting"
 			>
 				<template v-if="row.state !== 'waiting'" #description>
-					<span :id="`parked-reason-${row.op.id}`" class="color--txt-danger" data-testid="parked-add-reason">{{ parkedRowReason(row.state) }}</span>
+					<span :id="`parked-reason-${row.op.id}`" role="alert" class="color--txt-danger" data-testid="parked-add-reason">{{ parkedRowReason(row.state) }}</span>
 				</template>
 				<template #right>
 					<Flex align="center" gap="8">
