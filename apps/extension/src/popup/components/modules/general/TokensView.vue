@@ -223,13 +223,12 @@ async function fetchTokenImports() {
 let isUnmounted = false
 
 const tokenService = new TokenServiceClient()
-/** The person's adds waiting on their contract's file: above every other row, and counted. */
+/** The person's adds waiting on their contract's file: above every other row, outside the count. */
 const parked = useParkedAdds({
 	client: tokenService,
 	records: () => visibleTokenImports.value,
 	scope: () => ({ accountAddress: appStore.account?.address, profileId: appStore.profile?.id, networkId: appStore.network?.id }),
 })
-const holdingsCount = computed(() => homeLayout.value.slots.length + parked.rows.value.length || null)
 async function retryImport(op) {
 	if (importRetries.value.get(op.id) === "running") return
 	importRetries.value.set(op.id, "running")
@@ -336,7 +335,7 @@ onBeforeUnmount(() => {
 	<Flex direction="column" gap="12" :class="$style.wrapper">
 		<Flex align="end" justify="between" :class="$style.section_header">
 			<Flex align="center" gap="8">
-				<SectionLabel label="Holdings" :count="holdingsCount" countTestid="tokens-count" data-testid="holdings-section-label" />
+				<SectionLabel label="Holdings" :count="homeLayout.slots.length || null" countTestid="tokens-count" data-testid="holdings-section-label" />
 				<!-- The ONE refresh-activity signal for the whole list (per-row indication is deliberately
 				     silent — batch refreshes would animate every row). Same vocabulary as the gas card's
 				     activity dot: grey pulse = a shown value being re-verified. -->

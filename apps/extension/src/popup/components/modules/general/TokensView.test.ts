@@ -1352,7 +1352,7 @@ describe("TokensView — the person's adds waiting on their contract", () => {
 	})
 	const pendingRows = () => (wrapper as ReturnType<typeof mount>).findAllComponents({ name: "PendingAddRow" })
 
-	test("shows above the list, counted, never as an import row, and follows its file's state", async () => {
+	test("shows above the list, outside the count, never as an import row, and follows its file's state", async () => {
 		H.getOperations.mockResolvedValue([parkedOp()])
 		H.getListedClassStates.mockResolvedValue({ [CLASS]: "pending" })
 		wrapper = mount(TokensView, { shallow: true, global: { stubs: { SectionLabel: false } } })
@@ -1360,7 +1360,7 @@ describe("TokensView — the person's adds waiting on their contract", () => {
 
 		expect(pendingRows().map((row) => row.props("state"))).toEqual(["waiting"])
 		expect(wrapper.findAllComponents({ name: "TokenImportRow" })).toHaveLength(0)
-		expect(wrapper.get('[data-testid="tokens-count"]').text()).toBe("2")
+		expect(wrapper.get('[data-testid="tokens-count"]').text()).toBe("1")
 		expect(H.getListedClassStates).toHaveBeenLastCalledWith([CLASS])
 
 		H.getListedClassStates.mockResolvedValue({ [CLASS]: "failed" })
