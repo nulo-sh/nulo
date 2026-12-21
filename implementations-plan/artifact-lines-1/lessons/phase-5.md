@@ -66,10 +66,11 @@ under B), 06 A, 07 B (D31, D32).
   changing. Not the unlock hook: `unlock-conversions.scan.test.ts` refuses a new callee there, and
   `onActiveProfileChanged` fires at the same moment.
 - **Decided where the picks are silent**: a dApp's add keeps today's refusal; a pending row whose class
-  turns unlisted reads "Nulo doesn't support this token's contract version yet." with REMOVE; Settings →
-  Tokens shows the failed and newer reasons with × only; Home's total waits on a listed row still
-  downloading (06 A) but not on a pending add; an add whose finished interface is incomplete fails its
-  row with the existing sentence.
+  turns unlisted, or whose verified file the finish refuses, reads "Nulo doesn't support this token's
+  contract version yet." (or the newer-version text) with REMOVE, and stays until removed; Settings →
+  Tokens offers what the row offers elsewhere (RETRY and ×, or REMOVE alone); Home's total waits on a
+  listed row still downloading (06 A) but not on a pending add; an add whose finished interface is
+  incomplete fails its row with the existing sentence.
 - **Traps**: a fake journal record without `terminalAt: null` is filtered out of Home as finished; the
   type-roles inventory is a generated file read by the sweep, so a new identifier site needs both the
   entry and a smoke observation (`expectParkedAdd`), and at 240 px the address must not wrap.
@@ -79,3 +80,28 @@ under B), 06 A, 07 B (D31, D32).
   toast caught mid-animation were the capture's. After the fix the 13 scenes match.
 - **Local network e2e**: not run. The host's pinned Aztec 6.0.0 install is missing; the network lanes
   in CI are the proof.
+
+## Phase 5b review (`083b30da1`, `719e96371`, `b78ebd407`, `800ed952f`)
+
+- **Round 1**: Codex reject, Gemini reject, converging on most findings. A parked add finished
+  without its class pinned, so an address naming another class later finished under that class; a
+  refusal at the finish left the row "downloading" for good; `awaiting_contract → failed` wrote a
+  `from` the codec refuses, so the row would vanish on read; two presses at once kept two rows; a
+  worker that started after a file verified, or a host that verified before, announced nothing; the
+  host's new set announced no class it added or dropped, and reads did not wait for the push; a
+  listed row came back for a token held or deleted; the three surfaces never re-read the journal
+  on a profile switch; Settings lacked the pick's RETRY and REMOVE; the composition tests ran on a
+  recording journal. All fixed in `083b30da1`, each test checked to fail with its fix reverted.
+  `GEMINI: answered (neon high rev=cce3dbc in=390532 out=39581 cached=4107480 tools=55 5m33s)`
+- **Round 2**: Codex conditional. A refused add left Holdings and Settings at once, and Home after
+  30 s, against "says so with REMOVE only": fixed in `b78ebd407` (the row stays, read by its error
+  kind, until the person removes it). Declined: a lock landing inside the claim's one storage write
+  fails the add as a lock does any add today, and adding again finishes at once; resuming a claimed
+  add needs a new recovery policy, the owner's call under Proportion. Codex agreed in round 3.
+  Gemini's first answer stopped at its per-call token limit
+  (`GEMINI: unavailable (limit in=70956 out=12494 cached=2616206)`), and was re-run at 4,000,000.
+- **Round 3**: Codex approve; Gemini approve with three nits, applied in `800ed952f`.
+  `GEMINI: answered (neon high rev=b78ebd4 in=39614 out=5260 cached=944759 tools=4 0m45s)`
+- **A test-only trap**: the park's own pass is a `void` call that can read a class state after the
+  test changed it, so a test of a later trigger passed with the trigger removed; it now waits for
+  that pass (`vi.spyOn(parkedAdds, "finishReady")`) before the file verifies.
