@@ -1,7 +1,7 @@
 ---
 plan: artifact-lines-1
 tier: deep
-status: Revision 3 is the plan of record (owner's signature, 2026-12-18). Arcs 1-2 on dev (#2067, #2070). Open: O14 (the loading design), O15 (confirm O3). Arcs 3 and 4 may start, Arc 4 merging with Arc 5; Phase 5a builds on Arc 4; Phase 5b returns pictures and ships nothing before the owner has seen them; Arc 6 waits on O15
+status: Revision 3 is the plan of record (owner's signature, 2026-12-18). Arcs 1-2 on dev (#2067, #2070). Arcs 3-5 built as one stack, Arc 4 merging with Arc 5. O14 and O15 answered on page 220 (2026-12-18 16:41Z): Phase 5b builds direction B (D31); Arc 6 does not run (D32)
 base: dev @ d43142b30 (facts re-read at dev 9e0609210; Arcs 1-2 built on dev 0b37c28e8; revision 3 at dev e18514c70; the answers of 2026-12-18 recorded at dev 7f5d8a937)
 trunk: dev
 driver: claude-code
@@ -59,6 +59,9 @@ downloads every listed contract it can run (2026-12-15); the first answer, "Only
   sample fee payer is not (the PrivateFPC is, frozen by #2067, and the Testnet sponsor, the question at the
   bump); **O15** asks him to confirm the pick before Arc 6 starts, since its copies enter the history
   for good.
+- **O14 and O15, the owner** (page 220, signed 2026-12-18 16:41Z, no notes): the loading design is
+  direction B, a pending row at once, kept in the journal (D31); the samples follow each Aztec release
+  after all, so Arc 6 does not run (D32).
 - **Revision 3 is the plan of record** (D30): Arcs 3 to 5 build as written here.
 
 ## Summary
@@ -75,8 +78,8 @@ or a deployed instance commits to. Six arcs; Arc 6 is independent of Arcs 3–5:
 4. **Arc 4 — the download path.** Every wallet fetches, verifies and keeps every listed class it can run,
    one copy per device; listed tokens of it seed on their own; store declarations and the Privacy Policy
    change in the same release.
-5. **Arc 5 — screens** (D27): the signed texts and Send's note (5a); the loading design, O14 (5b).
-6. **Arc 6 — the sample contracts frozen** (O3 B, once O15 confirms it): today's three vendored
+5. **Arc 5 — screens** (D27): the signed texts and Send's note (5a); the loading design, O14 B (5b, D31).
+6. **Arc 6 — withdrawn** (D32; it was O3 B, the sample contracts frozen): today's three vendored
    byte-exact and pinned; each later line's beside them.
 
 Size: about 860 lines against the deep target of 600. The excess is § g's signed sentences, § Security R3
@@ -382,8 +385,8 @@ Their phases, gates and measurements: `lessons/phase-1.md`, `lessons/phase-2.md`
 ### Order
 
 Revision 3 is the plan of record (D30). **Start now:** Arc 3 and Arc 4. **After Arc 4:** Phase 5a.
-**Waits on the owner:** Phase 5b, the loading design (O14): its options are built and shown to him, and
-none of it merges before his pick; Arc 6, until O15 confirms O3. Arc 4 merges together with Arc 5
+**Picked by the owner:** Phase 5b, the loading design, direction B (O14, D31); Arc 6 withdrawn (O15,
+D32). Arc 4 merges together with Arc 5
 (Delivery), so no released wallet downloads a class without the screens he picked: no person meets the
 refusal he declined for a downloading contract, or rows that appear late.
 
@@ -504,7 +507,7 @@ today a pure check of the compiled-in set) takes that per-store set; (h) 7 build
 - Gate: G, B; the smoke specs that reach the add-token and Send surfaces (`git grep` their testids under
   `apps/extension/tests/e2e`).
 
-**Phase 5b — the loading design (O14, open).** Adding a token whose contract file is still downloading
+**Phase 5b — the loading design (O14 B, D31).** Adding a token whose contract file is still downloading
 (h 1) and a new class's row shown at once (h 6). The phase builds options in the real screens, light and
 dark, and returns pictures; the owner picks; nothing of it merges before. Home already draws a pending row
 from the list's entry for every default not yet seeded (`home-slots.ts:87-91`); Holdings reads no seed
@@ -518,12 +521,21 @@ listed token's row shown at once is drawn from the signed list's entry (name, sy
 needs for a person's pending add (h 1) goes to the owner with the pictures; the design adds no request
 beyond those § g's signed sentences describe; focus and keyboard follow CLAUDE.md § Keyboard & focus
 order (the accessibility delegation).
-- UI impact: (h) 1 and 6, as the owner picks from the pictures.
-- Gate: as 5a, plus the smoke specs of Home and Holdings.
+- UI impact: (h) 1 and 6, as the owner picked from the pictures (page 220, D31): a person's add whose
+  file is in flight shows at once as a pending row with the address entered and "Downloading its
+  contract…", balance loading, first in Holdings, at the top of Home and in Settings → Tokens; a failed
+  download says the picked text with RETRY and ×; a contract this version cannot run says so with
+  REMOVE; the toast "Token added. Its contract is still downloading."; a listed token whose download
+  failed says the picked text with RETRY; Home's total waits for a listed row's file (06 A).
+- Built: the add is kept as a journal row of a new stage, `awaiting_contract` (sealed, in no backup,
+  removed by a network reset or deletion and a profile deletion; additive stamp 10), finished by the
+  token service once its class verifies, claimed by stage so a removal and a finish cannot both win.
+- Gate: as 5a, plus the smoke specs of Home and Holdings and the network `listed-class` spec.
 
-### Arc 6 — the sample contracts frozen (O3 B, D28–D29)
+### Arc 6 — the sample contracts frozen (O3 B, D28–D29): withdrawn (D32)
 
-Independent of Arcs 3–5; one PR off `dev`; starts once O15 confirms O3. The catalog reads `noir-contracts.js`'s Token, NFT
+Not run: the owner picked page 220's item 7 B, the samples follow each release. Kept as the record of
+what O3 B would have built. Independent of Arcs 3–5; one PR off `dev`; would have started once O15 confirmed O3. The catalog reads `noir-contracts.js`'s Token, NFT
 and FPC today (`pxe/artifact-catalog.ts`), so a bump replaces all three classes (6.0.0 → 6.1.0 moves each,
 `recon.md`). The SponsoredFPC is not one of the three: it stays the decision at the bump.
 - **Where they live (D29).** Byte-exact copies of the 6.0.0 package's `artifacts/token_contract-Token.json`,
@@ -748,8 +760,7 @@ latest 6.1.0 (2026-11-24); `aztec-standards` latest 6.0.0; revision 3's code fac
 - I8. The descriptors match a later standards Token; Arc 3's repository test refuses a class they do not.
 - I9. Verifying a 16 MiB file blocks the PXE host under 1 s at a stretch; Phase 4.1 gates on it.
 
-**Asks:** `OWNER-ASKS.md`: O14 (the loading design) and O15 (confirming O3) open. O1–O3, O5, O7–O13 and
-the sentences (g) answered; O4, O6 withdrawn.
+**Asks:** `OWNER-ASKS.md`: O1–O3, O5, O7–O15 and the sentences (g) answered; O4, O6 withdrawn.
 
 ## Decision ledger
 
@@ -773,11 +784,13 @@ the sentences (g) answered; O4, O6 withdrawn.
 | D25 | **O13 A, the owner** (chat, 2026-12-18): at most 8 classes of at most 16 MiB each, compiled in | owner | B, 4 × 8 MiB (the recommendation); C, B plus a 7-day wait | "A: 8 versions, 16 MiB each" |
 | D26 | **The public texts, the owner** (2026-12-18): Chrome's declaration stays "No" with the justification of § g; the fifteen sentences of § g as shown on page 218; the Privacy Policy 1.3.2 → 1.4, material | owner (chat; page 218, item 6, signed, after page 217's item 8 did not draw them) | "Yes"; a patch, 1.3.3 | "No, with full disclosure (Recommended)"; "Minor, 1.3.2 to 1.4 (Recommended)"; the sentences approved by his signature |
 | D27 | **The screens, the owner** (page 217, items 1–7, 2026-12-18): (h) 1 waits with a loading state, its design open (O14); (h) 2 A; (h) 3 A; (h) 4, O2, B; (h) 5 A, the note dropped; (h) 6 B, rows at once; (h) 7 A, nothing | owner | the three refusal texts for (h) 1; (h) 6's A (the recommendation) and C; the other options shown | his note on item 1: "Why not put a loading while it downloads? I feel the UX can be much better here, we can take care of the user in a much better way." |
-| D28 | **O3 B, the owner** (page 217, item 9, 2026-12-18): freeze today's three sample contracts and keep each later release's beside them | owner | A, follow each release (the recommendation); C, drop them | "This has a reason: The fee payer contract was deployed @ 6.0.0 and has not been updated, tokens for now I think will be mostly 6.0.0, etc." |
+| D28 | **Reversed by the owner** (page 220, item 7 B, D32). **O3 B, the owner** (page 217, item 9, 2026-12-18): freeze today's three sample contracts and keep each later release's beside them | owner | A, follow each release (the recommendation); C, drop them | "This has a reason: The fee payer contract was deployed @ 6.0.0 and has not been updated, tokens for now I think will be mostly 6.0.0, etc." |
 | D29 | The frozen samples are byte-exact copies in `packages/aztec-runtime/src/pxe/frozen-samples/<version>/`, pinned like the account artifact | this record of the answers | holding `noir-contracts.js` at 6.0.0, or a second install under an alias; stripped copies | the package depends on `aztec.js` exactly, so holding it brings a second Aztec generation the single-generation gate refuses; byte-exact keeps the digest checkable against npm (D13's reason) |
 | D30 | **Revision 3 is the plan of record, the owner** (page 217, item 10, signed 2026-12-18 14:40Z): Arcs 3 to 5 build as written, with D25–D28 | owner | — | his signature |
+| D31 | **O14, the owner** (page 220, items 1–6, signed 2026-12-18 16:41Z, no notes): 01 B, a pending row at once; 02 A, kept as a sealed journal row; 03 A and 04 A, the texts; 05 A, moot under B; 06 A, Home's total waits | owner | 01 A (the add waits in place) and C (a failed row disappears); 02's other stores; 06 B (the total leaves the row out) | the owner's signature on page 220 |
+| D32 | **O15, the owner** (page 220, item 7 B, same signature): the three sample contracts follow each Aztec release; Arc 6 and D29 withdrawn, D28 reversed | owner | 07 A (keep the freeze); C (freeze and keep the 6.0.0 Testnet sponsor) | "Let the samples follow each Aztec release after all. Nothing enters the repository's history." |
 
-Awaiting the owner: O14, the loading design (Phase 5b); O15, confirming O3 before Arc 6.
+Nothing on this plan awaits the owner.
 
 ## Audit verdicts
 
@@ -838,10 +851,9 @@ Each becomes a closed `known-limit` issue at close-out:
 ## Delivery
 
 Arcs 1–2 shipped as one stack (#2067, #2070). Arcs 3–5 become a second stack (`-list` → `-wallet` →
-`-screens`); Arc 6 is one PR off `dev` (`-samples`), after O15. The first release that can download a listed class
-carries Phase 4.3 and Arc 5, both phases: the `-wallet` and `-screens` layers merge together, once the
-owner has picked from Phase 5b's pictures, so no released wallet downloads a class without the screens
-he picked.
+`-screens` → `-loading`, the last Phase 5b); Arc 6 is withdrawn (D32). The first release that can download a listed class
+carries Phase 4.3 and Arc 5, both phases: the `-wallet`, `-screens` and `-loading` layers merge together,
+so no released wallet downloads a class without the screens he picked.
 
 ## Post-implementation
 
@@ -853,9 +865,9 @@ characters. Teardown: `agent-worktree done artifact-lines-1 --merged`.
 ## Seeds
 
 ```
-/goal Arcs 3 and 4 and Phase 5a, and Arc 6 if O15 confirms O3, of implementations-plan/artifact-lines-1/plan.md (revision 3, the plan of record) are marked ✓, each phase backed by its gate reported passing in the transcript; LESSONS_FILE=implementations-plan/artifact-lines-1/lessons/phase-N.md printed per phase; Phase 4.3 carries the sentences the owner signed, word for word; Phase 5b's options are built and their pictures returned, nothing of it merged before the owner's pick (O14); the Codex and Gemini loop converged per arc; the gh stack exists; bun run test:all and bun run lint exit 0.
+/goal Arcs 3 and 4 and Phases 5a and 5b of implementations-plan/artifact-lines-1/plan.md (revision 3, the plan of record) are marked ✓, each phase backed by its gate reported passing in the transcript; LESSONS_FILE=implementations-plan/artifact-lines-1/lessons/phase-N.md printed per phase; Phase 4.3 carries the sentences the owner signed, word for word; Phase 5b is built from the owner's page 220 picks (D31) and matches the picked frames; the Codex and Gemini loop converged per arc; the gh stack exists; bun run test:all and bun run lint exit 0.
 ```
 
 ```
-/loop 15m Drive Arcs 3 and 4 and Phase 5a (Arc 6 only once O15 confirms O3) of implementations-plan/artifact-lines-1 per its plan.md (revision 3, the plan of record) and implementations-plan/README.md § Post-implementation standard at d43142b30. Never idle; decide with Codex; stop at every owner ask in OWNER-ASKS.md; build Phase 5b's options and return pictures, merging none before the owner picks (O14); never change a store or policy sentence the owner has not signed; if Phase 4.1's 16 MiB round trip fails, stop and report the figures.
+/loop 15m Drive Arcs 3 and 4 and Phases 5a and 5b of implementations-plan/artifact-lines-1 per its plan.md (revision 3, the plan of record) and implementations-plan/README.md § Post-implementation standard at d43142b30. Never idle; decide with Codex; stop at every owner ask in OWNER-ASKS.md; build Phase 5b from the owner's page 220 picks (D31), matching the picked frames; never change a store or policy sentence the owner has not signed; if Phase 4.1's 16 MiB round trip fails, stop and report the figures.
 ```

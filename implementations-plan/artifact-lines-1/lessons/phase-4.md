@@ -194,3 +194,22 @@ is added. The stripped artifact's round trip is bounded by the transport measure
 - **Gates on the synced tip**: G (lint, `typecheck:all`, `test:all`); stored-shape tests 73 of 73;
   network `listed-class`, `contracts-register`, `data-registerSender` on Chrome, where #2085's
   registration path meets this arc's PXE registration: 3 of 3.
+
+## The Gemini pass over the whole arc (2026-12-21; `e5b072901`, `0a7bfd46a`, `2b773784c`)
+
+Rounds 2 and 3 had converged on Codex alone (Gemini out of quota), so Gemini read the whole arc once,
+and Codex verified each fix by resuming its arc 4 session.
+
+- **Round 1**: Gemini reject. A cold host read every class as unlisted until its first class set
+  arrived, so in that window a supplied artifact for a listed class could be stored, and a stored copy
+  read back; a failed download got the cacheable `non-standard` verdict; with no list held a verified
+  report was dropped. Fixed in `e5b072901`: reads and registrations wait for the first set outside the
+  locks and refuse without one, a failed download is `unresolved`, the report is thrown back to retry.
+  `GEMINI: answered (neon high in=240802 out=45942)`. Codex on the fix: reject, the worker still
+  answered an unread list or record as "no class listed".
+- **Round 2**: Gemini conditional (two 45 s waits that did not share a budget). Fixed in `0a7bfd46a`:
+  the worker refuses while the list or the record is unread and retries the read; one 10 s budget
+  covers the set and the file. Codex: reject, `storedRead` was set before the stored list was verified.
+- **Round 3**: Gemini conditional, the same window. Fixed in `2b773784c`: read means verified and
+  adopted, at boot, in the retried read and in a refresh.
+- **Round 4**: Gemini approve; Codex approve.

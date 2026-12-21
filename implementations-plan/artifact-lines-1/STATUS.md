@@ -30,3 +30,5 @@
 - 2026-12-18T21:24:30Z arc 5: phase 5a committed (owner's three refusal texts, Send's note for signed listed classes); gates G, B, Storybook and smoke send/token-list/rows on Chrome green; arc 5 review next
 - 2026-12-18T22:00:51Z arc 5: review converged (round 3: codex approve, gemini approve); fixes 42ee740c4, e02327428; gate G green; smoke send/token-list and listed-class e2e on Chrome green
 - 2026-12-21T13:24:30Z stack synced onto dev 201abe898 (#2085, #2087); listed-class stamp re-cut as 9 after #2085's 8; gate G and network listed-class, contracts-register, data-registerSender on Chrome green
+- 2026-12-21T15:58:58Z arc 4: Gemini pass over the whole arc (2026-12-21), reject then two conditionals, each fixed (e5b072901, 0a7bfd46a, 2b773784c) and verified by Codex; round 4 gemini approve, codex approve
+- 2026-12-21T15:58:58Z O14 and O15 recorded (D31, D32; page 220, signed 2026-12-18 16:41Z); phase 5b built on `-loading` (230c18dc2, 08f6636a6, cce3dbce8, e2eff04fb); built screens match the picked frames; affected smoke specs on Chrome and type-roles on Firefox green; review round 1 running

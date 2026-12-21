@@ -51,3 +51,31 @@ Branch `artifact-lines-1-screens`, stacked on `artifact-lines-1-wallet` (Arc 4).
 - **Gates after the review**: G green at `e02327428` (lint, `typecheck:all`, `test:all`); smoke
   `send-keyboard`, `send-picker-add`, `token-list` on Chrome 9 of 9; `listed-class.test.ts` on
   Chrome green against the private toolchain.
+
+## Phase 5b — the owner's page 220 picks (`230c18dc2`, `08f6636a6`, `cce3dbce8`, `e2eff04fb`)
+
+The owner signed page 220 on 2026-12-18 at 16:41Z, no notes: P220-01 B, 02 A, 03 A, 04 A, 05 A (moot
+under B), 06 A, 07 B (D31, D32).
+
+- **Where a pending add lives**: a journal row of a new initial stage, `awaiting_contract`, holding the
+  class id the network named; only `token_import` from `popup` with a field-address contract may open
+  in it, and the reaper skips it. `ParkedAdds` finishes a row once its class verifies: it parses first,
+  then claims `awaiting_contract → simulating` with `transitionIfStage`, so a removal and a finish
+  cannot both win. The stage is the additive stamp 10, golden `journal.awaitingContract`.
+- **Triggers**: a list change, a listed state change (the host's `changed`) and the active profile
+  changing. Not the unlock hook: `unlock-conversions.scan.test.ts` refuses a new callee there, and
+  `onActiveProfileChanged` fires at the same moment.
+- **Decided where the picks are silent**: a dApp's add keeps today's refusal; a pending row whose class
+  turns unlisted reads "Nulo doesn't support this token's contract version yet." with REMOVE; Settings →
+  Tokens shows the failed and newer reasons with × only; Home's total waits on a listed row still
+  downloading (06 A) but not on a pending add; an add whose finished interface is incomplete fails its
+  row with the existing sentence.
+- **Traps**: a fake journal record without `terminalAt: null` is filtered out of Home as finished; the
+  type-roles inventory is a generated file read by the sweep, so a new identifier site needs both the
+  entry and a smoke observation (`expectParkedAdd`), and at 240 px the address must not wrap.
+- **Pictures against the picked frames**: the built screens were captured over the same fixtures as
+  page 220's direction B, light and dark, 13 scenes. One difference was the code's: Home's count took
+  in the pending row (5 against the frame's 4), fixed in `e2eff04fb`. The search field's scroll and one
+  toast caught mid-animation were the capture's. After the fix the 13 scenes match.
+- **Local network e2e**: not run. The host's pinned Aztec 6.0.0 install is missing; the network lanes
+  in CI are the proof.
