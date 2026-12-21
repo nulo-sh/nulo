@@ -1,7 +1,7 @@
 ---
 plan: deps-parse5-1
 tier: mid (bounded work: one Codex and one Gemini pass over the plan, the diff and the evidence)
-status: active
+status: completed
 issues: none (the advisory fails `quality-status` on every dependency PR; no issue tracks it)
 driver: claude-code
 claude_model: opus
@@ -15,6 +15,18 @@ candidate: 3b05666e0
 trunk: dev
 post_implementation_hardening: not scheduled
 ---
+
+## Outcome
+
+- **Date:** 2026-12-21. Planned and delivered as one arc.
+- **Status:** completed. The lockfile move and this close-out ship in one PR into `dev`; its merge archives this plan.
+- **Shipped:** `bun.lock` only: parse5 8.0.1 → 8.1.1 and its nested entities 8.0.0 → 9.0.0. The audit gate reads 39 acknowledged, 0 unacknowledged, 0 stale, 0 unreadable in enforce mode.
+- **Review:** Codex and Gemini each `approve with fixes` on the plan's text, then `approve`.
+- **Gates:** at `3b05666e0`, `test:all` green twice in four passes, both reds host-load timeouts that reproduce at the base; `test:ci-gating`, `lint`, `typecheck:all` and both extension builds green. The PR's required lanes run the e2e suites on both browsers.
+- **Known limits:** none.
+- **Open items:** #2110 (two whole-tree scans past the 5 s default under host load); #1279 gained a record of the third.
+- **Lessons:** none promoted; the two worth keeping are in [lessons/phase-1.md](lessons/phase-1.md).
+- **Seeds retired:** none written; the orchestrator drove the lane.
 
 # deps-parse5-1: parse5 to its fixed release
 

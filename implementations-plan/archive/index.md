@@ -636,3 +636,4 @@ Closed plans, one line each: `- [plan-name](plan-name/plan.md) — status — on
 - [reg-refusal-1](reg-refusal-1/plan.md) — completed — a repeat sender spends no registration, a removed one returns its count, and running out answers -32005 (#2085)
 - [reg-share-1](reg-share-1/plan.md) — completed — a person raises one app's registration limit from its Connected apps page, the 128 total kept (#2094)
 - [deps-vite-semver-1](deps-vite-semver-1/plan.md) — completed — vite 8.2.6 and semver 7.8.6 by lockfile-only moves (rolldown 1.2.19 with them), past the two advisories that failed the audit gate; the same-engine bar green with an inventory compare at fixed seeds
+- [deps-parse5-1](deps-parse5-1/plan.md) — completed — parse5 8.1.1 (entities 9.0.0 under it) by a lockfile-only move, past the advisory that failed the audit gate; two host-load timeouts of whole-tree scan tests filed as #2110
