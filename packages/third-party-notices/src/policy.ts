@@ -336,6 +336,14 @@ export const DERIVED: readonly VendoredComponent[] = [
 		texts: ["tabler-icons.MIT.txt"],
 		note: "The path data of every glyph in packages/design/src/core/glyphs.ts, generated from @tabler/icons 3.49.0 (npm integrity sha512-l+GnSkFETx0U26icxv1VUFnxxiTqXfCcVRiRAnyMwibupM2S2L/hSaZ9gmSgz01rkrsH/93NvLsxykqdanc6lw==, tag v3.49.0 at the source commit). Each path is as published but for a space after its M command.",
 	},
+	{
+		name: "Frozen Aztec contract artifacts",
+		version: "6.0.0",
+		license: "Apache-2.0",
+		source: "https://github.com/aztec-labs-eng/aztec-node/blob/v6.0.0/LICENSE",
+		texts: ["aztec-node.Apache-2.0.txt"],
+		note: "The compiled SponsoredFPC artifact, artifacts/sponsored_fpc_contract-SponsoredFPC.json of @aztec-labs/noir-contracts.js 6.0.0 (npm integrity sha512-GpwQs3Cv7BgSXNc2RMmJqvJeHKjG6HeVhiSfelrWVAhERDE5pEMsEPb+LMmq/oMaNg9pPxxJUl/kr9VYYxqiTw==), copied byte for byte into packages/aztec-runtime/src/pxe/frozen-samples/6.0.0 so the wallet keeps the bytes the deployed sponsor was built from. The package is published from the aztec-node repository with no licence file; the repository root LICENSE at the v6.0.0 tag governs it.",
+	},
 ]
 
 export const POLICY: Policy = {

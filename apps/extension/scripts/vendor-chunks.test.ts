@@ -36,6 +36,17 @@ describe("artifactChunkName", () => {
 		expect(artifactChunkName(token.replace("artifacts/", "target/"))).not.toBe(artifactChunkName(token))
 	})
 
+	// A workspace file never matches the node_modules rule, and a 1 MB artifact must not ride
+	// along in whichever chunk imports it first.
+	test("gives a frozen artifact copy a chunk named by version and file, on either path", () => {
+		const frozen = "/repo/packages/aztec-runtime/src/pxe/frozen-samples/6.0.0/sponsored_fpc_contract-SponsoredFPC.json"
+		expect(artifactChunkName(frozen)).toBe("frozen-samples-6-0-0-sponsored-fpc-contract-SponsoredFPC")
+		expect(artifactChunkName(frozen.replace("/repo/packages/", "/repo/node_modules/@nulo/"))).toBe(artifactChunkName(frozen))
+		expect(artifactChunkName(frozen.replace("6.0.0", "6.2.0"))).not.toBe(artifactChunkName(frozen))
+		expect(artifactChunkName(frozen.replace(".json", ".ts"))).toBeNull()
+		expect(packageChunkName(frozen)).toBeNull()
+	})
+
 	test("splits a package's modules between the two groups without overlap", () => {
 		expect(packageChunkName(token)).toBeNull()
 		expect(artifactChunkName(ISOLATED)).toBeNull()

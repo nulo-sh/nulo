@@ -1,8 +1,8 @@
 /**
  * The execution service's real graph for `*.composition.test.ts`: `ExecutionService` with its lane,
  * sequencer, executors and caches, over the real `OperationJournalService` on a `FakeBrowserApi`.
- * Every other service is a stub of the calls the graph makes, except an interaction service a test
- * builds for real: a test passes the ones whose answers it shapes, and the rest are inert. See
+ * Every other service is a stub of the calls the graph makes, except the ones a test builds for
+ * real: a test passes the ones whose answers it shapes, and the rest are inert. See
  * `apps/extension/tests/COMPOSITION-TESTS.md`.
  */
 import { FakeBrowserApi } from "@nulo/wallet-core/testing"
@@ -38,16 +38,18 @@ import { rowKeysForEveryProfile } from "@/wallet/storage/sealed-entity-storage.t
 import type { ProofGate } from "@/e2e/proof-gate"
 
 type Stub = Record<string, unknown>
+/** A service a test builds for real, on the graph's own browser and logger. */
+type Real<S> = (graph: { api: FakeBrowserApi; logger: LoggerStore }) => S
 
 /** The stubs of the services the graph resolves; the profile's row keys are added to `profile`. */
 export type ExecutionGraphStubs = {
 	profile: Stub
 	network: Stub
-	transactions: Stub
+	transactions: Stub | Real<TransactionService>
 	fpc: Stub
 	token: Stub
 	account?: Stub
-	authRegistry?: Stub
+	authRegistry?: Stub | Real<AuthRegistryService>
 	legal?: Stub
 	task?: Stub
 	price?: Stub
@@ -55,7 +57,7 @@ export type ExecutionGraphStubs = {
 	dappSession?: Stub
 	/** The stored requests a window's estimates and approvals read: a stub, or the real service built
 	 *  on the graph's own browser, so its windows and the journal share one `FakeBrowserApi`. */
-	dappInteraction?: Stub | ((graph: { api: FakeBrowserApi; logger: LoggerStore }) => DappInteractionService)
+	dappInteraction?: Stub | Real<DappInteractionService>
 }
 
 /** The service's own collaborators a composition case reads or seeds. */
@@ -75,14 +77,16 @@ export async function startExecutionGraph(stubs: ExecutionGraphStubs, proofGate:
 	const logger = new LoggerStore(new ConfigStore())
 	const journal = new OperationJournalService(logger, api)
 	const collection = new ServiceCollection()
+	const add = (name: string, part: Stub | Real<Parameters<typeof collection.add>[0]>) =>
+		collection.add(typeof part === "function" ? part({ api, logger }) : svc(name, part))
 	collection.add(svc(ProfileService.name, { ...(await rowKeysForEveryProfile()), ...stubs.profile }))
 	collection.add(svc(NetworkService.name, stubs.network))
 	collection.add(svc(AccountService.name, stubs.account ?? {}))
-	collection.add(svc(TransactionService.name, stubs.transactions))
+	add(TransactionService.name, stubs.transactions)
 	collection.add(svc(TokenService.name, stubs.token))
 	collection.add(svc(FpcService.name, stubs.fpc))
 	collection.add(svc(ContactService.name, {}))
-	collection.add(svc(AuthRegistryService.name, stubs.authRegistry ?? {}))
+	add(AuthRegistryService.name, stubs.authRegistry ?? {})
 	collection.add(svc(DAPP_SESSION_SERVICE_NAME, stubs.dappSession ?? {}))
 	collection.add(svc(LegalAcceptanceService.name, stubs.legal ?? { assertCurrent: async () => {} }))
 	collection.add(journal)
@@ -90,8 +94,7 @@ export async function startExecutionGraph(stubs: ExecutionGraphStubs, proofGate:
 	collection.add(svc(PriceService.name, stubs.price ?? {}))
 	const service = new ExecutionService(logger, proofGate, () => pxeClient)
 	collection.add(service)
-	if (typeof stubs.dappInteraction === "function") collection.add(stubs.dappInteraction({ api, logger }))
-	else if (stubs.dappInteraction) collection.add(svc(DAPP_INTERACTION_SERVICE_NAME, stubs.dappInteraction))
+	if (stubs.dappInteraction) add(DAPP_INTERACTION_SERVICE_NAME, stubs.dappInteraction)
 	await collection.start()
 	return { service, journal, api, logger, internals: service as unknown as ExecutionInternals }
 }

@@ -350,6 +350,9 @@ export class ExecutionCoordinator {
 	 *  The `submitting` commit is the one journal write the send depends on, so
 	 *  a row that failed before reaching `submitting` sent nothing.
 	 *
+	 *  No PXE answer may be awaited after the send, here or in a caller: a dApp
+	 *  reads `RPC_TIMEOUT` or `RPC_DISCONNECTED` from a send as "not broadcast".
+	 *
 	 *  A cancel between prove and send drops the proof artifact silently —
 	 *  that is the contract `cancel-mid-prove` pins end-to-end. The
 	 *  cancellation checks and the session checks answer different questions:

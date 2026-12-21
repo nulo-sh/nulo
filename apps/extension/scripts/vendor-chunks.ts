@@ -15,11 +15,15 @@ const HEAVY_PREFIXES = ["@aztec-labs/", "@aztec-foundation/", "viem", "@noir-lan
  */
 const NEVER_GROUPED = new Set(["@aztec-labs/wallet-sdk"])
 
+/** A frozen artifact copy in `@nulo/aztec-runtime`, through the workspace link or its real path. */
+const FROZEN_SAMPLE = /\/aztec-runtime\/src\/pxe\/frozen-samples\/([^/]+)\/([^/]+)\.json$/
+
 const slug = (name: string): string => name.replace(/^@/, "").replace(/[^A-Za-z0-9]+/g, "-")
 
+const normalized = (moduleId: string): string => moduleId.split("?")[0].replaceAll("\\", "/")
+
 function heavyModule(moduleId: string): { pkg: string; file: string } | null {
-	const id = moduleId.split("?")[0].replaceAll("\\", "/")
-	const [, pkg, file] = PACKAGE.exec(id) ?? []
+	const [, pkg, file] = PACKAGE.exec(normalized(moduleId)) ?? []
 	if (!pkg || NEVER_GROUPED.has(pkg) || !HEAVY_PREFIXES.some((prefix) => pkg.startsWith(prefix))) return null
 	return { pkg, file }
 }
@@ -27,8 +31,11 @@ function heavyModule(moduleId: string): { pkg: string; file: string } | null {
 /**
  * A JSON module imports nothing, so a chunk of its own can never join an import cycle. Named by
  * its whole path inside the package: two artifacts that share a base name must not share a chunk.
+ * A frozen copy is named by its version too, so two versions of one contract stay apart.
  */
 export function artifactChunkName(moduleId: string): string | null {
+	const [, version, base] = FROZEN_SAMPLE.exec(normalized(moduleId)) ?? []
+	if (version && base) return `frozen-samples-${slug(version)}-${slug(base)}`
 	const found = heavyModule(moduleId)
 	if (!found?.file.endsWith(".json")) return null
 	return `${slug(found.pkg)}-${slug(found.file.slice(0, -".json".length))}`

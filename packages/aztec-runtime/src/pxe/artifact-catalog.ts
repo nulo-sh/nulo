@@ -9,8 +9,8 @@ import { MultiCallEntrypointArtifact } from "@aztec-labs/standard-contracts/mult
 import { PublicChecksArtifact } from "@aztec-labs/standard-contracts/public-checks"
 import { FPCContractArtifact } from "@aztec-labs/noir-contracts.js/FPC"
 import { NFTContractArtifact } from "@aztec-labs/noir-contracts.js/NFT"
-import { SponsoredFPCContractArtifact } from "@aztec-labs/noir-contracts.js/SponsoredFPC"
 import { TokenContractArtifact } from "@aztec-labs/noir-contracts.js/Token"
+import { FrozenSponsoredFPCArtifact } from "./frozen-samples"
 // @ts-expect-error — raw JSON import via vite alias
 import WonderlandTokenJson from "@wonderland-token-artifact"
 // @ts-expect-error — raw JSON import via vite alias
@@ -40,7 +40,7 @@ const rawArtifact = {
 	publicChecks: () => PublicChecksArtifact,
 	fpc: () => FPCContractArtifact,
 	nft: () => NFTContractArtifact,
-	sponsoredFpc: () => SponsoredFPCContractArtifact,
+	sponsoredFpc: () => FrozenSponsoredFPCArtifact,
 	token: () => TokenContractArtifact,
 	wonderlandToken: () => loadContractArtifact(WonderlandTokenJson),
 	privateFpc: () => loadContractArtifact(PrivateFPCJson),

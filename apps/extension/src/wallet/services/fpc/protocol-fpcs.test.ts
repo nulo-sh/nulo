@@ -19,8 +19,9 @@ const CANONICAL_PRIVATE_FPC = {
 	address: "0x0516ebb4f9c7988eb3cf6dd9459a47556f7a92db06b17cfa47ffb37fd35c6915",
 }
 
-/** The SponsoredFPC deployed and funded on the testnet, the wallet's default fee sponsor. A red run
- *  means the wallet would sponsor fees through a contract that does not exist there. */
+/** The SponsoredFPC deployed and funded on the testnet, the wallet's default fee sponsor, derived from
+ *  the frozen 6.0.0 copy (`@nulo/aztec-runtime/frozen-samples`). A red run means the wallet would
+ *  sponsor fees through a contract that does not exist there. */
 const CANONICAL_SPONSORED_FPC = {
 	salt: "0x0000000000000000000000000000000000000000000000000000000000000000",
 	deployer: "0x0000000000000000000000000000000000000000000000000000000000000000",
