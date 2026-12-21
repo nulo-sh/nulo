@@ -1,7 +1,7 @@
 ---
 plan: grant-additive-1
 tier: mid
-status: delivered (stacked draft PRs against dev, #2092 and #ARC2, with this close-out; merge pending)
+status: delivered (stacked draft PRs against dev, #2092 and #2101, with this close-out; merge pending)
 base: dev @ 7f5d8a937
 trunk: dev
 driver: claude-code
@@ -18,7 +18,7 @@ post_implementation_standard: implementations-plan/README.md § Post-implementat
 
 - **Date:** 2026-12-21.
 - **Status:** delivered as stacked draft PRs against `dev`: #2092 (Arc 1: the join, the writer, the
-  ceiling, the answer, stamp 9), #ARC2 (Arc 2: the window), and this close-out on top; they merge on the
+  ceiling, the answer, stamp 9), #2101 (Arc 2: the window), and this close-out on top; they merge on the
   orchestrator's word. #2083 stays open for its other part, the per-app registration figure; it got a
   comment.
 - **Shipped:** page 218 item 4 with page 221's answers. An approved request joins into what the app
