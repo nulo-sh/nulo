@@ -890,8 +890,8 @@ async function expectImportAndNewToken(page: Page, scope: ActivityScope): Promis
 	await expectLongImportTitleCut(page, scope)
 }
 
-/** A token add waiting on its contract file, on Home and in Settings → Tokens, whose × then takes it
- *  back so no later sweep reads it. */
+/** A token add waiting on a contract file no list names, on Home and in Settings → Tokens, whose
+ *  REMOVE then takes it back so no later sweep reads it. */
 async function expectParkedAdd(page: Page, scope: ActivityScope): Promise<void> {
 	await seedTokenImport(page, scope, { id: PARKED_ID, contract: PARKED_CONTRACT, classId: PARKED_CLASS })
 	// Home reads the journal as it mounts; a seeded row raises no event.
@@ -902,7 +902,7 @@ async function expectParkedAdd(page: Page, scope: ActivityScope): Promise<void> 
 	await goAndSweep(page, "#/popup/settings/tokens", "parked-add-setting", "Manage Tokens, a token add waiting on its contract", [
 		["popup-settings-tokens", PARKED_STATE],
 	])
-	await clickByTestId(page, "parked-add-remove")
+	await clickByTestId(page, "parked-add-dismiss")
 	await page.waitForFunction((s: string) => !document.querySelector(s), { timeout: 10_000, polling: 100 }, sel("parked-add-setting"))
 }
 
