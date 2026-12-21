@@ -40,7 +40,7 @@ const reasonId = useId()
 				<Skeleton :width="64" :height="13" />
 				<Skeleton :width="92" :height="11" />
 			</Flex>
-			<Flex v-else-if="state === 'failed'" align="center" gap="8">
+			<Flex v-else-if="state === 'failed'" align="center" gap="8" :class="$style.controls">
 				<button type="button" :aria-describedby="reasonId" :class="$style.retry" data-testid="parked-add-retry" @click="emit('retry')">
 					RETRY
 				</button>
@@ -48,7 +48,14 @@ const reasonId = useId()
 					<Icon name="close" size="14" color="tertiary" />
 				</RowAction>
 			</Flex>
-			<button v-else type="button" :aria-describedby="reasonId" :class="$style.retry" data-testid="parked-add-dismiss" @click="emit('remove')">
+			<button
+				v-else
+				type="button"
+				:aria-describedby="reasonId"
+				:class="[$style.retry, $style.controls]"
+				data-testid="parked-add-dismiss"
+				@click="emit('remove')"
+			>
 				REMOVE
 			</button>
 		</div>
@@ -63,15 +70,23 @@ const reasonId = useId()
 	padding: 8px 0;
 }
 
+/* Wraps only where the address and the row's controls cannot share a line, so neither is cut. */
 .row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 12px;
+	gap: 8px 12px;
 }
 
+.controls {
+	margin-left: auto;
+}
+
+/* A shortened address is read whole or not at all. */
 .address {
 	composes: type--meta from global;
+	white-space: nowrap;
 	color: var(--txt-primary);
 }
 
@@ -95,8 +110,12 @@ const reasonId = useId()
 	composes: lead from "./token-row.module.css";
 }
 
+/* Takes the room the address leaves and clips its bars there, so it never wraps under the address. */
 .loading_block {
 	composes: loading_block from "./token-row.module.css";
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
 }
 
 .retry {
