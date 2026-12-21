@@ -43,6 +43,7 @@ import {
 	InvalidWalletArgumentsError,
 	TermsAcceptanceRequiredError,
 	TooManyPendingError,
+	RegistrationsUsedUpError,
 	UnsupportedMethodError,
 } from "@nulo/extension-messaging/errors"
 import type { OperationRecord } from "@/wallet/services/operation-journal/service"
@@ -1223,6 +1224,7 @@ describe("ExecutionService composition — a refused operation logs at the level
 		["a Terms refusal", () => new TermsAcceptanceRequiredError(), "refused: terms not accepted"],
 		["an argument refusal", () => InvalidWalletArgumentsError.forMethod("executeUtility"), "refused: invalid arguments"],
 		["a capacity refusal", () => new TooManyPendingError(), "refused: too many pending"],
+		["a registrations refusal", () => new RegistrationsUsedUpError(), "refused: no registrations left"],
 		["an unsupported-method refusal", () => UnsupportedMethodError.forMethod("profileTx"), "refused: unsupported method"],
 		["an unclassified failure", () => new Error(`Assertion failed: ${FAILURE_ADDRESS} cannot spend`), { failed: "Error" }],
 		[

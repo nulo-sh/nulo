@@ -5,7 +5,7 @@
  * real dispatcher; only the connection handler and the wallet services are stubbed.
  */
 import { afterEach, describe, expect, test, vi } from "vitest"
-import { PermissionsFullError, TooManyPendingError } from "@nulo/extension-messaging/errors"
+import { PermissionsFullError, RegistrationsUsedUpError, TooManyPendingError } from "@nulo/extension-messaging/errors"
 import { GRANTS_CEILING_BYTES, type GrantedCapabilityRecord, grantsBytes, WalletSdkDispatcher } from "@nulo/wallet-bridge"
 import { wireCall, wireInstance, wirePayload, withHeader } from "@nulo/wallet-bridge/testing"
 import { LogLevel } from "@/wallet/logger"
@@ -215,13 +215,13 @@ function serialize(value: unknown): string {
 	)
 }
 
-type RefuseOptions = { session?: typeof SESSION; execute?: () => Promise<unknown> }
+type RefuseOptions = { session?: typeof SESSION; execute?: () => Promise<unknown>; executeOperations?: () => Promise<unknown> }
 
 async function refuse(
 	method: string,
 	args: unknown[],
 	grants: GrantedCapabilityRecord[],
-	{ session = SESSION, execute }: RefuseOptions = {},
+	{ session = SESSION, execute, executeOperations }: RefuseOptions = {},
 ) {
 	const stored = {
 		tryGetDappSessionByOriginAndChain: async () => ({
@@ -241,6 +241,7 @@ async function refuse(
 	const log = vi.spyOn(deps.logger, "log")
 	const consoleLines = (["debug", "warn", "error"] as const).map((level) => vi.spyOn(console, level))
 	const execution = { executeOperations: vi.fn() }
+	if (executeOperations) execution.executeOperations.mockImplementation(executeOperations)
 	const interaction = { execute: vi.fn(execute), requestCapabilities: vi.fn() }
 	const dispatcher = new WalletSdkDispatcher(
 		networkSvc as never,
@@ -357,6 +358,18 @@ describe("handleWalletMessage — a capacity refusal", () => {
 			envelope: { code: -32005, message: PermissionsFullError.MESSAGE, data: { walletErrorCode: PermissionsFullError.CODE } },
 			leakingLines: [],
 			ran: [],
+		})
+	})
+
+	test("of a registerSender past the app's registrations answers -32005 at debug", async () => {
+		const usedUp = async () => [{ status: "failed", error: RegistrationsUsedUpError.MESSAGE, code: RegistrationsUsedUpError.CODE }]
+		const addressBook = grant({ type: "data", addressBook: true })
+		expect(
+			await refuse("registerSender", [sentinel(11), "SENTINEL-ALIAS"], [addressBook], { executeOperations: usedUp }),
+		).toMatchObject({
+			level: LogLevel.Debug,
+			envelope: { code: -32005, data: { walletErrorCode: RegistrationsUsedUpError.CODE } },
+			leakingLines: [],
 		})
 	})
 })

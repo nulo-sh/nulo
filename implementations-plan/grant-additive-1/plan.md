@@ -208,8 +208,9 @@ No migration (a sealed, authenticated shape takes none) and no unlock conversion
 read. An old row (a combined simulation, an aliased accounts list, upper-case addresses, `[{*, *}]`) is
 a valid input to every checker, the join and `admits`, not yet in normal form; the writer normalises it
 through `storage.set`, which re-MACs and re-seals, when a decision changes its grants. A decision that
-changes none keeps the records as stored, since normalising an older row can grow it past the ceiling. The fingerprint and `admits` read the in-memory
-normal form (`joinGrants(held, [])`), so a write that only normalises a row moves no fingerprint.
+changes none keeps the records as stored, since normalising an older row can grow it past the ceiling.
+The fingerprint and `admits` read the in-memory normal form (`joinGrants(held, [])`), so a write
+that only normalises a row moves no fingerprint.
 Enforcement reads an old row as today (with one record per type, same-record and per-address keyed
 admission coincide); coverage changes as settled (a held `[{*, *}]` covers `'*'`, D4's containment).
 Sessions are in no backup slice (`backup-migration-registry.ts`), so nothing imports one. Downgrades

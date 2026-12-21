@@ -15,6 +15,8 @@ import { PxeServiceClient } from "@/wallet/services/pxe/client"
 import type { NetworkService } from "@/wallet/services/network/service"
 import type { Network, NetworkInfo } from "@/wallet/services/network/spec"
 import { networkInfoFrom, NetworkSchema, NodeStatus, NETWORK_SERVICE_NAME } from "@/wallet/services/network/spec"
+import type { DappSessionService } from "@/wallet/services/dapp-session/service"
+import { DAPP_SESSION_SERVICE_NAME } from "@/wallet/services/dapp-session/spec"
 import type { ProfileService } from "@/wallet/services/profile/service"
 import { PROFILE_SERVICE_NAME } from "@/wallet/services/profile/spec"
 import type { RunFence } from "@/wallet/services/profile/spec"
@@ -91,6 +93,8 @@ export class AccountStateService extends Service<Methods, Events> implements Ser
 	private pxeService: PxeServiceClient = null!
 	private networkService: NetworkService = null!
 	private profileService: ProfileService = null!
+	/** Read when a sender is removed, so a collection without the session service still starts. */
+	private services: ServiceCollection = null!
 
 	public constructor(
 		logger: ILogger,
@@ -101,6 +105,7 @@ export class AccountStateService extends Service<Methods, Events> implements Ser
 	}
 
 	protected async init(services: ServiceCollection) {
+		this.services = services
 		this.pxeService = new PxeServiceClient(this.logger)
 		this.networkService = services.get(NETWORK_SERVICE_NAME)
 		this.profileService = services.get(PROFILE_SERVICE_NAME)
@@ -184,11 +189,20 @@ export class AccountStateService extends Service<Methods, Events> implements Ser
 		)
 	}
 
+	/** Gives the count of every app that registered the sender back before the PXE removal, so an
+	 *  app's registration during the removal spends again, and a failed refund leaves the sender
+	 *  listed to remove again. */
 	public async deleteSender(networkId: string, address: string): Promise<string> {
 		await this.ensureInitialized()
+		const fence = await this.profileService.captureExecutionFence()
 		const network = await this.networkService.getNetwork(networkId)
+		if (network.profileId !== fence.profileId) throw new SessionEndedError()
+		const sender = AztecAddress.fromStringUnsafe(address)
+		await this.services
+			.get<DappSessionService>(DAPP_SESSION_SERVICE_NAME)
+			.returnSenderRegistration(fence, network.chainId, sender.toString())
 		return this.viaPxe("remove sender", async () => {
-			await this.pxeService.removeSender(networkInfoFrom(network), AztecAddress.fromStringUnsafe(address))
+			await this.pxeService.removeSender(networkInfoFrom(network), sender)
 			this.emit("onSenderDeleted", address)
 			return address
 		})
