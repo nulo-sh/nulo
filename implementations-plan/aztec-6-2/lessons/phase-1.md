@@ -30,3 +30,10 @@
   sha2 and Argon2 headers, the AEGIS file set, and the Emscripten and musl texts are unchanged at
   v2.6.1 / Emscripten 6.0.3. Of the four includes new in 2.6.1, `hwcheck.c` and `sqlite3mc_vle.c` are
   sqlite3mc's MIT, `csprng_entropy.c` is sqleet's public-domain code, and `chacha20/` is libsodium (ISC).
+
+# Review loop
+
+- Codex only: Gemini stopped at its cap during the plan's final pass, and the brief allows no call
+  after a cap. Three rounds, the last two resumed in one session: `approve` throughout; round 2's three
+  comment findings were applied in one commit and verified by round 3. A prompt without the standard's
+  two verbatim rules is not a round of that standard; resume with them instead of counting it.

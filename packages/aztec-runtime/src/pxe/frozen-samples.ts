@@ -1,8 +1,6 @@
 /**
- * Compiled artifacts of deployed contracts the wallet uses, frozen at the bytes each instance was
- * deployed from. `noir-contracts.js` recompiles its contracts on every release, which moves their
- * class ids and so the addresses derived from them; these copies never follow the Aztec line.
- * Provenance and pins: `frozen-samples/<version>/PROVENANCE.md`, `frozen-samples.test.ts`.
+ * Deployed contracts' artifacts at the bytes each instance was deployed from: `noir-contracts.js`
+ * recompiles on every release, which would move the derived addresses. Never bumped with the line.
  */
 import { type ContractArtifact, loadContractArtifact } from "@aztec-labs/stdlib/abi"
 import type { NoirCompiledContract } from "@aztec-labs/stdlib/noir"
