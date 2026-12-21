@@ -46,15 +46,21 @@ const emptyRow = (fields: { address?: string; name?: string }): DetailsRow => ({
 	code: false,
 })
 
-export function buildDetailsTable(grants: readonly unknown[], knownContracts: readonly KnownName[]): DetailsTable {
-	const into: Collected = { listed: new Map(), classes: new Map(), anyContract: null }
-	for (const cap of grants) if (isObjectLike(cap)) collect(into, cap)
+/** `leading` lists only an order: the contracts and classes it names come first, in its order, and
+ *  every mark and function still comes from `grants` alone. */
+export function buildDetailsTable(
+	grants: readonly unknown[],
+	knownContracts: readonly KnownName[],
+	leading: readonly unknown[] = [],
+): DetailsTable {
+	const into = collectAll(grants)
+	const first = collectAll(leading)
 	const names = new Map(knownContracts.map((entry) => [entry.address, entry.name]))
-	const rows = [...into.listed.entries()].map(([key, row]) => {
+	const rows = inOrder(into.listed, first.listed).map(([key, row]) => {
 		const name = names.get(key)
 		return name === undefined ? row : { ...row, name }
 	})
-	const classes = [...into.classes.values()]
+	const classes = inOrder(into.classes, first.classes).map(([, row]) => row)
 	return {
 		known: rows.filter((row) => row.name !== undefined),
 		unknown: rows.filter((row) => row.name === undefined),
@@ -62,6 +68,19 @@ export function buildDetailsTable(grants: readonly unknown[], knownContracts: re
 		anyContract: into.anyContract,
 		label: tableLabel(rows.length, classes.length, into.anyContract !== null),
 	}
+}
+
+function collectAll(grants: readonly unknown[]): Collected {
+	const into: Collected = { listed: new Map(), classes: new Map(), anyContract: null }
+	for (const cap of grants) if (isObjectLike(cap)) collect(into, cap)
+	return into
+}
+
+/** A stable sort: what `first` holds, in its order, then the rest as collected. */
+function inOrder(rows: Map<string, DetailsRow>, first: Map<string, DetailsRow>): [string, DetailsRow][] {
+	const rank = new Map([...first.keys()].map((key, index) => [key, index]))
+	const at = (key: string) => rank.get(key) ?? rank.size
+	return [...rows.entries()].sort(([a], [b]) => at(a) - at(b))
 }
 
 /** Whether a row lists a function by name, the only thing the table's footnote explains. */

@@ -196,6 +196,29 @@ describe("the Details table", () => {
 		expect(table.label).toBe("4 contracts")
 	})
 
+	test("the leading grants order the rows and add none: a contract or class only they name is not listed", () => {
+		const C = `0x${"0c".repeat(32)}`
+		const classes = (list: string[]) => ({ type: "contractClasses", classes: list, canGetMetadata: true })
+		const grants = [
+			tx([
+				{ contract: A, function: "f" },
+				{ contract: B, function: "g" },
+			]),
+			classes([A, B]),
+		]
+		const leading = [
+			tx([
+				{ contract: C, function: "h" },
+				{ contract: B, function: "g" },
+			]),
+			classes([C, B]),
+		]
+		const table = buildDetailsTable(grants, [], leading)
+		expect(table.unknown.map((entry) => entry.address)).toEqual([B, A])
+		expect(table.classes.map((entry) => entry.address)).toEqual([B, A])
+		expect(table.label).toBe("2 contracts")
+	})
+
 	test("a type whose widening was declined keeps its held contracts listed", () => {
 		// Held grants keep a type with a stored rejection; the echo list drops it, the table must not.
 		const heldTx = tx([{ contract: B, function: "burn_private" }])

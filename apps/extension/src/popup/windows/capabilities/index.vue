@@ -217,7 +217,8 @@ const newGroups = computed(() => groupsOf(rows.value.filter((row) => row.isNew))
 const heldGroups = computed(() => groupsOf(rows.value.filter((row) => !row.isNew)))
 const heldCount = computed(() => rows.value.filter((row) => !row.isNew).length)
 
-const asksForMore = computed(() => heldCount.value > 0)
+// Any held record counts, one that draws no row included: Allow joins the request into it.
+const asksForMore = computed(() => !!payload.value && windowParams(payload.value.params).heldGrants.length > 0)
 const confirmWord = computed(() => (asksForMore.value ? "Allow" : "Grant access"))
 // The no-network warning opens on what the confirm button does, in the button's own word.
 const CONFIRMING = { Allow: "Allowing", "Grant access": "Granting access" } as const
@@ -234,8 +235,8 @@ const setSwitch = (key: string, on: boolean) => {
 const detailsTable = computed(() => {
 	if (!payload.value) return undefined
 	const params = windowParams(payload.value.params)
-	// The held grants first keep their contracts in the order they had; the join adds what Allow brings.
-	const table = buildDetailsTable([...params.heldGrants, ...grantsAfterAllow(params.heldGrants, params.delta)], params.knownContracts)
+	// The held contracts keep the order they had; the request's follow.
+	const table = buildDetailsTable(grantsAfterAllow(params.heldGrants, params.delta), params.knownContracts, params.heldGrants)
 	return table.known.length > 0 || table.unknown.length > 0 || table.classes.length > 0 || table.anyContract ? table : undefined
 })
 
@@ -456,7 +457,7 @@ onUnmounted(disposeWindow)
 					Allow adds to what this app already has. To remove a permission, disconnect the app in Settings.
 				</div>
 
-				<CapabilityDisclosure v-if="asksForMore" label="Already allowed" :tag="String(heldCount)" testid="cap-already-allowed">
+				<CapabilityDisclosure v-if="heldCount > 0" label="Already allowed" :tag="String(heldCount)" testid="cap-already-allowed">
 					<PermissionGroup
 						v-for="{ group, rows: groupRows } in heldGroups"
 						:key="group"
