@@ -1052,6 +1052,11 @@ worker that refused to die.
   `deploy_aztec_l1_contracts … required arguments were not provided: --batch` — a `~/.aztec/current`
   drift; the setup resolves the toolchain from the pinned `@aztec-labs/aztec.js` and exports
   `FORGE_BIN`/`ANVIL_BIN` into the node's env.
+- A host without the pinned Aztec version refuses at setup. On a shared host, `aztec-up install <pin>`
+  also self-updates the shared `aztec-up` and repoints `~/.aztec/current` under every other agent.
+  Run that version's own installer (`https://install.aztec-labs.com/<pin>/install`) with
+  `AZTEC_HOME=<a private dir on real disk> VERSION=<pin>` instead: it writes only under that home.
+  Pass the same `AZTEC_HOME` to `e2e:agent`, which global setup reads (2026-12-18, Aztec 6.0.0).
 - A PR with ABSENT (not red) Actions is a CONFLICTING PR: GitHub builds no merge ref. Check
   `gh pr view --json mergeable,mergeStateStatus` before debugging CI.
 - Every visible check green but `mergeStateStatus: BLOCKED`: capture `/commits/<sha>/check-runs`
