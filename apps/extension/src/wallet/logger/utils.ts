@@ -94,6 +94,8 @@ export const REDACTED_KEYS: ReadonlySet<string> = new Set([
 	// A private call's execution material: note preimages and app tagging secrets.
 	"newNotes",
 	"taggingIndexRanges",
+	// The blinding of a note's or a private event's commitment; with the content, it opens it.
+	"randomness",
 	// Wallet key material and its wrappers.
 	"masterKey",
 	"master-key",

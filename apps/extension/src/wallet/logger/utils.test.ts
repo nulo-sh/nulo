@@ -114,6 +114,7 @@ describe("trim — secret key names", () => {
 			"918273645012",
 		],
 		["witness", [[0, `0x${"0".repeat(52)}918273645013`]], "918273645013"],
+		["randomness", new Fr(0x918273645014n), "918273645014"],
 	]
 
 	test.each(executionMaterial)("blanks %s inside a log call's argument list", (key, value, sentinel) => {
