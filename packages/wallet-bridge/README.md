@@ -158,6 +158,41 @@ A wallet build from before the trace id answered that failure as the bare
 string, which the recipe's `try { info = JSON.parse(...) } catch { ... }`
 still handles.
 
+On a send, that envelope does not say whether the transaction left the wallet:
+the node may have taken it and its answer been lost. Check before sending again.
+
+A request the wallet's PXE did not answer in time (90 seconds, 30 minutes for a
+proof), or whose connection to the PXE dropped, answers one of two envelopes:
+
+```jsonc
+{
+  "code": -32603,
+  "message": "The wallet timed out while processing the request.",
+  "data": { "walletErrorCode": "RPC_TIMEOUT" }
+}
+{
+  "code": -32603,
+  "message": "The wallet was disconnected while processing the request.",
+  "data": { "walletErrorCode": "RPC_DISCONNECTED" }
+}
+```
+
+Both are transient and leave the session connected. What they mean depends on
+the method:
+
+- **`sendTx`, `grantPublicAuthwit`**: nothing was broadcast, so sending again
+  cannot submit the transaction twice. The wallet waits for no PXE answer after
+  it hands a transaction to the node, so neither code can follow a broadcast.
+- **`simulateTx`, `executeUtility`, `getPrivateEvents`, `getContractMetadata`,
+  `getContractClassMetadata`, `createAuthWit`**: no result. Ask again.
+- **`registerContract`, `registerSender`, `registerToken`**: the registration may
+  still have completed. Repeat it: a repeat of one that did changes nothing, and
+  the two count once.
+
+The PXE does not stop work the wallet gave up on, so a retry sent at once can
+wait behind it and time out too. A `batch` answers its first failing leg's
+envelope; the legs before it ran.
+
 A request its stored grant does not cover (a contract, call, class, account
 or sender outside the grant, or a flag the grant does not set) is refused
 before any window opens or anything runs, with one envelope for every such

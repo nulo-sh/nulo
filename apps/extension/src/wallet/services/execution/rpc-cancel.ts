@@ -42,6 +42,8 @@ import {
 	PxeScopeUnregisteredError,
 	PxeStaleAnchorError,
 	RegistrationsUsedUpError,
+	RpcDisconnectedError,
+	RpcTimeoutError,
 	ScopeViolationError,
 	SessionEndedError,
 	TermsAcceptanceRequiredError,
@@ -105,6 +107,8 @@ export function classifyOperationCatch(error: unknown, task: CancellableTask, er
 		error instanceof InvalidWalletArgumentsError ||
 		error instanceof TooManyPendingError ||
 		error instanceof RegistrationsUsedUpError ||
+		error instanceof RpcTimeoutError ||
+		error instanceof RpcDisconnectedError ||
 		error instanceof UnsupportedMethodError
 	return {
 		status: "failed",
