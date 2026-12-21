@@ -84,8 +84,10 @@ Current line: **`@aztec-labs/*` = 6.0.0**, with the `@aztec-foundation/*` toolch
 - `PXE_DATA_SCHEMA_VERSION` stayed 13 across 5.0.1→5.2.0 (no store wipe); `@aztec/viem` is an
   exact upstream alias at both versions; only `HandshakeRegistry` moved among canonical
   addresses; the `@aztec-labs/noir-contracts.js` Token/NFT/FPC/SponsoredFPC class ids DID shift, so
-  the SponsoredFPC address is generation-dependent (both generations are deployed and funded on
-  testnet — verify with a read-only balance probe before assuming).
+  the SponsoredFPC address is generation-dependent. Since 6.0.0 the wallet derives its sponsor from
+  a frozen copy of the 6.0.0 bytes (`packages/aztec-runtime/src/pxe/frozen-samples/6.0.0/`, address
+  `0x2d8fff82…69d3`, the instance deployed on Testnet), so a later `noir-contracts.js` no longer moves
+  it; the package's own SponsoredFPC still does.
 
 ## 6.0.0-rc.1-arc couplings (the scope move)
 
