@@ -1,7 +1,7 @@
 ---
 plan: grant-additive-1
 tier: mid
-status: revision 3 with § Stored shape reviewed (round 5), approved by the owner (decision page 221, 2026-12-18), O1–O4 answered
+status: delivered (stacked draft PRs against dev, #2092 and #ARC2, with this close-out; merge pending)
 base: dev @ 7f5d8a937
 trunk: dev
 driver: claude-code
@@ -13,6 +13,41 @@ explainer: off
 eli5_mode: skipped (orchestrator-owned)
 post_implementation_standard: implementations-plan/README.md § Post-implementation standard, at 7f5d8a937
 ---
+
+## Outcome
+
+- **Date:** 2026-12-21.
+- **Status:** delivered as stacked draft PRs against `dev`: #2092 (Arc 1: the join, the writer, the
+  ceiling, the answer, stamp 9), #ARC2 (Arc 2: the window), and this close-out on top; they merge on the
+  orchestrator's word. #2083 stays open for its other part, the per-app registration figure; it got a
+  comment.
+- **Shipped:** page 218 item 4 with page 221's answers. An approved request joins into what the app
+  holds (`joinGrants`, its normal form, `admits` exact against the checkers); coverage is containment;
+  call scopes keep one record per window, keyed scopes admitted within one record. The stored grants
+  are bounded at 64 KiB: the dispatcher refuses a growing request before any window, the writer a
+  growing decision, with -32005 `PERMISSIONS_FULL` and O2's text; it shares the code with #2085's
+  `REGISTRATIONS_USED_UP`, told apart by `data.walletErrorCode`, both refusals logged at debug. The
+  consent to sign without asking is bound to what was shown (`consentFingerprint`). The window shows
+  the join with O1-B's line, O3-A's consent row and O4-A's keyed line; Details lists what the app will
+  hold, held contracts first. Stamp 9 is additive, `names: []`, with two sealed goldens.
+- **Review:** the plan as § Audit verdicts records; the build as § Audit verdicts (build) records.
+- **Gates:** `lint`, `typecheck:all`, `test:all` and `check:plans` green at the final head; the network
+  specs Phase 2 names on Chrome after merging dev, `cap-window` on Firefox, and `cap-widening` and
+  `cap-request-accounts` after the last fix (`lessons/phase-3.md`).
+- **Deviations:** the window's two account refusals ("Select at least one account", "Select an
+  account to add") now apply only when accounts are what Allow would add: D4 made a narrower accounts
+  entry covered, and a covered entry beside a new right was blocked until another account was shared
+  (dev already blocked an equal one). The note, the heading and the Allow word follow the snapshot's
+  held grants, not the drawn rows. Connected apps is unchanged, so it does not show O4's line: #2100.
+- **Dispositions:** D1-D14 as the ledger records; the competing outline (one record per approval)
+  rejected in revision 2. Arc 2 round 1's P2b (the keyed line in Settings) is #2100, outside this
+  plan's scope.
+- **Known limits:** #2097 (K1), #2098 (K2), #2099 (K3), each closed as not planned.
+- **Open items:** #2100 (owner-decision).
+- **Lessons:** none promoted; `lessons.md` stands at 8,148 of 8,192 bytes, and this plan's gotchas
+  (a probe address above the field modulus makes a property vacuous; normalising an older row can grow
+  it) live in `lessons/phase-1.md` and `phase-2.md`.
+- **Seeds retired:** never run the `/goal` and `/loop` seeds in § Seeds.
 
 # An approved later permission request adds to what an app holds
 
@@ -433,6 +468,16 @@ Round 5, both legs resumed on § Stored shape only (written after round 4), the 
 |---|---|---|
 | Codex | approve with fixes | Mechanism right (`names: []` valid; the golden is what makes the stamp); "structured" wrong: fixed, json-encoded; "no rule fires" overstated: R1 only; "valid joined state" wrong for a combined simulation: valid input, normalised on write; an older build admits S3's mix: K3. All inside the section. |
 | Gemini | approve with fixes | Same mechanism and wording fixes; the golden `sealed: true` with multi-record content: done; the fingerprint and `admits` over the in-memory normal form so a normalising write moves no fingerprint: done; backup claim checked true; downgrade fails open on S3: K3. All inside the section. |
+
+## Audit verdicts (build)
+
+| Pass | Codex (gpt-6.1-sol, high) | Gemini (neon, high) |
+|---|---|---|
+| Arc 1, three rounds | approve with fixes, then approve twice | reject, then approve with fixes twice (one resume ran out of tokens; a fresh pass answered) |
+| Arc 2, two rounds | approve with fixes (the note on held grants that draw no row; the keyed line in Settings, moved to #2100), then approve | approve with fixes (Details fed subsumed held functions; the note; a fixture above the modulus), then approve |
+| Cross-arc, fresh | approve; on verifying the fixes, one more path of the account gate (the held account not listed), fixed and approved | approve with fixes: the account gate blocked a covered accounts entry beside a new right; the preflight counted the marks Allow clears; both fixed and approved |
+
+Each fix carries a test that fails without it; `lessons/phase-1.md` to `phase-3.md` record them.
 
 ## Seeds
 
