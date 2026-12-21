@@ -8,3 +8,11 @@
 - `test:release` is red on this host only because `zip` is not installed (7 zip tests);
   `publish-packages.test.ts`'s two registry-wait tests time out at load average ~157. Neither reads a
   file this arc changes; CI's `quality-status` is the gate of record for both.
+
+# Phase 2 — lessons
+
+- Node 26.15.0's linux-x64 archive hash equals nodejs.org's `SHASUMS256.txt` (re-fetched 2026-12-21).
+  With that archive first on `PATH`, the pinned installer put 6.0.0 into a second private home in
+  56 s (`bcrypto`'s node-gyp rebuild included), and `tx-sendTx-sponsoredFpc.test.ts` passed
+  prover-ON against that sandbox in 167 s: 26.15.0 serves today's line before CI shows it.
+- The docker-equals-setup-aztec Node check was shown red once on a one-patch mismatch.
