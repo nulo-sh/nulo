@@ -110,7 +110,7 @@ One arc, one PR: `worktree-deps-vite-semver-1` → `dev`, ready, `gh pr create`.
 
 ## Post-implementation
 
-The execution contract is this plan plus [`implementations-plan/README.md` § Post-implementation standard](../README.md#post-implementation-standard) at `7cb3adeb3`. Bounded work: one Codex (`gpt-6.1-sol`, high, read-only) and one Gemini (`neon`, high) pass on one prompt file over this plan, the diff and the bar evidence, then targeted verification of material fixes. Close-out as the PR's final commits.
+The execution contract is this plan plus [`implementations-plan/README.md` § Post-implementation standard](../../README.md#post-implementation-standard) at `7cb3adeb3`. Bounded work: one Codex (`gpt-6.1-sol`, high, read-only) and one Gemini (`neon`, high) pass on one prompt file over this plan, the diff and the bar evidence, then targeted verification of material fixes. Close-out as the PR's final commits.
 
 ## Seeds
 
