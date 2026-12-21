@@ -370,12 +370,13 @@ export class SealedEntityStorage<T> {
 	 * leaves both, which reads dedupe and the next pass finishes. A row commits only while
 	 * the profile still holds the keys the pass began with, so a pass outliving the profile's
 	 * deletion writes nothing after the deletion's keyless sweep. A structured legacy row seals its
-	 * JSON text in place, only while the stored value still serializes to it. Returns the rows sealed.
+	 * JSON text in place, only while the stored value still serializes to it. `skip` is asked at each
+	 * commit with the row's id and the exact text it seals. Returns the rows sealed.
 	 */
 	public async sealLegacy(
 		profileId: string,
 		withLock: ConversionLock,
-		skip?: (naturalId: string) => boolean,
+		skip?: (naturalId: string, text: string) => boolean,
 		companions?: Companions,
 	): Promise<number> {
 		const keys = this.keysFor(profileId)
@@ -423,12 +424,12 @@ export class SealedEntityStorage<T> {
 		owner: string,
 		naturalId: string,
 		text: string,
-		skip?: (naturalId: string) => boolean,
+		skip?: (naturalId: string, text: string) => boolean,
 		structured = false,
 	): Promise<LegacySeal> {
 		const legacyKey = this.prefix + naturalId
 		const unchanged = (stored: unknown) => (structured ? typeof stored !== "string" && jsonText(stored) === text : stored === text)
-		const current = (stored: unknown) => unchanged(stored) && this.keysFor(owner) === keys && !skip?.(naturalId)
+		const current = (stored: unknown) => unchanged(stored) && this.keysFor(owner) === keys && !skip?.(naturalId, text)
 		if (!this.options.keyed) {
 			return { items: { [legacyKey]: await this.envelope(keys, owner, legacyKey, text) }, legacyKey, removals: [], current }
 		}

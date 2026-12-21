@@ -25,6 +25,27 @@ export const DAPP_REGISTRATIONS_STORAGE_ROOT = "nulo:core:dappRegistrations"
  *  decoder is its read, so a chain's entry that does not parse drops only itself. */
 export const RegistrationCountsRowSchema = z.unknown()
 
+/** The registrations an app may make on a profile's chain unless the person raised its limit. */
+export const APP_REGISTRATIONS_PER_CHAIN = 32
+
+/**
+ * The most registrations all apps together may make on a profile's chain: each may add a tagging
+ * secret the chain's PXE derives on every sync. A policy figure, twice the senders a backup carries
+ * per network, not a measured threshold.
+ */
+export const DAPP_REGISTRATIONS_PER_CHAIN = 128
+
+/** The limits a person may give one app on a chain: the standard, raised a standard at a time up to
+ *  the chain's total. A limit only bounds; it reserves none of the total. */
+export const REGISTRATION_LIMITS: readonly number[] = Array.from(
+	{ length: DAPP_REGISTRATIONS_PER_CHAIN / APP_REGISTRATIONS_PER_CHAIN },
+	(_, i) => (i + 1) * APP_REGISTRATIONS_PER_CHAIN,
+)
+
+/** An app's registrations on its session's chain: what it used of its limit, and what all apps
+ *  used of the chain's total. `used` can pass `limit` once the person lowered it. */
+export type RegistrationUse = { used: number; limit: number; networkUsed: number; networkTotal: number }
+
 /** Sealed root, one row per profile at the profile's id: whether every site may see Nulo with no
  *  connect window, and the sites the emoji check refused since (`discovery-policy.ts`). */
 export const DISCOVERY_POLICY_STORAGE_ROOT = "nulo:core:discoveryPolicy"
@@ -164,6 +185,10 @@ export type Methods = {
 	getEverySite(): { profileId: string; on: boolean }
 	/** Refused unless `profileId` is the active profile. */
 	setEverySite(profileId: string, on: boolean): void
+	/** The session's app's registrations on the session's chain, for the profile the person is in. */
+	getRegistrationUse(sessionId: string): RegistrationUse
+	/** Sets the session's app's limit on the session's chain to one of `REGISTRATION_LIMITS`. */
+	setRegistrationShare(sessionId: string, limit: number): RegistrationUse
 }
 
 export type Events = {

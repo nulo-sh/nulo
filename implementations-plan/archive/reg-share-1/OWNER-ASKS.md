@@ -6,12 +6,22 @@ Context: decision page 218, item 1 (signed 2026-12-18) keeps the 128 total per p
 
 | Ask | Page 219 | Answer | State |
 |---|---|---|---|
-| O1 | item 1 | No option pressed; note: "(B) but: Below "Registrations" title, change the copy so it's one paragraph, not two. Also reduce the copy on the pop-up for raising it, it's too verbose." | Design B. Open: the one-paragraph usage text (O1a) and a shorter confirm text (O1b), drawn in § Round 2 |
-| O2 | item 2 | No option pressed; note: "I think you can do something better than (B). Something more visual than a red text. Ask Gemini help if needed." | Open, redrawn in § Round 2 (O2r) |
+| O1 | item 1 | No option pressed; note: "(B) but: Below "Registrations" title, change the copy so it's one paragraph, not two. Also reduce the copy on the pop-up for raising it, it's too verbose." | Design B; its usage text (O1a) and confirm text (O1b) picked on page 223 |
+| O2 | item 2 | No option pressed; note: "I think you can do something better than (B). Something more visual than a red text. Ask Gemini help if needed." | Redrawn in § Round 2 (O2r), picked on page 223 |
 | O3 | item 3 | A | Closed: a disconnect keeps the raised limit |
 | O4 | item 4 | A | Closed: "registrations" is a dotted term; glossary entry "Registration": "An address an app asks Nulo to watch, which adds work Nulo does after every new block." |
 | O5 | item 5 | B | Closed: with the network's 128 used, the raise is off with "No limit can be raised while this network's 128 are used."; lowering stays available |
 | Plan | item 6 | Approved | plan.md is the plan of record with these answers |
+
+## Answers (decision page 223, signed 2026-12-18 19:44Z)
+
+| Ask | Page 223 | Answer | State |
+|---|---|---|---|
+| O1a | item 1 | B, which is U2 here: "This app has used 30 of its 32 registrations on this network, and all your apps have used 41 of the 128 they share." | Closed: U2, "registrations" the one dotted term |
+| O1b | item 2 | No option pressed; note: "(B) but don't mention "on our tests" why would a user care about that? Just tell them the result (it will slow down). Don't send me again the fixed copy, I trust you, take it as approved." | Closed: K2 without its test conditions, as the orchestrator fixed it on that note and the owner approved in advance: "Balances take about twice as long to update at 32 registrations as with none, and 5 to 7 times as long at 128. Lowering the limit later removes no registrations." Title "Raise this app's limit to 64?" and the buttons "Cancel" and "Raise to 64" stay |
+| O2r | item 3 | A, which is D1 here: the two meters ("This app", "All your apps", status words, the red full bar with its glyph and "Used up", the hatched rest with a lock and "0 left" when the network's 128 are used) | Closed: D1, with a new `Meter` part in `@nulo/design` |
+
+Two states the pictures did not draw follow the same rules: an app over its limit after "Set back to 32" keeps the true figures in the sentence ("This app has used 45 of its 32 registrations …") and its meter reads used up, capped at full; when the network has less room than the app, the meter hatches the part the app cannot reach and its status counts only what it can use.
 
 The usage and confirm texts below are the first round's; the picked one-paragraph text and confirm text replace them.
 
