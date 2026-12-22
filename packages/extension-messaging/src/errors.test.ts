@@ -5,7 +5,11 @@ import {
 	ChainNotSupportedError,
 	DuplicateWalletError,
 	ImportedAccountUnusableError,
+	ListedClassDownloadError,
+	ListedClassPendingError,
+	ListedClassUnrunnableError,
 	NodeUnreachableError,
+	UnsupportedContractClassError,
 	RecoveryModeError,
 	RestoreTornError,
 	CapabilityNotGrantedError,
@@ -438,6 +442,14 @@ describe("every WalletError subclass: identity and wire shape", () => {
 			code: "NODE_UNREACHABLE",
 			rebuild: pass,
 		},
+		...(
+			[
+				[ListedClassPendingError, "LISTED_CLASS_PENDING"],
+				[ListedClassDownloadError, "LISTED_CLASS_DOWNLOAD_FAILED"],
+				[ListedClassUnrunnableError, "LISTED_CLASS_UNRUNNABLE"],
+				[UnsupportedContractClassError, "UNSUPPORTED_CONTRACT_CLASS"],
+			] as const
+		).map(([ctor, code]) => ({ ctor, make: () => new ctor(), name: ctor.name, code, rebuild: pass })),
 	]
 
 	function expected(row: Row, payload: WalletErrorPayload): Expected {

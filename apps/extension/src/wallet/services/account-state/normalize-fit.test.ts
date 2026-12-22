@@ -95,6 +95,22 @@ describe("fitAccountStatePart", () => {
 		expect(keptIds(fitted.part)).toEqual([classId(5), classId(4), classId(1), classId(2)])
 	})
 
+	test("leaves out the code the signed list names first, then app code, then the wallet's", async () => {
+		const part = partOf([
+			{ id: 1, name: "Wallet", pad: "w".repeat(3000) },
+			{ id: 2, name: "App", pad: "a".repeat(2000) },
+			{ id: 3, name: "Listed", pad: "l".repeat(100) },
+		])
+		const everyClass = { compactBytes: MAX_SEALABLE_TEXT_BYTES, prettyBytes: 0 }
+		const fitted = await fitAccountStatePart(
+			part,
+			everyClass,
+			async () => new Set([classId(1)]),
+			async () => new Set([classId(3)]),
+		)
+		expect(fitted.left.map((c) => c.name)).toEqual(["Listed", "App", "Wallet"])
+	})
+
 	test("never touches an item, an entry or a sender, nor the bytes of a kept class", async () => {
 		const part = partOf([
 			{ id: 1, name: "Gone", pad: "g".repeat(5000) },

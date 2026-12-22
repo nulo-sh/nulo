@@ -15,7 +15,9 @@ import type { ILogger } from "@nulo/wallet-core/logger"
 import { ServiceCollection } from "@nulo/wallet-core/base"
 import type { PxeFactory } from "../pxe/chain-runtime"
 import type { ProvePhaseSink } from "../pxe/prove-phase-sink"
+import type { ListedArtifacts, ListedClassSet } from "../pxe/listed-artifacts"
 import { PxeService, type IProfileReader } from "../pxe/service"
+import { pullListed } from "./pull-listed"
 
 export interface PxeOffscreenDeps {
 	profiles: IProfileReader
@@ -29,6 +31,8 @@ export interface PxeOffscreenDeps {
 	/** The sink whose `emit` the factory's `onProvePhase` was given; the service
 	 *  forwards everything it carries to the SW as `onProvePhase` events. */
 	provePhaseSink?: ProvePhaseSink
+	/** The current list's contract files, and how the host reads the class set as it starts. */
+	listed?: { artifacts: ListedArtifacts; pull: () => Promise<ListedClassSet | undefined> }
 }
 
 /**
@@ -38,6 +42,8 @@ export interface PxeOffscreenDeps {
  */
 export async function createPxeOffscreen(deps: PxeOffscreenDeps): Promise<void> {
 	const services = new ServiceCollection()
-	services.add(new PxeService(deps.profiles, deps.logger, deps.factory, deps.provePhaseSink))
+	services.add(new PxeService(deps.profiles, deps.logger, deps.factory, deps.provePhaseSink, deps.listed?.artifacts))
 	await services.start()
+	// After the start, never on it: the host answers its health check while the files download.
+	if (deps.listed) void pullListed(deps.listed, deps.logger)
 }

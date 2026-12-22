@@ -77,6 +77,9 @@ export default defineConfig({
 			// the account vectors above). Runs in aztec-runtime's own node-env suite via `test:all`.
 			"../../packages/aztec-runtime/src/pxe/public-events.test.ts",
 			"../../packages/aztec-runtime/src/pxe/public-events-warn.pins.test.ts",
+			// Same bb.js WASM limitation (the class id's poseidon2) plus node-only fs reads. Runs in
+			// aztec-runtime's own node-env suite via `test:all`.
+			"../../packages/aztec-runtime/src/pxe/listed-artifacts.test.ts",
 			// Same bb.js WASM limitation (the selector's poseidon2). Runs in wallet-bridge's own suite.
 			"../../packages/wallet-bridge/src/auth-registry.pins.test.ts",
 			// Same bb.js WASM limitation (the claim selector's poseidon2). Runs in wallet-bridge's own suite.

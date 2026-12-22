@@ -59,7 +59,9 @@ import { ProfileDeletionCoordinator } from "./services/profile-deletion/coordina
 import { AccountIntegrityCoordinator } from "./services/account-integrity/coordinator"
 import { NetworkResetService } from "./services/network-reset/service"
 import { PriceService } from "./services/price/service"
-import { TokenListService } from "./services/token-list/service"
+import { TokenListService, type TokenListServiceOptions } from "./services/token-list/service"
+import { PxeServiceClient } from "./services/pxe/client"
+import type { ListedClassSet } from "@nulo/aztec-runtime/listed-artifacts"
 import { ProfileService } from "./services/profile/service"
 import {
 	registerPxeGenerationProvider,
@@ -507,6 +509,25 @@ function loadConfigAndBarretenberg(
 	])
 }
 
+function tokenListOptions(logger: LoggerStore): TokenListServiceOptions {
+	// E2E_TOKEN_LIST swaps the endpoint and the pinned keys for a localhost list the running test
+	// signs; with no source written the fetcher is off. Tree-shaken from prod like the seed source.
+	if (E2E_TOKEN_LIST_BUILD_STAMP) {
+		;(globalThis as { __NULO_E2E_TOKEN_LIST_BUILD_STAMP__?: string }).__NULO_E2E_TOKEN_LIST_BUILD_STAMP__ = E2E_TOKEN_LIST_BUILD_STAMP
+	}
+	const tokenListSource = E2E_TOKEN_LIST ? new ChromeStorageTokenListSource() : undefined
+	// One client for every push; it hears the host's answers only once connected.
+	let listedClassesHost: PxeServiceClient | undefined
+	const pushListedClasses = (set: ListedClassSet) => {
+		if (!listedClassesHost) {
+			listedClassesHost = new PxeServiceClient(logger)
+			listedClassesHost.connect()
+		}
+		return listedClassesHost.setListedClasses(set)
+	}
+	return { ...(tokenListSource ? { getSource: () => tokenListSource.get() } : {}), pushListedClasses }
+}
+
 /** Service graph. Services migrated to ports accept `browserApi`; remaining
  *  services still reach into `chrome.*` directly until their migration lands.
  *  Registration order here is a visual convention only — actual startup
@@ -524,7 +545,9 @@ function registerServices(
 	// statically-false E2E_PROVERLESS constant, so prod builds carry neither
 	// the class nor the nulo:e2e:restore-gate key (negative grep enforced).
 	const restoreGate = E2E_PROVERLESS ? new ChromeStorageRestoreGate() : undefined
-	services.add(new AccountStateService(logger, restoreGate))
+	const tokenListService = new TokenListService(logger, browserApi, tokenListOptions(logger))
+	const listedClassIds = async () => new Set((await tokenListService.getListedClasses())?.classes.map((c) => c.classId))
+	services.add(new AccountStateService(logger, restoreGate, undefined, listedClassIds))
 	services.add(new AuthRegistryService(logger, browserApi))
 	services.add(new ConfigService(config, logger))
 	services.add(new LegalAcceptanceService(logger, browserApi))
@@ -555,13 +578,7 @@ function registerServices(
 	services.add(new NoteService(logger))
 	services.add(new OperationJournalService(logger, browserApi))
 	services.add(new PriceService(logger, browserApi))
-	// E2E_TOKEN_LIST swaps the endpoint and the pinned keys for a localhost list the running test
-	// signs; with no source written the fetcher is off. Tree-shaken from prod like the seed source.
-	if (E2E_TOKEN_LIST_BUILD_STAMP) {
-		;(globalThis as { __NULO_E2E_TOKEN_LIST_BUILD_STAMP__?: string }).__NULO_E2E_TOKEN_LIST_BUILD_STAMP__ = E2E_TOKEN_LIST_BUILD_STAMP
-	}
-	const tokenListSource = E2E_TOKEN_LIST ? new ChromeStorageTokenListSource() : undefined
-	services.add(new TokenListService(logger, browserApi, tokenListSource ? { getSource: () => tokenListSource.get() } : {}))
+	services.add(tokenListService)
 	const profileService = new ProfileService(config, logger, browserApi)
 	services.add(profileService)
 	wirePxeProviders(profileService)

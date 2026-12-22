@@ -19,6 +19,7 @@ import {
 	BUNDLED_TOKEN_CLASS_IDS,
 	readTokenList,
 	selectEntries,
+	type ListedClass,
 	parsePayload,
 	type PinnedKey,
 	type PriceFeeds,
@@ -36,6 +37,7 @@ import { listenClaimed } from "./egress-guard"
 import { pollUntil } from "./poll"
 
 const LIST_PATH = "/v1/list.json"
+const ARTIFACTS_PATH = "/v1/artifacts/"
 const PUBLISHED_PATH = path.join(REPO_ROOT, "infra/token-list/public/v1/list.json")
 const SOURCE_PATH = path.join(REPO_ROOT, "infra/token-list/list.source.json")
 const STORAGE_KEY = "nulo:core:token-list"
@@ -80,12 +82,17 @@ export const E2E_PRICE_FEEDS: PriceFeeds = {
 }
 
 /** A source of `tokens`, with the feed of each price id they name: strict refuses a record no entry names. */
-function sourceOf(tokens: readonly unknown[], flagged?: readonly TokenListPair[]): string {
+function sourceOf(tokens: readonly unknown[], flagged?: readonly TokenListPair[], classes?: readonly ListedClass[]): string {
 	const ids = new Set(
 		tokens.flatMap((t) => ((t as Partial<TokenListEntry>).priceId === undefined ? [] : [(t as TokenListEntry).priceId])),
 	)
 	const named = Object.entries(E2E_PRICE_FEEDS).filter(([id]) => ids.has(id))
-	return JSON.stringify({ tokens, ...(flagged && { flagged }), ...(named.length > 0 && { priceFeeds: Object.fromEntries(named) }) })
+	return JSON.stringify({
+		tokens,
+		...(flagged && { flagged }),
+		...(named.length > 0 && { priceFeeds: Object.fromEntries(named) }),
+		...(classes && { classes }),
+	})
 }
 
 /** The pairs the source run's list flags as a scam; the published list flags none. Each is a curve point
@@ -108,13 +115,13 @@ export function e2eSigner(): Promise<Signer> {
 	return signer
 }
 
-/** `E2E_LIST_TOKENS` and `E2E_LIST_FLAGGED` (or `tokens` and `flagged` in their place), signed with the
- *  run's key at `nowMs`'s sequence. */
+/** `E2E_LIST_TOKENS` and `E2E_LIST_FLAGGED` (or `tokens` and `flagged` in their place), with `classes`,
+ *  signed with the run's key at `nowMs`'s sequence. */
 export async function signTestList(
-	opts: { tokens?: readonly unknown[]; flagged?: readonly TokenListPair[]; nowMs?: number } = {},
+	opts: { tokens?: readonly unknown[]; flagged?: readonly TokenListPair[]; classes?: readonly ListedClass[]; nowMs?: number } = {},
 ): Promise<string> {
 	const { seedHex, pinned } = await e2eSigner()
-	const sourceText = sourceOf(opts.tokens ?? E2E_LIST_TOKENS, opts.flagged ?? E2E_LIST_FLAGGED)
+	const sourceText = sourceOf(opts.tokens ?? E2E_LIST_TOKENS, opts.flagged ?? E2E_LIST_FLAGGED, opts.classes)
 	const signed = await signList({ sourceText, seedHex, keyId: pinned.keyId, nowMs: opts.nowMs ?? Date.now(), keys: [pinned] })
 	return signed.envelopeText
 }
@@ -136,6 +143,8 @@ export interface ListHost {
 	/** The page a browser tab opens to store a cookie for the host. */
 	cookieUrl: string
 	serve(envelope: string): void
+	/** Serves `bytes` at `artifacts/<sha256>.json` beside the list, as the production host does; returns the digest. */
+	serveArtifact(bytes: Uint8Array): string
 	/** The headers of every list request so far, in order. */
 	requests(): readonly ListRequest[]
 	stop(): Promise<void>
@@ -165,10 +174,13 @@ function workerHeaders(urlPath: string): Record<string, string> {
 export async function serveTokenList(): Promise<ListHost> {
 	const headers = { ...workerHeaders(LIST_PATH), "Content-Type": "application/json" }
 	const seen: ListRequest[] = []
+	const artifacts = new Map<string, Uint8Array>()
 	let envelope = ""
 	const handle = (req: IncomingMessage, res: ServerResponse) => {
 		req.resume()
 		if (req.url === "/cookie") return res.writeHead(200, { "Set-Cookie": "nulo-e2e=1; Path=/" }).end("ok")
+		const artifact = artifacts.get(req.url ?? "")
+		if (artifact) return res.writeHead(200, { ...workerHeaders(req.url ?? ""), "Content-Type": "application/json" }).end(artifact)
 		if (req.url !== LIST_PATH) return res.writeHead(404).end()
 		seen.push({
 			cookie: req.headers.cookie,
@@ -186,6 +198,11 @@ export async function serveTokenList(): Promise<ListHost> {
 		cookieUrl: `http://localhost:${port}/cookie`,
 		serve: (text) => {
 			envelope = text
+		},
+		serveArtifact: (bytes) => {
+			const sha256 = createHash("sha256").update(bytes).digest("hex")
+			artifacts.set(`${ARTIFACTS_PATH}${sha256}.json`, bytes)
+			return sha256
 		},
 		requests: () => seen,
 		stop: () => {

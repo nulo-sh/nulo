@@ -814,6 +814,46 @@ export class NodeUnreachableError extends WalletError {
 	}
 }
 
+/** The token's class is one the signed list names, and its file is not yet downloaded and verified. */
+export class ListedClassPendingError extends WalletError {
+	public static readonly CODE = "LISTED_CLASS_PENDING"
+	public static readonly MESSAGE = "The contract file of this token's class is not downloaded yet"
+
+	public constructor(message: string = ListedClassPendingError.MESSAGE, details?: unknown) {
+		super(ListedClassPendingError.CODE, message, details, "ListedClassPendingError")
+	}
+}
+
+/** The last download of a listed class's file failed: the network, the host or a file that is not the signed one. */
+export class ListedClassDownloadError extends WalletError {
+	public static readonly CODE = "LISTED_CLASS_DOWNLOAD_FAILED"
+	public static readonly MESSAGE = "The contract file of this token's class could not be downloaded"
+
+	public constructor(message: string = ListedClassDownloadError.MESSAGE, details?: unknown) {
+		super(ListedClassDownloadError.CODE, message, details, "ListedClassDownloadError")
+	}
+}
+
+/** A listed class this version cannot run: another oracle major, or a signed file it refuses. */
+export class ListedClassUnrunnableError extends WalletError {
+	public static readonly CODE = "LISTED_CLASS_UNRUNNABLE"
+	public static readonly MESSAGE = "This version cannot run the contract of this token's class"
+
+	public constructor(message: string = ListedClassUnrunnableError.MESSAGE, details?: unknown) {
+		super(ListedClassUnrunnableError.CODE, message, details, "ListedClassUnrunnableError")
+	}
+}
+
+/** A token class neither compiled in nor listed, or listed but held in another copy by this store. */
+export class UnsupportedContractClassError extends WalletError {
+	public static readonly CODE = "UNSUPPORTED_CONTRACT_CLASS"
+	public static readonly MESSAGE = "This token's contract class is not supported"
+
+	public constructor(message: string = UnsupportedContractClassError.MESSAGE, details?: unknown) {
+		super(UnsupportedContractClassError.CODE, message, details, "UnsupportedContractClassError")
+	}
+}
+
 /**
  * Every class a wire `code` rebuilds as. `RpcConnectError` is absent on purpose: it never crosses
  * the wire.
@@ -859,6 +899,10 @@ const REBUILT_AS = [
 	OperationNotRecordedError,
 	ImportedAccountUnusableError,
 	NodeUnreachableError,
+	ListedClassPendingError,
+	ListedClassDownloadError,
+	ListedClassUnrunnableError,
+	UnsupportedContractClassError,
 ] as const
 
 /** A `Map`, not an object, so a code such as `"constructor"` resolves to nothing. */

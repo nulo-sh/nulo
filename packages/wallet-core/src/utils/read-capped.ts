@@ -7,18 +7,17 @@ export class ResponseTooLargeError extends Error {
 }
 
 /**
- * Reads `response`'s body as UTF-8 text, decoded as `Response.json()` decodes it, and refuses with
- * {@link ResponseTooLargeError} past `maxBytes`: a declared `content-length` over the budget before any
- * read, a streamed body at the first chunk past it. Either refusal cancels the body. A response with no
- * body reads as `""`.
+ * Reads `response`'s body as bytes and refuses with {@link ResponseTooLargeError} past `maxBytes`: a
+ * declared `content-length` over the budget before any read, a streamed body at the first chunk past it.
+ * Either refusal cancels the body. A response with no body reads as no bytes.
  */
-export async function readBodyCapped(response: Response, maxBytes: number): Promise<string> {
+export async function readBodyBytesCapped(response: Response, maxBytes: number): Promise<Uint8Array> {
 	if (Number(response.headers.get("content-length")) > maxBytes) {
 		response.body?.cancel().catch(() => {})
 		throw new ResponseTooLargeError(maxBytes)
 	}
 	const reader = response.body?.getReader()
-	if (!reader) return ""
+	if (!reader) return new Uint8Array(0)
 	const chunks: Uint8Array[] = []
 	let size = 0
 	for (let read = await reader.read(); !read.done; read = await reader.read()) {
@@ -35,5 +34,10 @@ export async function readBodyCapped(response: Response, maxBytes: number): Prom
 		bytes.set(chunk, offset)
 		offset += chunk.byteLength
 	}
-	return new TextDecoder().decode(bytes)
+	return bytes
+}
+
+/** {@link readBodyBytesCapped}, decoded as UTF-8 as `Response.json()` decodes it. */
+export async function readBodyCapped(response: Response, maxBytes: number): Promise<string> {
+	return new TextDecoder().decode(await readBodyBytesCapped(response, maxBytes))
 }

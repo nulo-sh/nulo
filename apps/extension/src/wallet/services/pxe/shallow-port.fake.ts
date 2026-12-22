@@ -16,6 +16,7 @@
 import type { ContractArtifact } from "@aztec-labs/stdlib/abi"
 import type { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
 import type { ContractInstanceWithAddress } from "@aztec-labs/stdlib/contract"
+import type { ListedClassState } from "@nulo/aztec-runtime/listed-artifacts"
 import type { IPXE } from "@/wallet/services/pxe/client"
 import type { ShallowPxe, ShallowPxeClient } from "./shallow-port"
 
@@ -29,6 +30,8 @@ export interface ShallowPxeFakeConfig {
 	artifacts?: Map<string, ContractArtifact>
 	/** Addresses the PXE already has registered (drives the dedup branch). */
 	registered?: AztecAddress[]
+	/** Listed states by class id; any other class is unlisted. */
+	listedStates?: Map<string, ListedClassState>
 }
 
 export interface ShallowPxeFake {
@@ -70,7 +73,10 @@ export function makeShallowPxeFake(config: ShallowPxeFakeConfig = {}): ShallowPx
 	// returns. The fake's surface is capped at ShallowPxe (it has no simulateTx/
 	// proveTx), so a test that reaches a deep path throws loudly at runtime.
 	return {
-		client: { getPXE: () => pxe as unknown as IPXE },
+		client: {
+			getPXE: () => pxe as unknown as IPXE,
+			getListedClassState: async (classId) => config.listedStates?.get(classId) ?? "unlisted",
+		},
 		pxe,
 		registerCalls,
 		registeredAddresses,

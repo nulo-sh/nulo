@@ -22,6 +22,7 @@ import {
 import type { PrivateEventFilter } from "@aztec-labs/aztec.js/wallet"
 import type { PackedPrivateEvent } from "@aztec-labs/pxe/client/bundle"
 import z from "zod"
+import { type ListedClassSet, type ListedClassState, ListedClassStateSchema } from "./listed-artifacts"
 import type { ILogger } from "@nulo/wallet-core/logger"
 import { isObjectLike, toBase64 } from "@nulo/wallet-core/utils"
 import type { ServiceSpec } from "@nulo/wallet-core/base"
@@ -548,6 +549,14 @@ export class PxeServiceClientBase extends ServiceClient<Methods, PxeEvents> impl
 	 *  profile's current incarnation generation. Fired by the missing-key retry path. */
 	public async provisionChainStoreKey(profileId: string, storeKeyBase64: string, generation: string): Promise<void> {
 		await this.request("provisionChainStoreKey", profileId, storeKeyBase64, generation)
+	}
+
+	public async setListedClasses(set: ListedClassSet): Promise<void> {
+		await this.request("setListedClasses", set)
+	}
+
+	public async getListedClassState(classId: string): Promise<ListedClassState> {
+		return await ListedClassStateSchema.parseAsync(await this.request("getListedClassState", classId))
 	}
 }
 

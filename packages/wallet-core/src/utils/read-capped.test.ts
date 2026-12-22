@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest"
-import { ResponseTooLargeError, readBodyCapped } from "./read-capped"
+import { ResponseTooLargeError, readBodyBytesCapped, readBodyCapped } from "./read-capped"
 
 const encode = (text: string) => new TextEncoder().encode(text)
 
@@ -56,5 +56,13 @@ describe("readBodyCapped", () => {
 
 	test("a response with no body reads as an empty string", async () => {
 		expect(await readBodyCapped(new Response(null), 8)).toBe("")
+	})
+})
+
+describe("readBodyBytesCapped", () => {
+	test("returns the bytes undecoded, invalid UTF-8 included, and refuses one byte past the budget", async () => {
+		const bytes = new Uint8Array([0xff, 0xfe, 0x00, 0x41])
+		expect(await readBodyBytesCapped(streamed([bytes.slice(0, 2), bytes.slice(2)]).response, 4)).toEqual(bytes)
+		await expect(readBodyBytesCapped(streamed([bytes, new Uint8Array([1])]).response, 4)).rejects.toBeInstanceOf(ResponseTooLargeError)
 	})
 })

@@ -365,9 +365,15 @@ async function startReset(h: H) {
 }
 
 describe("a stale network reset through the real service graph", () => {
-	test("wipes every store's rows for the old chain, leaves the other chain's rows as they were, and re-creates the accounts", async () => {
+	test("wipes every store's rows for the old chain, leaves the other chain's and the device's rows as they were, and re-creates the accounts", async () => {
 		const h = await harness()
 		const { stale, local } = await twoChains(h)
+		const listed = {
+			"nulo:core:listed-classes": JSON.stringify({
+				classes: { [`0x${"9".padStart(64, "0")}`]: { sha256: "ab".repeat(32), bytes: 1000, keyId: "k" } },
+			}),
+		}
+		await h.api.storage.local.set(listed)
 		await scansSettled(h)
 		const before = await snapshot(h)
 		expect(stale.length).toBeGreaterThanOrEqual(12)
@@ -397,6 +403,7 @@ describe("a stale network reset through the real service graph", () => {
 		expect(local.every((k) => k in after)).toBe(true)
 		expect(await opened(after)).toEqual(await opened(before))
 		expect(h.pxeClears).toEqual([["p1", OLD]])
+		expect(after["nulo:core:listed-classes"]).toBe(listed["nulo:core:listed-classes"])
 
 		const moved = (await h.account.getAccountsRaw("p1")).filter((a) => a.chainId === NEW)
 		expect(moved.map((a) => [a.type, a.index, a.name, a.visible, a.address]).sort()).toEqual([

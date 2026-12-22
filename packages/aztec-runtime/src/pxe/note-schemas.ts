@@ -1,3 +1,4 @@
+import type { ContractArtifact } from "@aztec-labs/stdlib/abi"
 import { memoizeAsync } from "./async-memo"
 import { _resetArtifactCatalogForTests, getCatalogEntry } from "./artifact-catalog"
 
@@ -76,6 +77,13 @@ const schemasMemo = memoizeAsync<NoteSchemaMap>(async () => {
 
 	return map
 })
+
+/** The balance-note row of a listed token class, its slot read from the verified artifact's storage
+ *  layout: `private_balances` in the standards Token, `balances` in the noir-contracts one. */
+export function listedNoteSchemas(artifact: ContractArtifact): Map<string, NoteSchema> | undefined {
+	const field = artifact.storageLayout.private_balances ?? artifact.storageLayout.balances
+	return field && new Map([[canonicalSlotHex(field.slot.toString()), uintNote(artifact.name)]])
+}
 
 export async function loadProductionNoteSchemas(): Promise<NoteSchemaMap> {
 	return schemasMemo.get()

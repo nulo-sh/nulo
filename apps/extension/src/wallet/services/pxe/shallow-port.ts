@@ -1,4 +1,5 @@
 import type { ILogger } from "@/wallet/logger"
+import type { ListedClassState } from "@nulo/aztec-runtime/listed-artifacts"
 import { type IPXE, type NetworkInfo, PxeServiceClient } from "@/wallet/services/pxe/client"
 
 /**
@@ -11,9 +12,8 @@ import { type IPXE, type NetworkInfo, PxeServiceClient } from "@/wallet/services
 export type ShallowPxe = Pick<IPXE, "getContractInstance" | "getContractArtifact" | "getContracts" | "registerContract">
 
 /**
- * The seam TokenService injects (its `pxeClientFactory` ctor param). It calls
- * exactly ONE client-level method — `getPXE(network)` — so the port is just
- * that. FpcService does NOT inject this seam: it constructs `PxeServiceClient`
+ * The seam TokenService injects (its `pxeClientFactory` ctor param): `getPXE(network)`, and the
+ * listed state that names why a class has no artifact. FpcService does NOT inject this seam: it constructs `PxeServiceClient`
  * directly because its only interesting paths are bb-bound and live in Network
  * e2e (the composition-test counter-example — see
  * `apps/extension/tests/COMPOSITION-TESTS.md`), so there's nothing to swap.
@@ -28,6 +28,7 @@ export type ShallowPxe = Pick<IPXE, "getContractInstance" | "getContractArtifact
  */
 export interface ShallowPxeClient {
 	getPXE(network: NetworkInfo): IPXE
+	getListedClassState(classId: string): Promise<ListedClassState>
 }
 
 export type ShallowPxeClientFactory = (logger: ILogger) => ShallowPxeClient

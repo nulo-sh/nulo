@@ -1,5 +1,6 @@
 /**
- * Public `Transfer` event indexing for the bundled aztec-standards Token.
+ * Public `Transfer` event indexing for the bundled aztec-standards Token, and for listed classes whose
+ * verified file emits the same event.
  *
  * This is the offscreen-side (node-facing) core of the incoming-PUBLIC-transfer
  * feature. It owns:
@@ -22,6 +23,7 @@ import { memoizeAsync } from "./async-memo"
 import { DomainSeparator } from "@aztec-labs/constants"
 import { BlockNumber } from "@aztec-labs/foundation/branded-types"
 import type { Fr } from "@aztec-labs/foundation/curves/bn254"
+import type { ListedClassState } from "./listed-artifacts"
 import {
 	type ABIParameter,
 	type ContractArtifact,
@@ -110,9 +112,11 @@ export interface PublicScanTips {
 }
 
 /**
- * Node-direct class-gate verdict. `unresolved` = transient (node threw / no instance at
- * finalized) → fail closed for this tick but DO NOT cache; `non-standard` = a resolved instance
- * whose original or current class is not the bundled Token → fail closed, cacheable.
+ * Node-direct class-gate verdict. `unresolved` = transient (node threw, no instance at finalized, or a
+ * listed class whose file is still pending or retried after a failed download) → fail closed for this
+ * tick but DO NOT cache;
+ * `non-standard` = a resolved instance whose class is neither the bundled Token nor a verified listed
+ * class with its Transfer event → fail closed, cacheable.
  */
 export type PublicTokenClassStatus = "standard" | "non-standard" | "unresolved"
 
@@ -465,11 +469,33 @@ export async function getPublicScanTips(node: AztecNode): Promise<PublicScanTips
 	}
 }
 
+/** The listed classes this host holds, by id. */
+export type ListedClassView = { state(classId: string): ListedClassState; artifact(classId: string): ContractArtifact | undefined }
+
+/** A listed class's `Transfer` decodes as the bundled one only when its fields are the same. */
+function emitsBundledTransfer(artifact: ContractArtifact): boolean {
+	const events = (artifact.outputs.structs.events ?? []).filter(
+		(type): type is StructType => type.kind === "struct" && type.path === TRANSFER_EVENT_PATH,
+	)
+	return events.length === 1 && JSON.stringify(events[0].fields) === JSON.stringify(TRANSFER_EVENT_TYPE.fields)
+}
+
+/** The bundled Token, or a verified listed class that emits its `Transfer`, is admitted; a listed
+ *  class whose file may still verify is `unresolved`, so no verdict is kept before its file is. */
+async function classVerdict(classId: Fr, listed: ListedClassView | undefined): Promise<PublicTokenClassStatus> {
+	if (classId.equals(await getBundledTokenClassId())) return "standard"
+	const id = classId.toString()
+	const state = listed?.state(id)
+	if (state === "pending" || state === "failed") return "unresolved"
+	const artifact = listed?.artifact(id)
+	return artifact && emitsBundledTransfer(artifact) ? "standard" : "non-standard"
+}
+
 /**
  * Node-direct class gate. Resolves the contract from the node — NOT the PXE cascade, which
  * short-circuits on a preimage hit and reports the original class as the current one — and requires
- * BOTH its original and its current class to be the bundled Token class, since a log counts as a
- * receipt only if bundled-Token code emitted it, before or after any upgrade. Checked at BOTH the
+ * its original and its current class to be one admitted class, the same at both anchors, since a log
+ * counts as a receipt only if that code emitted it, before or after any upgrade. Checked at BOTH the
  * `finalized` (stable) anchor AND the EXACT checkpoint hash the scan is pinned to. Gating at
  * `finalized` alone left an upgrade window:
  * a contract standard-at-finalized but MALICIOUS-at-checkpointed would have its checkpointed logs
@@ -484,9 +510,10 @@ export async function resolveTokenClassStatus(
 	contract: string,
 	checkpointHash: string,
 	log?: PublicEventLogger,
+	listed?: ListedClassView,
 ): Promise<PublicTokenClassStatus> {
-	const expected = await getBundledTokenClassId()
 	const contractAddress = await AztecAddress.schema.parseAsync(contract)
+	let seen: Fr | undefined
 	const anchors: Array<{ label: string; param: "finalized" | BlockHash }> = [
 		{ label: "finalized", param: "finalized" },
 		{ label: "checkpointed", param: BlockHash.fromString(checkpointHash) },
@@ -500,9 +527,11 @@ export async function resolveTokenClassStatus(
 			return "unresolved"
 		}
 		if (!instance) return "unresolved"
-		if (!instance.originalContractClassId.equals(expected) || !instance.currentContractClassId.equals(expected)) {
-			return "non-standard"
-		}
+		const current = instance.currentContractClassId
+		if (!instance.originalContractClassId.equals(current) || (seen && !seen.equals(current))) return "non-standard"
+		seen = current
+		const verdict = await classVerdict(current, listed)
+		if (verdict !== "standard") return verdict
 	}
 	return "standard"
 }
