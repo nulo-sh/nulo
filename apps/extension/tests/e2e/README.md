@@ -215,8 +215,9 @@ uncommitted changes a build reads, is refused, so commit before you build it.
   writes them under `.e2e-state/pinned-backups/` with their SHA-256. The stored-shape guard's R5
   opens the copies in `src/wallet/storage/stored-shapes/backups/`, taken from there at the freeze;
   a pinned file is replaced only on the owner's recorded decision.
-- The live scenario needs a sandbox on the release's Aztec line, so once `dev` moves off it only
-  the replay runs.
+- The live scenario runs the release against the checkout's own sandbox, as a release runs against
+  Testnet's newer nodes: v1.4.0, on Aztec 6.0.0, populates a 6.2.0 sandbox. Only a release that a
+  later node no longer serves leaves the replay alone.
 - `tests/e2e/default-network-arrival-update.test.ts` updates into the same candidate, which seeds
   Mainnet, a default the release predates. The release's UI populates Testnet, a second account and
   a deleted Local Network, node-free. Its first case meets the arrival after the Terms sheet and
