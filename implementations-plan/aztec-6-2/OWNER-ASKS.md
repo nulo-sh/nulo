@@ -1,6 +1,6 @@
 # aztec-6-2 — owner asks
 
-Neither ask blocks A0. O1 must be answered before A1 merges; O2 decides when A0 merges.
+O1 is open and must be answered before A1 merges. O2 is answered: A0 merged as #2104 on 2026-12-21.
 
 ## O1 — the default sponsor on a stock 6.2.0 sandbox (before A1)
 
@@ -32,7 +32,7 @@ whether `0x2d8fff…69d3` stays funded.
 - **(c) Offer it on the sandbox only when funded.** A new behaviour: the fee list reads the sponsor's
   balance before listing it. More code and a network read at list time.
 
-## O2 — when A0 merges (any time)
+## O2 — when A0 merges (answered: merged)
 
 A0 is behaviour-neutral on 6.0.0 (the same sponsor bytes and address, one notices record, CI on Node
 26.15.0), and your rule of 2026-12-11 says the freezing work "should go in either way". The lane brief
