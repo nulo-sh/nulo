@@ -17,12 +17,14 @@ const read = (...path: string[]) => readFileSync(join(dest, ...path), "utf8")
 describe("@aztec-labs/pxe handshake-delivery sources", () => {
 	test("with no wallet hook, a note from another PXE is tagged through a non-interactive handshake", () => {
 		expect(read("hooks", "resolve_tagging_secret_strategy.js")).toMatch(
-			/DEFAULT_TAGGING_SECRET_STRATEGY = \{\s*type: 'non-interactive-handshake'\s*\}/,
+			/recipient\.equals\(sender\) \? \{\s*type: 'address-derived'\s*\} : \{\s*type: 'non-interactive-handshake'\s*\}/,
 		)
 	})
 
 	test("a sync scoped to an account without keys only warns", () => {
-		expect(read("logs", "log_service.js")).toContain("due to unknown address preimage")
+		expect(read("logs", "log_service.js")).toMatch(
+			/log\.warn\(`Searching only provided tagging secrets for \$\{recipient\}, whose keys are not held`/,
+		)
 	})
 })
 

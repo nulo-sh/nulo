@@ -1,7 +1,7 @@
 import { Fr } from "@aztec-labs/foundation/curves/bn254"
 import { NoteSelector } from "@aztec-labs/stdlib/abi"
 import { AztecAddress } from "@aztec-labs/stdlib/aztec-address"
-import { AppTaggingSecret } from "@aztec-labs/stdlib/logs"
+import { AppTaggingSecret, OnchainDeliveryMode } from "@aztec-labs/stdlib/logs"
 import { Note } from "@aztec-labs/stdlib/note"
 import { NoteAndSlot } from "@aztec-labs/stdlib/tx"
 import fc from "fast-check"
@@ -106,7 +106,11 @@ describe("trim — secret key names", () => {
 			"taggingIndexRanges",
 			[
 				{
-					extendedSecret: new AppTaggingSecret(new Fr(918_273_645_012n), AztecAddress.fromBigIntUnsafe(4n)),
+					extendedSecret: new AppTaggingSecret(
+						new Fr(918_273_645_012n),
+						AztecAddress.fromBigIntUnsafe(4n),
+						OnchainDeliveryMode.UNCONSTRAINED,
+					),
 					lowestIndex: 0,
 					highestIndex: 1,
 				},

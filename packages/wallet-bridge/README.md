@@ -552,7 +552,7 @@ patch does NOT restore them):
 
 If a future Aztec.js version ships its own `registerToken`, the patch's
 signature-drift guard throws at SW init (`expected 2 params, found N`). Pin the
-`@aztec-labs/wallet-sdk` version exactly (`6.0.0` today) so the patch's
+`@aztec-labs/wallet-sdk` version exactly (`6.2.0` today) so the patch's
 assumptions are stable across upgrades.
 
 ### Not in `batch`

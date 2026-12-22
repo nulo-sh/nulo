@@ -20,13 +20,12 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 # Each override lifts a package to the first release past all its advisories, which its dependents'
 # ranges exclude. Drop one once a fresh resolve without it locks no copy below that floor.
-# - glob 14.0.6: noir_codegen and jest 30 take ^13.0.6, node-pg-migrate ~11.1.0,
-#   test-exclude ^10.4.1.
-# - minimatch 11.0.8: test-exclude takes ^10.2.2.
+# - glob 14.0.6: noir_codegen takes ^13.0.6, node-pg-migrate ~11.1.0. It also lifts minimatch,
+#   which only glob takes, past its floor.
 # - systeminformation 5.33.16: @opentelemetry/host-metrics pins 5.23.8 exactly.
 # - ws 8.23.0: viem pins 8.21.0 exactly.
-# glob 14 and minimatch 11 are majors those dependents predate. `aztec start` only imports glob,
-# through node-pg-migrate, and calls neither: re-check that whenever the tree moves.
+# glob 14 is a major those dependents predate. `aztec start` only imports it, through
+# node-pg-migrate, and never calls it: re-check that whenever the tree moves.
 cat > "$WORK/package.json" <<JSON
 {
   "name": "aztec-cli",
@@ -37,7 +36,6 @@ cat > "$WORK/package.json" <<JSON
   },
   "overrides": {
     "glob": "^14.0.6",
-    "minimatch": "^11.0.8",
     "systeminformation": "^5.33.16",
     "ws": "^8.23.0"
   }

@@ -28,7 +28,7 @@ const sqliteWasm = resolveExportedAsset("@aztec-labs/sqlite3mc-wasm", "./vendor/
 
 assertPackageIdentity("@aztec-labs/sqlite3mc-wasm", {
 	from: import.meta.url,
-	expectVersion: "6.0.0",
+	expectVersion: "6.2.0",
 	lockstepVia: "@aztec-labs/kv-store", // the copy kv-store consumes must be the copy we ship
 })
 ```

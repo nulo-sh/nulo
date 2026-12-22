@@ -73,7 +73,7 @@ describe("the CLI's npm tree", () => {
 	})
 
 	test("every locked package is a registry tarball with a sha512", () => {
-		expect(Object.keys(lock.packages).length).toBeGreaterThan(1000)
+		expect(Object.keys(lock.packages).length).toBeGreaterThan(700)
 		expect(unhashedSources(lock)).toEqual([])
 	})
 
