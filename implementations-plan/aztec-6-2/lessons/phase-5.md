@@ -19,3 +19,25 @@
 - `PREFUND_ADDRESSES` in the node's environment funds the frozen sponsor at genesis: the sponsored specs pass
   prover-ON on 6.2.0, so the 6.0.0 bytes prove and pay there (I3).
 - Local proving here was in-browser (bb.js 6.2.0's WASM), because native proving needs the missing release.
+- `fee-sponsor-funding`'s "Nulo verified" case cannot derive Nulo's sponsor from the line's package any
+  more; the playground takes the address instead (D13).
+- Freezing the sponsor froze the class the wallet bundles too. A dApp that registers a line's SponsoredFPC
+  without its artifact is refused, as for any custom contract. The spec's salt-1 sponsor did that and went red
+  on both browsers; it now derives from the frozen class. The same fact closes the by-hand way around O1.
+
+# Phase 7 — lessons (the cross-line update)
+
+- v1.4.0, on Aztec 6.0.0, populates a 6.2.0 sandbox through its own UI, and the candidate opens its stores.
+- `waitForFreshBalanceRow` refreshes through Home's tokens menu. Called on the token page it dies on the menu
+  before it reads a balance (Gemini, review round 1), so the update reads it on Home.
+- The new check was shown red with a throwaway candidate that opens the store with a wrong key: the row still
+  held the right balances (public 9, private 25) beside `syncFailure` "file is not a database". The rendered
+  values alone would have passed. A first try went red earlier, in v1.4.0's own population, on a 5-second
+  toast missed at load average ~190 on 188 cores; the rerun reached the check.
+- The check does not tell a store that opened from one that was emptied and synced again;
+  `chain-coordinates.test.ts` and `opfs-store.test.ts` pin the directory and the refusal to wipe.
+- The replay first went red on both browsers before it updated anything: v1.4.0 read 0 of its 1 dApp session.
+  The recording was committed 2026-12-15T17:23Z and its session lives 7 days, so it had lapsed about two hours
+  earlier. A fresh recording, made by the live scenario against the 6.2.0 sandbox, replays 4 of 4 on Chrome and
+  Firefox. It is not committed: it would lapse again before this merges, and the e2e README asks for one
+  from the release's own line.

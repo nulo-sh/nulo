@@ -21,6 +21,10 @@ UPDATE.md), a transaction paid by `0x2d8fff…69d3` is one sent from Nulo, and o
 one sent through a dApp on the new line: the fee payer tells them apart. The wallet does not control
 whether `0x2d8fff…69d3` stays funded.
 
+**No way around it by hand.** The wallet bundles the artifact of the frozen 6.0.0 class only, so adding a stock
+6.2.0 sandbox's own sponsor in Settings fails ("Contract instance not found", or "Contract artifact not found"
+where the instance is known) until an app has registered that sponsor with its artifact.
+
 **Options.**
 - **(a) Keep offering it, document the fix (recommended).** No UI change. The repository's developer docs
   say: start the sandbox with `PREFUND_ADDRESSES=0x2d8fff82a3b0c15d0a89169e7d8d043e079ab94d52031f1de1e4972ebad169d3`.

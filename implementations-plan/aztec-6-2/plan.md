@@ -364,6 +364,13 @@ Post-implementation loop over A0 and A0s (Codex, gpt-6.1-sol high; Gemini capped
   digest-only red, a comment restating its test title, a long loader header), all verified and applied.
 - Round 3 (resumed, on the fix): `approve`; converged.
 
+Post-implementation loop over A1 (Codex, gpt-6.1-sol high, and Gemini, neon high, on one prompt file):
+- Round 1: Codex `conditional approve`: O1 stays open (it holds the merge, § Status) and one comment, fixed.
+  Gemini `conditional approve`: one high (the fresh-balance wait ran on the token page, where Home's menu
+  does not exist), one low and the comments, all verified and fixed.
+- Round 2 (resumed, on the fixes): Gemini `approve`. Codex `conditional approve`, no new finding, on two runs
+  still in flight: the live update on both browsers and its negative control.
+
 ## Delivery
 
 A0: one draft PR from `worktree-aztec-6-2` to `dev`. A0s: branch `aztec-6-2-staged` on A0's tip, pushed, no
