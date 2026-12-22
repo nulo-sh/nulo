@@ -36,7 +36,7 @@ async function signer(keyId = "nulo-ci-1") {
 	const seed = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("")
 	const privateKey = await importSeed(seed)
 	const pinned: PinnedKey = { keyId, publicKey: await publicKeyOf(privateKey) }
-	const sign = async (sequence: number, symbol = "USDC") => {
+	const sign = async (sequence: number, symbol = "USDC", extra: Record<string, unknown> = {}) => {
 		const payload = {
 			format: "nulo-token-list/1",
 			sequence,
@@ -52,6 +52,7 @@ async function signer(keyId = "nulo-ci-1") {
 				},
 			],
 			flagged: FLAGGED,
+			...extra,
 		}
 		return JSON.stringify(await signEnvelope(new TextEncoder().encode(JSON.stringify(payload)), privateKey, keyId))
 	}
@@ -137,6 +138,38 @@ describe("TokenListService admission", () => {
 })
 
 describe("TokenListService commit", () => {
+	test("keeps only the entries and feeds of bundled classes from a list that names a class file", async () => {
+		const { pinned, sign } = await signer()
+		const listedClass = `0x${"9".padStart(64, "0")}`
+		const listed = {
+			chainId: 7,
+			address: `0x${"3".padStart(64, "0")}`,
+			classId: listedClass,
+			symbol: "NEW",
+			decimals: 6,
+			name: "New",
+			priceId: "new-coin",
+		}
+		const body = await sign(aboveFloor(1), "USDC", {
+			tokens: [
+				{
+					chainId: 7,
+					address: `0x${"1".padStart(64, "0")}`,
+					classId: BUNDLED_TOKEN_CLASS_IDS[0],
+					symbol: "USDC",
+					decimals: 6,
+					name: "Test",
+				},
+				listed,
+			],
+			priceFeeds: { "new-coin": { min: 0.2, max: 5, ticker: "NEW" } },
+			classes: [{ classId: listedClass, sha256: "ab".repeat(32), bytes: 1000, oracleMajor: 33 }],
+		})
+		const { service } = await makeHarness({ keys: [pinned], answers: [{ body }], accepted: true })
+		expect(service.getSnapshot()?.entries.map((e) => e.symbol)).toEqual(["USDC"])
+		expect(service.getSnapshot()?.priceFeeds).toEqual({})
+	})
+
 	test("keeps the held list against an equal, a lower and a forged sequence", async () => {
 		const { pinned, sign } = await signer()
 		const forger = await signer()

@@ -531,12 +531,12 @@ describe("the prepare summary", () => {
 		)
 	})
 
-	test("reads the served envelope's tokens, flags and feeds, and none before the first publish", () => {
+	test("reads the served envelope's tokens, flags, feeds and classes, and none before the first publish", () => {
 		const flagged = [{ chainId: 1, address: token(9).address }]
 		const priceFeeds = { "usd-coin": { min: 0.2, max: 5, ticker: "USDC" } }
-		expect(publishedList(undefined)).toEqual({ tokens: [], flagged: [], priceFeeds: {} })
-		expect(publishedList(envelopeFor(5, [token(4)]))).toEqual({ tokens: [token(4)], flagged: [], priceFeeds: {} })
-		expect(publishedList(envelopeFor(5, [token(4)], flagged))).toEqual({ tokens: [token(4)], flagged, priceFeeds: {} })
+		expect(publishedList(undefined)).toEqual({ tokens: [], flagged: [], priceFeeds: {}, classes: [] })
+		expect(publishedList(envelopeFor(5, [token(4)]))).toEqual({ tokens: [token(4)], flagged: [], priceFeeds: {}, classes: [] })
+		expect(publishedList(envelopeFor(5, [token(4)], flagged))).toEqual({ tokens: [token(4)], flagged, priceFeeds: {}, classes: [] })
 		expect(publishedList(envelopeFor(5, [token(4)], undefined, priceFeeds)).priceFeeds).toEqual(priceFeeds)
 	})
 })

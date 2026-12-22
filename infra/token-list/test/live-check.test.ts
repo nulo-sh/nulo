@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { BUNDLED_TOKEN_CLASS_IDS, TOKEN_METADATA_SLOTS, type TokenListEntry } from "@nulo/token-list"
 import { describe, expect, test } from "vitest"
 import { canonical } from "../scripts/check"
-import { type LiveCheckIO, liveCheck } from "../scripts/live-check"
+import { type LiveCheckIO, liveCheck, slotsFrom } from "../scripts/live-check"
 import { REPO_ROOT } from "../scripts/summary"
 
 // Wire shapes as `https://aztec-testnet.drpc.org` sends them (6.0.0): chain 685146337.
@@ -230,6 +230,19 @@ describe("the live check", () => {
 	test("a class with no known slots is not checked", async () => {
 		const other = token(1, { classId: OTHER_CLASS })
 		expect((await rows([other], node([other]))).results).toEqual(["not checked: no storage layout for the class"])
+	})
+
+	test("a listed class is read at the slots its class entry gives", async () => {
+		const listed = token(1, { classId: OTHER_CLASS })
+		const slots = { symbol: 9, decimals: 11 }
+		const n = node([listed], (c) => {
+			if (c.method !== "aztec_getPublicStorageAt") return undefined
+			return result(c.params[2] === hex(slots.symbol) ? symbolField("USDC") : c.params[2] === hex(slots.decimals) ? hex(6) : hex(0))
+		})
+		const entry = { classId: OTHER_CLASS, sha256: "ab".repeat(32), bytes: 1, oracleMajor: 33, metadataSlots: slots }
+		const { text } = await liveCheck([listed], [URL_A], n.io, slotsFrom([entry]))
+		expect(text).toContain("| matches |")
+		expect(n.calls.filter((c) => c.method === "aztec_getPublicStorageAt").map((c) => c.params[2])).toEqual([hex(9), hex(11)])
 	})
 
 	test("a transport failure ends the node's reads", async () => {

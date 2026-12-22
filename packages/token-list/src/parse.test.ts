@@ -6,7 +6,9 @@ import {
 	BN254_FR_MODULUS,
 	checkPayload,
 	checkSource,
+	MAX_CLASS_BYTES,
 	MAX_ENTRIES_PER_CHAIN,
+	MAX_LISTED_CLASSES,
 	PayloadError,
 	parsePayload,
 	selectEntries,
@@ -340,5 +342,110 @@ describe("selectEntries", () => {
 		expect(chain1.map((t) => t.symbol)).toEqual(Array.from({ length: MAX_ENTRIES_PER_CHAIN }, (_, i) => `T${i}`))
 		expect(selected.find((t) => t.chainId === 2)).toEqual(expect.not.objectContaining({ priceId: expect.anything() }))
 		expect(chain1[0].priceId).toBe("usd-coin")
+	})
+})
+
+describe("classes", () => {
+	const LISTED = hex64(0x1234n)
+	const klass = (classId: string, over: Record<string, unknown> = {}) => ({
+		classId,
+		release: "@aztec-foundation/aztec-standards@6.2.0",
+		sha256: "ab".repeat(32),
+		bytes: 5_098_645,
+		oracleMajor: 33,
+		metadataSlots: { symbol: 3, decimals: 5 },
+		...over,
+	})
+	const walletFields = ({ classId, sha256, bytes, oracleMajor }: ReturnType<typeof klass>) => ({ classId, sha256, bytes, oracleMajor })
+	const listed = (over: Record<string, unknown> = {}, tokens = [entry(0), entry(1, { classId: LISTED })]) =>
+		payload(tokens, { classes: [klass(LISTED, over)] })
+	const signedRead = async (value: unknown) => {
+		const { privateKey, pinned } = await freshKey()
+		const bytes = new TextEncoder().encode(JSON.stringify({ ...(value as object), sequence: SEQUENCE_FLOOR }))
+		return readTokenList(JSON.stringify(await signEnvelope(bytes, privateKey, pinned.keyId)), [pinned])
+	}
+
+	test("both modes read a class entry; the wallet keeps only the fields it acts on and the tokens of the class", async () => {
+		expect(checkPayload(listed(), "strict").classes).toEqual([klass(LISTED)])
+		expect(checkPayload(listed(), "wallet").classes).toEqual([walletFields(klass(LISTED))])
+		expect(checkSource({ tokens: [entry(0), entry(1, { classId: LISTED })], classes: [klass(LISTED)] }).classes).toEqual([
+			klass(LISTED),
+		])
+		const list = await signedRead(listed())
+		expect(list.entries.map((e) => e.classId)).toEqual([CLASS, LISTED])
+		expect(list.classes).toEqual([walletFields(klass(LISTED))])
+	})
+
+	test("a reader that knows no classes, as releases before them run, keeps every bundled-class token and skips the rest", () => {
+		const extended = listed({}, [entry(0, { classId: LISTED }), entry(1), entry(2, { classId: LISTED }), entry(3)])
+		const tokens = checkPayload(extended, "wallet").tokens
+		expect(selectEntries(tokens, {}).map((e) => e.symbol)).toEqual(["T1", "T3"])
+	})
+
+	test.each([
+		["an upper-case digest", { sha256: "AB".repeat(32) }, "sha256"],
+		["a short digest", { sha256: "ab".repeat(31) }, "sha256"],
+		["a file over the size ceiling", { bytes: MAX_CLASS_BYTES + 1 }, "bytes"],
+		["an empty file", { bytes: 0 }, "bytes"],
+		["an oracle major that is no integer", { oracleMajor: 33.2 }, "oracleMajor"],
+	])("strict refuses %s; the wallet drops the class and skips its tokens", async (_, over, field) => {
+		expect(refusedAt(listed(over), "strict")).toBe(`payload.classes[0].${field}`)
+		expect(checkPayload(listed(over), "wallet").classes).toEqual([])
+		const list = await signedRead(listed(over))
+		expect(list.entries.map((e) => e.classId)).toEqual([CLASS])
+		expect(list.classes).toEqual([])
+	})
+
+	test("strict refuses a bundled class listed; the wallet drops that entry and keeps the bundled class's tokens", async () => {
+		const value = payload([entry(0)], { classes: [klass(CLASS)] })
+		expect(refusedAt(value, "strict")).toBe("payload.classes[0].classId")
+		const list = await signedRead(value)
+		expect(list.entries.map((e) => e.symbol)).toEqual(["T0"])
+		expect(list.classes).toEqual([])
+	})
+
+	test("strict refuses a class listed twice; the wallet drops every entry of it and skips its tokens", async () => {
+		const value = payload([entry(0), entry(1, { classId: LISTED })], {
+			classes: [klass(LISTED), klass(LISTED, { sha256: "cd".repeat(32) })],
+		})
+		expect(refusedAt(value, "strict")).toBe("payload.classes[1].classId")
+		const list = await signedRead(value)
+		expect(list.entries.map((e) => e.symbol)).toEqual(["T0"])
+		expect(list.classes).toEqual([])
+	})
+
+	test("the wallet drops a class named twice even when one of the two entries is malformed", async () => {
+		const value = payload([entry(0), entry(1, { classId: LISTED })], {
+			classes: [klass(LISTED, { sha256: "AB".repeat(32) }), klass(LISTED)],
+		})
+		expect(checkPayload(value, "wallet").classes).toEqual([])
+		expect((await signedRead(value)).entries.map((e) => e.symbol)).toEqual(["T0"])
+	})
+
+	test("strict refuses a class no token names and a token whose class is neither bundled nor listed; the wallet acts on neither", async () => {
+		const unused = payload([entry(0)], { classes: [klass(LISTED)] })
+		expect(refusedAt(unused, "strict")).toBe("payload.classes[0].classId")
+		expect((await signedRead(unused)).classes).toEqual([])
+		const unlisted = listed({}, [entry(0), entry(1, { classId: LISTED }), entry(2, { classId: hex64(7n) })])
+		expect(refusedAt(unlisted, "strict")).toBe("payload.tokens[2].classId")
+		expect((await signedRead(unlisted)).entries.map((e) => e.symbol)).toEqual(["T0", "T1"])
+	})
+
+	test("over the count ceiling, or not an array, the list is unreadable in both modes", () => {
+		const nine = Array.from({ length: MAX_LISTED_CLASSES + 1 }, (_, i) => klass(hex64(BigInt(0x1000 + i))))
+		const tokens = nine.map((c, i) => entry(i, { classId: c.classId, chainId: 1 + Math.floor(i / 8) }))
+		for (const mode of ["wallet", "strict"] as const) {
+			expect(refusedAt(payload(tokens, { classes: nine }), mode)).toBe("payload.classes")
+			expect(refusedAt(payload([entry(0)], { classes: {} }), mode)).toBe("payload.classes")
+		}
+		expect(checkPayload(payload(tokens.slice(0, 8), { classes: nine.slice(0, 8) }), "strict").classes).toHaveLength(MAX_LISTED_CLASSES)
+	})
+
+	test("the wallet ignores an unknown key and the publisher's fields in a class entry; strict refuses an unknown key or a bad release", () => {
+		const extended = listed({ mirror: "https://x", release: "not a release", metadataSlots: "x" })
+		expect(checkPayload(extended, "wallet").classes).toEqual([walletFields(klass(LISTED))])
+		expect(refusedAt(listed({ mirror: "https://x" }), "strict")).toBe("payload.classes[0].mirror")
+		expect(refusedAt(listed({ release: "aztec-standards@latest" }), "strict")).toBe("payload.classes[0].release")
+		expect(refusedAt(listed({ metadataSlots: { symbol: 3 } }), "strict")).toBe("payload.classes[0].metadataSlots.decimals")
 	})
 })

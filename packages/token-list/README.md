@@ -13,9 +13,10 @@ and no `node_modules`.
 | File | Purpose |
 |---|---|
 | `src/envelope.ts` | Envelope encode, sign and verify (Ed25519, domain prefix `nulo-token-list/1\n`), canonical base64url, seed import. |
-| `src/parse.ts` | Payload and source validation in `wallet` and `strict` modes, the `flagged` set included; `selectEntries` (bundled class, first 16 per chain, a price id only with its list's accepted feed). |
+| `src/parse.ts` | Payload and source validation in `wallet` and `strict` modes, the `flagged` set and the `classes` entries included (`MAX_LISTED_CLASSES`, `MAX_CLASS_BYTES`); `selectEntries` (a bundled or listed class, first 16 per chain, a price id only with its list's accepted feed). |
+| `src/artifact-facts.ts` | What a raw contract artifact says of itself with no Aztec hashing: the oracle major in its `file_map`, the storage slots of its own contract. |
 | `src/icon.ts` | An entry's picture or bridge picture: an SVG `data:` URL within its budget (`MAX_ICON_CHARS`, `MAX_BRIDGE_ICON_CHARS`) whose text passes the drawing allowlist (`isTokenIcon`, `iconBytes`). |
-| `src/index.ts` | `readTokenList(text, keys, floor)`: verify, then parse, then refuse a sequence below the floor, then select. The wallet's one entry point. |
+| `src/index.ts` | `readTokenList(text, keys, floor)`: verify, then parse, then refuse a sequence below the floor, then select the entries of bundled and listed classes and the class entries they name. The wallet's one entry point. |
 | `src/floor.json` | The compiled sequence floor, `SEQUENCE_FLOOR`: the last list that delisted or flagged a token. Raised by that list's publish PR. |
 | `src/keys.ts` | The pinned public keys, `nulo-ci-1` and `nulo-recovery-1`. |
 | `src/class-ids.ts` | Token classes the wallet bundles an artifact for, each with the public storage slots of its `symbol` and `decimals`. |
@@ -33,7 +34,10 @@ and no `node_modules`.
 - **The signer signs only what a wallet accepts**: strict parsing, a key matching the pinned one,
   a sequence above the published envelope's, and a self-verification of the bytes it writes.
 - **A flagged pair is never listed.** Both modes refuse a list that names a pair in `tokens` and in
-  `flagged`, and the approver's digest (`listSha256`) covers both arrays and the feeds.
+  `flagged`, and the approver's digest (`listSha256`) covers both arrays, the feeds and the classes.
+- **A class entry never names a bundled class**, so a list can add a class file but never replace the
+  bytes a release ships. Strict also refuses a token of a class neither bundled nor listed and a class
+  no token names; the wallet drops what it cannot accept and skips that class's tokens.
 - **Pins live in the extension.** `apps/extension/src/wallet/services/token-list/token-list-pins.test.ts`
   ties `BUNDLED_TOKEN_CLASS_IDS` to `getBundledTokenClassId()`, `TOKEN_METADATA_SLOTS` to the bundled artifact's `storageLayout`
   and `BN254_FR_MODULUS` to `Fr.MODULUS`.
