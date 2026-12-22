@@ -6,6 +6,7 @@ import { Dropdown } from "@/components/ui/Dropdown"
 import TokenCard from "./TokenCard.vue"
 import TokenImportRow from "./TokenImportRow.vue"
 import TokenSeedRow from "./TokenSeedRow.vue"
+import PendingAddRow from "./PendingAddRow.vue"
 
 /** Services */
 import { TaskServiceClient } from "@/wallet/services/task/client"
@@ -13,6 +14,7 @@ import { TokenBalanceServiceClient } from "@/wallet/services/token-balance/clien
 import { OperationJournalServiceClient } from "@/wallet/services/operation-journal/client"
 import { PriceServiceClient } from "@/wallet/services/price/client"
 import { TokenServiceClient } from "@/wallet/services/token/client"
+import { parkedRefusalOf } from "@/wallet/services/token/spec"
 
 /** Utils */
 import { managers } from "@/utils/core"
@@ -27,6 +29,7 @@ import { useBalanceTasks } from "@/composables/useBalanceTasks"
 import { usePinnedTokens, pinScopeOf } from "@/composables/usePinnedTokens"
 import { usePrices } from "@/composables/usePrices"
 import { useJournalMirror } from "@/composables/useJournalMirror"
+import { useParkedAdds } from "@/composables/useParkedAdds"
 import { useTokenBalanceSnapshot } from "@/composables/useTokenBalanceSnapshot"
 
 /** Store */
@@ -118,7 +121,8 @@ void pins.refresh()
 const homeLayout = computed(() =>
 	homeSlots({
 		rows: tokenBalances.value,
-		imports: visibleTokenImports.value,
+		// A parked add has no default's slot: its row stands above the list until it finishes.
+		imports: visibleTokenImports.value.filter((op) => op.progress?.stage !== "awaiting_contract" && !parkedRefusalOf(op)),
 		seeds: props.seedEntries,
 		chainId: appStore.network?.chainId,
 	}),
@@ -130,7 +134,7 @@ const homeRows = computed(() =>
 const shownSlots = computed(() => homeRows.value.shown)
 const overflowCount = computed(() => homeRows.value.overflow)
 const userImports = computed(() => homeLayout.value.userImports)
-const hasAnyRow = computed(() => homeLayout.value.slots.length > 0 || userImports.value.length > 0)
+const hasAnyRow = computed(() => homeLayout.value.slots.length > 0 || userImports.value.length > 0 || parked.rows.value.length > 0)
 /** Waits on every default still on its way, shown or not, since one past the cap shows if it stops.
  *  Each is a slot, so this never changes the empty state or the anonymous rows. */
 const isSettled = computed(() => balancesState.value === "loaded" && props.seedReady && !homeLayout.value.slots.some(isDefaultPending))
@@ -220,6 +224,13 @@ async function fetchTokenImports() {
 let isUnmounted = false
 
 const tokenService = new TokenServiceClient()
+/** The person's adds waiting on their contract's file: above every other row, outside the count. */
+const parked = useParkedAdds({
+	client: tokenService,
+	// Its own scope, past the failed rows' retention: a refused add stays until the person removes it.
+	records: () => tokenImports.value,
+	scope: () => ({ accountAddress: appStore.account?.address, profileId: appStore.profile?.id, networkId: appStore.network?.id }),
+})
 async function retryImport(op) {
 	if (importRetries.value.get(op.id) === "running") return
 	importRetries.value.set(op.id, "running")
@@ -282,6 +293,8 @@ watch(
 		// A retry's key names no profile, so it must not outlive the scope it was made in.
 		retriedDefaults.value.clear()
 		void pins.refresh()
+		// The worker reads one profile's journal: another profile's imports need a read of their own.
+		void fetchTokenImports()
 		const gen = scopeGen
 		// Tasks first: fetchTokenBalances derives isUpdating from the snapshot.
 		await balanceTasks.snapshot().catch(() => undefined)
@@ -300,7 +313,7 @@ onMounted(async () => {
 	// Seed in-flight + recently-terminal token-import journal records so
 	// the row is visible even if the user opened the popup after submission.
 	await fetchTokenImports()
-	// A scope change meanwhile fetches the balances itself; the imports above are not scoped.
+	// A scope change meanwhile fetches the balances itself.
 	if (scopeGen !== gen) return
 	await fetchTokenBalances()
 })
@@ -314,6 +327,7 @@ onBeforeUnmount(() => {
 	tokenBalanceService.disconnect()
 	disposeImports()
 	journalService.disconnect()
+	parked.dispose()
 	tokenService.disconnect()
 	prices.dispose()
 	priceService.disconnect()
@@ -374,6 +388,14 @@ onBeforeUnmount(() => {
 		</Flex>
 
 		<Flex direction="column" :class="$style.token_list" data-testid="tokens-list" :data-settled="isSettled">
+			<PendingAddRow
+				v-for="row in parked.rows.value"
+				:key="row.op.id"
+				:address="row.op.contractAddress ?? ''"
+				:state="row.state"
+				@retry="parked.retry(row)"
+				@remove="parked.remove(row)"
+			/>
 			<TokenImportRow
 				v-for="op in userImports"
 				:key="op.id"

@@ -42,14 +42,43 @@ let answerQuotes: () => Promise<unknown> = ANSWER
 /** The signed list's read; a case that parks it leaves no flag known. */
 const LIST = async () => ({ quotes: {}, pricedTokens: TEST_PRICED_TOKENS, tokenIcons: {}, bridgeIcons: {}, flaggedTokens: [] as string[] })
 let answerList: () => Promise<unknown> = LIST
+const tokenEvents = { listedStates: new EventHandler<number>(), seedStatus: new EventHandler(), connected: new EventHandler() }
+let seedEntries: unknown[] = []
 const tokenCalls = {
 	getTokens: vi.fn(async (): Promise<{ contract: string }[]> => []),
 	parseTokenInterface: vi.fn(async (): Promise<unknown> => ({ isComplete: true })),
 	addToken: vi.fn(),
+	parkTokenAdd: vi.fn(async () => "parked"),
+	getListedClassStates: vi.fn(async (): Promise<Record<string, string>> => ({})),
+	removeParkedAdd: vi.fn(async () => true),
+	retryListedDownload: vi.fn(async () => true),
+	getSeedStatus: vi.fn(async (chainId: number) => ({ scope: { profileId: "p1", chainId }, entries: seedEntries })),
+	ensureSeeding: vi.fn(async () => {}),
+	retrySeed: vi.fn(async () => true),
 }
 vi.mock("@/wallet/services/token/client", () => ({
 	TokenServiceClient: vi.fn(function () {
-		return { ...tokenCalls, disconnect: vi.fn() }
+		return {
+			...tokenCalls,
+			onListedStatesChanged: tokenEvents.listedStates,
+			onSeedStatusChanged: tokenEvents.seedStatus,
+			onConnected: tokenEvents.connected,
+			disconnect: vi.fn(),
+		}
+	}),
+}))
+let journalRecords: unknown[] = []
+const journalEvents = { added: new EventHandler(), updated: new EventHandler(), deleted: new EventHandler(), connected: new EventHandler() }
+vi.mock("@/wallet/services/operation-journal/client", () => ({
+	OperationJournalServiceClient: vi.fn(function () {
+		return {
+			disconnect: vi.fn(),
+			onOperationAdded: journalEvents.added,
+			onOperationUpdated: journalEvents.updated,
+			onOperationDeleted: journalEvents.deleted,
+			onConnected: journalEvents.connected,
+			getOperations: vi.fn(async () => journalRecords),
+		}
 	}),
 }))
 vi.mock("@/wallet/services/price/client", () => ({
@@ -115,7 +144,7 @@ vi.mock("@/utils/hero-ruler", () => ({
 
 import {
 	ContractNotFoundError,
-	ListedClassDownloadError,
+	ListedClassPendingError,
 	ListedClassUnrunnableError,
 	UnsupportedContractClassError,
 	walletErrorFromPayload,
@@ -183,6 +212,8 @@ afterEach(() => {
 	tokenCalls.addToken.mockReset()
 	configValues = { showFiatValues: true, incomingDustUsdThreshold: 0 }
 	answerConfig = async (_key, stored) => stored
+	journalRecords = []
+	seedEntries = []
 	vi.clearAllMocks()
 })
 
@@ -852,11 +883,6 @@ describe("holdings page — Add imports in one press", () => {
 			"There is no token at this address on this network.",
 		],
 		[
-			"a listed contract file that failed to download",
-			() => tokenCalls.parseTokenInterface.mockRejectedValue(walletErrorFromPayload(new ListedClassDownloadError().toPayload())),
-			"Couldn't download this token's contract. Check your connection and try again.",
-		],
-		[
 			"a listed contract this version cannot run",
 			() => tokenCalls.parseTokenInterface.mockRejectedValue(walletErrorFromPayload(new ListedClassUnrunnableError().toPayload())),
 			"This token needs a newer version of Nulo.",
@@ -884,6 +910,76 @@ describe("holdings page — Add imports in one press", () => {
 		expect(document.activeElement).toBe(add.element)
 		expect(tokenCalls.addToken).not.toHaveBeenCalled()
 		expect(usePopupStore().isOpened("new_token")).toBe(false)
+		w.unmount()
+	})
+})
+
+describe("holdings page — a token whose contract file is not verified yet", () => {
+	const PASTED = "0x04d7bb8a4a0239077d7d246279076fdab66f5ed6167bd01882fad6131199457a"
+	const CLASS = `0x${"c1".repeat(32)}`
+	const parked = {
+		id: "parked-1",
+		kind: "token_import",
+		origin: "popup",
+		profileId: "p1",
+		networkId: "n1",
+		accountAddress: "0xacct",
+		contractAddress: PASTED,
+		createdAt: 1,
+		terminalAt: null,
+		progress: { stage: "awaiting_contract", classId: CLASS },
+	}
+
+	test("the pasted address's add parks: no refusal, and its pending row stands under the query, counted", async () => {
+		installChromeStorage()
+		tokenCalls.parseTokenInterface.mockRejectedValue(walletErrorFromPayload(new ListedClassPendingError().toPayload()))
+		tokenCalls.parkTokenAdd.mockImplementation(async () => {
+			journalEvents.added.invoke(parked as never)
+			return "parked"
+		})
+		const w = await mountPage(document.body)
+		await w.find('[data-testid="holdings-search"]').setValue(PASTED)
+		await w.get('[data-testid="holdings-add-token"]').trigger("click")
+		await flushPromises()
+
+		expect(tokenCalls.parkTokenAdd).toHaveBeenCalledWith("p1", "n1", "0xacct", PASTED)
+		expect(w.find('[data-testid="holdings-add-token-error"]').exists()).toBe(false)
+		expect(w.find('[data-testid="holdings-add-token"]').exists()).toBe(false)
+		expect(w.get('[data-testid="parked-add-row"]').attributes("data-state")).toBe("waiting")
+		expect(w.get('[data-testid="holdings-count"]').text()).toBe("1")
+		w.unmount()
+	})
+
+	test("another profile's parked add shows once that profile becomes the active one under the open page", async () => {
+		installChromeStorage()
+		const w = await mountPage()
+		expect(w.find('[data-testid="parked-add-row"]').exists()).toBe(false)
+		journalRecords = [{ ...parked, profileId: "p2" }]
+		useAppStore().profile = { id: "p2" } as never
+		await flushPromises()
+		expect(w.get('[data-testid="parked-add-row"]').attributes("data-state")).toBe("waiting")
+		w.unmount()
+	})
+
+	test("a listed token still downloading shows last with the list's words; a failed one retries its download", async () => {
+		installChromeStorage()
+		seedRows = [row("b1", "AAA", CHAIN_IDS.TESTNET, TEST_USDC)]
+		seedEntries = [
+			{ chainId: CHAIN_IDS.TESTNET, contract: "0xweth", symbol: "WETH", displayName: "Test WETH", status: "download-failed" },
+			{ chainId: CHAIN_IDS.TESTNET, contract: "0xdai", symbol: "DAI", displayName: "Test DAI", status: "pending" },
+		]
+		const w = await mountPage()
+		await flushPromises()
+
+		const listed = w.findAll('[data-testid="token-seed-row"]')
+		expect(listed.map((r) => r.attributes("data-symbol"))).toEqual(["WETH"])
+		expect(w.get('[data-testid="token-seed-reason"]').text()).toBe(
+			"Couldn't download this token's contract. Check your connection and try again.",
+		)
+		expect(w.get('[data-testid="holdings-count"]').text()).toBe("2")
+		await w.get('[data-testid="token-seed-retry"]').trigger("click")
+		await flushPromises()
+		expect(tokenCalls.retrySeed).toHaveBeenCalledWith(CHAIN_IDS.TESTNET, "0xweth")
 		w.unmount()
 	})
 })

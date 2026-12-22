@@ -559,6 +559,10 @@ export class PxeServiceClientBase extends ServiceClient<Methods, PxeEvents> impl
 		return await ListedClassStateSchema.parseAsync(await this.request("getListedClassState", classId))
 	}
 
+	public async retryListedClass(classId: string): Promise<boolean> {
+		return await z.boolean().parseAsync(await this.request("retryListedClass", classId))
+	}
+
 	public async getSignedListedClasses(network: NetworkInfo): Promise<string[]> {
 		return await z.array(z.string()).parseAsync(await this.request("getSignedListedClasses", network))
 	}

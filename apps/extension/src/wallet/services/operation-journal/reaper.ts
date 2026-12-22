@@ -71,7 +71,10 @@ export const REAP_PERIOD_MINUTES = 1
  * - `submitting` is short: once the tx is broadcast the node returns
  *   the answer within seconds; 5 min is a safety margin for slow nodes.
  */
-const STAGE_GRACE_MS: Readonly<Record<ActiveStage, number>> = {
+/** A token add parked on its contract file holds no work a restart could lose. */
+type ReapableStage = Exclude<ActiveStage, "awaiting_contract">
+
+const STAGE_GRACE_MS: Readonly<Record<ReapableStage, number>> = {
 	// Matches the wallet-sdk dApp-interaction popup timeout (INTERACTION_TIMEOUT_MS).
 	// A queued record that survives 10 minutes means wallet-message.ts either crashed
 	// or somehow lost the handler — sweep it so the activity feed doesn't show a
@@ -205,7 +208,7 @@ export class JournalReaper {
 			const stage = op.progress.stage
 			const age = now - op.updatedAt
 			if (shouldSkipRecord(op, age, unconditional, bootCutoff)) continue
-			const grace = STAGE_GRACE_MS[stage as ActiveStage]
+			const grace = STAGE_GRACE_MS[stage as ReapableStage]
 			const kind = classifyReapKind(op, unconditional)
 			const reason = unconditional
 				? `SW restart with non-terminal record in ${stage} — unrecoverable`
@@ -244,7 +247,7 @@ export class JournalReaper {
  *  genuine intra-lifetime staleness under its grace window, enforced here. */
 function shouldSkipRecord(op: OperationRecord, age: number, unconditional: boolean, bootCutoff: number | undefined): boolean {
 	const stage = op.progress.stage
-	if (stage === "succeeded" || stage === "failed" || stage === "cancelled") return true
+	if (stage === "succeeded" || stage === "failed" || stage === "cancelled" || stage === "awaiting_contract") return true
 	if (unconditional && bootCutoff !== undefined && op.createdAt >= bootCutoff) return true
 	return !unconditional && age < STAGE_GRACE_MS[stage]
 }

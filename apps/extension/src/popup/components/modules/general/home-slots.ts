@@ -26,8 +26,10 @@ export type HomeSlots<R extends SlotTokenRow, O extends SlotImportOp, S extends 
 
 const contractOf = (address: string | undefined) => address?.toLowerCase() ?? ""
 
-/** `seeded` stays working until its balance row lands; `failed` and `rejected` have stopped. */
-export const isSeedWorking = (status: SeedStatus) => status === "pending" || status === "seeding" || status === "seeded"
+/** `seeded` stays working until its balance row lands, `downloading` until its file verifies;
+ *  `failed`, `rejected` and `download-failed` have stopped. */
+export const isSeedWorking = (status: SeedStatus) =>
+	status === "pending" || status === "seeding" || status === "seeded" || status === "downloading"
 
 function pendingRow(seed: SlotSeed): OrderableRow {
 	return {

@@ -21,6 +21,7 @@ import { TaskServiceClient } from "@/wallet/services/task/client"
 import { TokenBalanceServiceClient } from "@/wallet/services/token-balance/client"
 import type { TokenBalanceInfo } from "@/wallet/services/token-balance/spec"
 import { TokenServiceClient } from "@/wallet/services/token/client"
+import { OperationJournalServiceClient } from "@/wallet/services/operation-journal/client"
 
 /** Utils */
 import { managers } from "@/utils/core"
@@ -36,6 +37,9 @@ import { pinScopeOf, usePinnedTokens } from "@/composables/usePinnedTokens"
 import { usePrices } from "@/composables/usePrices"
 import { type TokenBalanceSnapshotState, useTokenBalanceSnapshot } from "@/composables/useTokenBalanceSnapshot"
 import { useTokenImport } from "@/composables/useTokenImport"
+import { useJournalMirror } from "@/composables/useJournalMirror"
+import { useParkedAdds } from "@/composables/useParkedAdds"
+import { useSeedStatus } from "@/composables/useSeedStatus"
 
 /** Store */
 import { useAppStore } from "@/stores/app.store"
@@ -125,6 +129,35 @@ const awaitingPrices = computed(
 
 const tokenService = new TokenServiceClient()
 const importer = useTokenImport({ tokenService, tokenBalanceService, taskService })
+
+const journalService = new OperationJournalServiceClient()
+const imports = useJournalMirror({
+	read: () => journalService.getOperations({ kind: "token_import" }),
+	accept: (op) => op.kind === "token_import",
+	place: "back",
+})
+journalService.onOperationAdded.add(imports.onOperationAdded)
+journalService.onOperationUpdated.add(imports.onOperationUpdated)
+journalService.onOperationDeleted.add(imports.onOperationDeleted)
+const readImports = () => void imports.resnapshot().catch(() => undefined)
+journalService.onConnected.add(readImports)
+readImports()
+const parked = useParkedAdds({
+	client: tokenService,
+	records: () => imports.rows.value,
+	scope: () => ({ accountAddress: appStore.account?.address, profileId: appStore.profile?.id, networkId: appStore.network?.id }),
+})
+/** The list's tokens of a contract version this device has not verified yet. */
+const seed = useSeedStatus({
+	client: tokenService,
+	getScope: () => {
+		const profileId = appStore.profile?.id
+		const chainId = activeChainId()
+		return profileId === undefined || chainId === undefined ? undefined : { profileId, chainId }
+	},
+})
+const listed = computed(() => seed.entries.value.filter((entry) => entry.status === "downloading" || entry.status === "download-failed"))
+void seed.refresh()
 const adding = ref("")
 const addRefusal = ref<{ address: string; message: string }>()
 /** Bumped by each add and each scope change: an add whose screen is gone touches nothing. */
@@ -207,7 +240,10 @@ watch(
 		addRefusal.value = undefined
 		void balances.fetchTokenBalances()
 		readTasks()
+		// The worker reads one profile's journal: another profile's parked adds need a read of their own.
+		readImports()
 		void pins.refresh()
+		void seed.refresh()
 	},
 )
 
@@ -230,6 +266,10 @@ onBeforeUnmount(() => {
 	dustRead.dispose()
 	pins.dispose()
 	importer.dispose()
+	imports.dispose()
+	journalService.disconnect()
+	parked.dispose()
+	seed.dispose()
 	tokenService.disconnect()
 })
 </script>
@@ -271,7 +311,12 @@ onBeforeUnmount(() => {
 				:adding="adding"
 				:addRefusal="addRefusal"
 				keepSearchedRow
+				:parked="parked.rows.value"
+				:listed="listed"
 				@addToken="addPasted"
+				@retryParked="parked.retry"
+				@removeParked="parked.remove"
+				@retryListed="seed.retry"
 			/>
 		</Flex>
 	</Flex>

@@ -157,5 +157,7 @@ export type Methods = {
 	 *  them itself when it starts. */
 	setListedClasses(set: ListedClassSet): void
 	getListedClassState(classId: string): ListedClassState
+	/** Downloads a failed class's file again now; false when there is nothing to retry. */
+	retryListedClass(classId: string): boolean
 	getSignedListedClasses(network: NetworkInfo): string[]
 }

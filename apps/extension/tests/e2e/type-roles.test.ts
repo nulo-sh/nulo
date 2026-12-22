@@ -490,6 +490,10 @@ const IMPORT_ID = "0f1e2d3c4b5a6978"
 const LONG_SYMBOL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
 const LONG_IMPORT_CONTRACT = `0x0a${"7c".repeat(31)}`
 const LONG_IMPORT_ID = "0f1e2d3c4b5a6979"
+const PARKED_CONTRACT = `0x0a${"8d".repeat(31)}`
+const PARKED_CLASS = `0x0b${"9e".repeat(31)}`
+const PARKED_ID = "0f1e2d3c4b5a697a"
+const PARKED_STATE = "a token add waiting on its contract file"
 
 type SiteState = readonly [surface: string, state: string]
 
@@ -886,6 +890,22 @@ async function expectImportAndNewToken(page: Page, scope: ActivityScope): Promis
 	await expectLongImportTitleCut(page, scope)
 }
 
+/** A token add waiting on a contract file no list names, on Home and in Settings → Tokens, whose
+ *  REMOVE then takes it back so no later sweep reads it. */
+async function expectParkedAdd(page: Page, scope: ActivityScope): Promise<void> {
+	await seedTokenImport(page, scope, { id: PARKED_ID, contract: PARKED_CONTRACT, classId: PARKED_CLASS })
+	// Home reads the journal as it mounts; a seeded row raises no event.
+	await navigateByHash(page, "#/popup/activity", 10_000)
+	await goAndSweep(page, "#/popup/general", "parked-add-row", "Home, a token add waiting on its contract", [
+		["popup-general", PARKED_STATE],
+	])
+	await goAndSweep(page, "#/popup/settings/tokens", "parked-add-setting", "Manage Tokens, a token add waiting on its contract", [
+		["popup-settings-tokens", PARKED_STATE],
+	])
+	await clickByTestId(page, "parked-add-dismiss")
+	await page.waitForFunction((s: string) => !document.querySelector(s), { timeout: 10_000, polling: 100 }, sel("parked-add-setting"))
+}
+
 type ImportTitleBox = {
 	title: string
 	boxes: boolean
@@ -1091,6 +1111,7 @@ test("a seeded wallet's Home, Holdings, Activity, its tx, receipt and send detai
 		await expectTokenMetadata(page)
 
 		await expectImportAndNewToken(page, scope)
+		await expectParkedAdd(page, scope)
 		await page.waitForSelector(sel("account-avatar-btn"), VISIBLE)
 		await openAndSweep(page, "account-avatar-btn", "account-item", "Accounts", [["popup:accounts", ""]])
 		await closeByEscape(page, "account-item")

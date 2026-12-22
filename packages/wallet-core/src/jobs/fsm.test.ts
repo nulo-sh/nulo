@@ -40,6 +40,9 @@ describe("job FSM", () => {
 			["proving", "failed"],
 			["proving", "cancelled"],
 			["submitting", "failed"],
+			// A token add parked on its contract file finishes, fails, or is removed by the person.
+			["awaiting_contract", "simulating"],
+			["awaiting_contract", "cancelled"],
 			// "submitting" intentionally has NO cancel edge — see below.
 		]
 
@@ -76,6 +79,12 @@ describe("job FSM", () => {
 			// naturally. See `cancelJob` in ExecutionService for the caller-
 			// side drop logic.
 			["submitting", "cancelled"],
+			// Nothing parks an add once it started, and a parked add never skips the persist.
+			["pending", "awaiting_contract"],
+			["simulating", "awaiting_contract"],
+			["awaiting_contract", "pending"],
+			["awaiting_contract", "failed"],
+			["awaiting_contract", "succeeded"],
 		]
 
 		for (const [from, to] of illegalEdges) {
@@ -112,5 +121,6 @@ describe("job FSM", () => {
 		expect(isTerminal("simulating")).toBe(false)
 		expect(isTerminal("proving")).toBe(false)
 		expect(isTerminal("submitting")).toBe(false)
+		expect(isTerminal("awaiting_contract")).toBe(false)
 	})
 })

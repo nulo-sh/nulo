@@ -442,6 +442,14 @@ describe("BalanceView — Home hero while the total is still moving", () => {
 		expect(amount(wrapper).text()).toContain("$0.00")
 	})
 
+	test("a listed token whose contract is still downloading holds the figure; one whose download failed does not", async () => {
+		seedRows = []
+		const { wrapper } = await mountView({ seedEntries: [seedEntry("downloading")], seedReady: true })
+		expect(isSkeleton(wrapper)).toBe(true)
+		await wrapper.setProps({ seedEntries: [seedEntry("download-failed")] })
+		expect(amount(wrapper).text()).toContain("$0.00")
+	})
+
 	test("a seed-status snapshot that has not loaded holds the figure too", async () => {
 		const { wrapper } = await mountView({ seedEntries: [], seedReady: false })
 		expect(isSkeleton(wrapper)).toBe(true)

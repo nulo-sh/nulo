@@ -69,6 +69,7 @@ declare global {
   const LAST_ACTIVE_PROFILE_KEY: typeof import('../utils/lastActiveProfile').LAST_ACTIVE_PROFILE_KEY
   const LEGAL_DECLINED_PATH: typeof import('../utils/legal-sheet').LEGAL_DECLINED_PATH
   const LEGAL_DISMISSED_KEY: typeof import('../utils/legal-sheet').LEGAL_DISMISSED_KEY
+  const LISTED_COPY: typeof import('../utils/listed-class-copy').LISTED_COPY
   const LOCAL_L1_CHAIN_ID: typeof import('../utils/chain-ids').LOCAL_L1_CHAIN_ID
   const LOOKUP_DEADLINE_MS: typeof import('../utils/auth-guard').LOOKUP_DEADLINE_MS
   const MAINNET_L1_CHAIN_ID: typeof import('../utils/chain-ids').MAINNET_L1_CHAIN_ID
@@ -422,6 +423,8 @@ declare global {
   const orderTokenRows: typeof import('../utils/token-order').orderTokenRows
   const ownWindowRoute: typeof import('../utils/own-window').ownWindowRoute
   const ownWindowSettled: typeof import('../utils/own-window').ownWindowSettled
+  const parkedRowReason: typeof import('../utils/listed-class-copy').parkedRowReason
+  const parkedRowState: typeof import('../utils/listed-class-copy').parkedRowState
   const parseAmountToBaseUnits: typeof import('../utils/amount').parseAmountToBaseUnits
   const parseContactsExport: typeof import('../utils/contacts-export-format').parseContactsExport
   const parseEncryptedBackup: typeof import('../utils/full-backup-helpers').parseEncryptedBackup
@@ -639,6 +642,7 @@ declare global {
   const useJournalMirror: typeof import('../composables/useJournalMirror').useJournalMirror
   const useLegalAcceptance: typeof import('../composables/useLegalAcceptance').useLegalAcceptance
   const useLink: typeof import('vue-router').useLink
+  const useListedStates: typeof import('../composables/useListedStates').useListedStates
   const useLockWallet: typeof import('../composables/useLockWallet').useLockWallet
   const useModel: typeof import('vue').useModel
   const useMoreBelow: typeof import('../composables/useMoreBelow').useMoreBelow
@@ -647,6 +651,7 @@ declare global {
   const useNewProfilePasskey: typeof import('../composables/useNewProfilePasskey').useNewProfilePasskey
   const useNotificationStore: typeof import('../stores/notification.store').useNotificationStore
   const useOutside: typeof import('../composables/outside.js').useOutside
+  const useParkedAdds: typeof import('../composables/useParkedAdds').useParkedAdds
   const usePasskeyCeremony: typeof import('../composables/usePasskeyCeremony').usePasskeyCeremony
   const usePinnedTokens: typeof import('../composables/usePinnedTokens').usePinnedTokens
   const usePopupEntity: typeof import('../composables/usePopupEntity').usePopupEntity
@@ -787,6 +792,9 @@ declare global {
   export type { LegalViewStatus } from '../composables/useLegalAcceptance'
   import('../composables/useLegalAcceptance')
   // @ts-ignore
+  export type { UseListedStatesDeps, UseListedStates } from '../composables/useListedStates'
+  import('../composables/useListedStates')
+  // @ts-ignore
   export type { LockProfileClient } from '../composables/useLockWallet'
   import('../composables/useLockWallet')
   // @ts-ignore
@@ -801,6 +809,9 @@ declare global {
   // @ts-ignore
   export type { UnlockMethod, AdmittedUnlock, NewProfileUnlock } from '../composables/useNewProfilePasskey'
   import('../composables/useNewProfilePasskey')
+  // @ts-ignore
+  export type { ParkedAdd, UseParkedAddsDeps, UseParkedAdds } from '../composables/useParkedAdds'
+  import('../composables/useParkedAdds')
   // @ts-ignore
   export type { PinScope, PinResult, PinStore, UsePinnedTokensDeps } from '../composables/usePinnedTokens'
   import('../composables/usePinnedTokens')
@@ -973,6 +984,9 @@ declare global {
   export type { LegalSheetContext } from '../utils/legal-sheet'
   import('../utils/legal-sheet')
   // @ts-ignore
+  export type { ParkedRowState } from '../utils/listed-class-copy'
+  import('../utils/listed-class-copy')
+  // @ts-ignore
   export type { NetworkStatusTone } from '../utils/network-status'
   import('../utils/network-status')
   // @ts-ignore
@@ -1109,6 +1123,7 @@ declare module 'vue' {
     readonly LAST_ACTIVE_PROFILE_KEY: UnwrapRef<typeof import('../utils/lastActiveProfile')['LAST_ACTIVE_PROFILE_KEY']>
     readonly LEGAL_DECLINED_PATH: UnwrapRef<typeof import('../utils/legal-sheet')['LEGAL_DECLINED_PATH']>
     readonly LEGAL_DISMISSED_KEY: UnwrapRef<typeof import('../utils/legal-sheet')['LEGAL_DISMISSED_KEY']>
+    readonly LISTED_COPY: UnwrapRef<typeof import('../utils/listed-class-copy')['LISTED_COPY']>
     readonly LOCAL_L1_CHAIN_ID: UnwrapRef<typeof import('../utils/chain-ids')['LOCAL_L1_CHAIN_ID']>
     readonly LOOKUP_DEADLINE_MS: UnwrapRef<typeof import('../utils/auth-guard')['LOOKUP_DEADLINE_MS']>
     readonly MAINNET_L1_CHAIN_ID: UnwrapRef<typeof import('../utils/chain-ids')['MAINNET_L1_CHAIN_ID']>
@@ -1462,6 +1477,8 @@ declare module 'vue' {
     readonly orderTokenRows: UnwrapRef<typeof import('../utils/token-order')['orderTokenRows']>
     readonly ownWindowRoute: UnwrapRef<typeof import('../utils/own-window')['ownWindowRoute']>
     readonly ownWindowSettled: UnwrapRef<typeof import('../utils/own-window')['ownWindowSettled']>
+    readonly parkedRowReason: UnwrapRef<typeof import('../utils/listed-class-copy')['parkedRowReason']>
+    readonly parkedRowState: UnwrapRef<typeof import('../utils/listed-class-copy')['parkedRowState']>
     readonly parseAmountToBaseUnits: UnwrapRef<typeof import('../utils/amount')['parseAmountToBaseUnits']>
     readonly parseContactsExport: UnwrapRef<typeof import('../utils/contacts-export-format')['parseContactsExport']>
     readonly parseEncryptedBackup: UnwrapRef<typeof import('../utils/full-backup-helpers')['parseEncryptedBackup']>
@@ -1679,6 +1696,7 @@ declare module 'vue' {
     readonly useJournalMirror: UnwrapRef<typeof import('../composables/useJournalMirror')['useJournalMirror']>
     readonly useLegalAcceptance: UnwrapRef<typeof import('../composables/useLegalAcceptance')['useLegalAcceptance']>
     readonly useLink: UnwrapRef<typeof import('vue-router')['useLink']>
+    readonly useListedStates: UnwrapRef<typeof import('../composables/useListedStates')['useListedStates']>
     readonly useLockWallet: UnwrapRef<typeof import('../composables/useLockWallet')['useLockWallet']>
     readonly useModel: UnwrapRef<typeof import('vue')['useModel']>
     readonly useMoreBelow: UnwrapRef<typeof import('../composables/useMoreBelow')['useMoreBelow']>
@@ -1687,6 +1705,7 @@ declare module 'vue' {
     readonly useNewProfilePasskey: UnwrapRef<typeof import('../composables/useNewProfilePasskey')['useNewProfilePasskey']>
     readonly useNotificationStore: UnwrapRef<typeof import('../stores/notification.store')['useNotificationStore']>
     readonly useOutside: UnwrapRef<typeof import('../composables/outside.js')['useOutside']>
+    readonly useParkedAdds: UnwrapRef<typeof import('../composables/useParkedAdds')['useParkedAdds']>
     readonly usePasskeyCeremony: UnwrapRef<typeof import('../composables/usePasskeyCeremony')['usePasskeyCeremony']>
     readonly usePinnedTokens: UnwrapRef<typeof import('../composables/usePinnedTokens')['usePinnedTokens']>
     readonly usePopupEntity: UnwrapRef<typeof import('../composables/usePopupEntity')['usePopupEntity']>

@@ -317,8 +317,8 @@ export class OperationJournalService extends Service<Methods, Events> implements
 			profileId: input.profileId,
 			sessionId: input.sessionId,
 			// `initialStage` defaults to pending — see NewOperationInput docs.
-			// Narrow type ({queued} | {pending}) at the input boundary prevents
-			// callers from skipping the FSM by passing terminal stages here.
+			// The narrow pre-execution type at the input boundary prevents
+			// callers from skipping the FSM by passing later stages here.
 			progress: input.initialStage ?? { stage: "pending" },
 			error: null,
 			terminalAt: null,

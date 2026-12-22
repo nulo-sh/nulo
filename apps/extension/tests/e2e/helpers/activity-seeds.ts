@@ -318,7 +318,8 @@ export async function seedJournalRecord(page: Page, scope: ActivityScope, seed: 
 export async function seedTokenImport(
 	page: Page,
 	scope: ActivityScope,
-	seed: { id: string; contract: string; title?: string },
+	/** `classId`: the add waits on that listed class's contract file. */
+	seed: { id: string; contract: string; title?: string; classId?: string },
 ): Promise<void> {
 	const at = Date.now()
 	const record = {
@@ -330,7 +331,7 @@ export async function seedTokenImport(
 		networkId: scope.networkId,
 		contractAddress: seed.contract,
 		title: seed.title,
-		progress: { stage: "pending" },
+		progress: seed.classId === undefined ? { stage: "pending" } : { stage: "awaiting_contract", classId: seed.classId },
 		error: null,
 		terminalAt: null,
 		attempts: 0,

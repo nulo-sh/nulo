@@ -319,6 +319,16 @@
 			"state": "the seedTransaction row without an explorer"
 		},
 		{
+			"file": "apps/extension/src/popup/components/modules/general/PendingAddRow.vue",
+			"expression": "trimAddress(address, 6, 4, \"…\")",
+			"branch": "",
+			"ordinal": 0,
+			"role": "meta",
+			"selector": "[data-testid=\"parked-add-address\"]",
+			"surface": "popup-general",
+			"state": "a token add waiting on its contract file"
+		},
+		{
 			"file": "apps/extension/src/popup/components/modules/general/TokenImportRow.vue",
 			"expression": "title",
 			"branch": "",
@@ -881,6 +891,16 @@
 			"selector": "[data-testid=\"tx-hash\"]",
 			"surface": "popup-tx-id",
 			"state": "the seedTransaction row without an explorer"
+		},
+		{
+			"file": "apps/extension/src/popup/pages/settings/tokens/index.vue",
+			"expression": "trimAddress(row.op.contractAddress ?? '', 6, 4, '…')",
+			"branch": "(tokens.length || parked.rows.value.length)",
+			"ordinal": 0,
+			"role": "meta",
+			"selector": "[data-testid=\"parked-add-setting\"] [data-testid=\"setting-title\"]",
+			"surface": "popup-settings-tokens",
+			"state": "a token add waiting on its contract file"
 		},
 		{
 			"file": "apps/extension/src/popup/pages/tx/[id].vue",

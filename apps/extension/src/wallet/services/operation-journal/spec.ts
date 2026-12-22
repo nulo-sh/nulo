@@ -221,7 +221,7 @@ export type NewOperationInput = {
 	 * the handler claims them, and by a popup transfer that must wait for
 	 * an earlier send.
 	 */
-	initialStage?: { stage: "queued" } | { stage: "pending" }
+	initialStage?: { stage: "queued" } | { stage: "pending" } | { stage: "awaiting_contract"; classId: string }
 } & JournalMetadata
 
 // ── Zod schemas ──────────────────────────────────────────────────────
@@ -246,6 +246,10 @@ const QueuedFeeReaskSchema = z.object({
 export const JobProgressSchema: z.ZodType<JobProgress> = z.discriminatedUnion("stage", [
 	z.object({ stage: z.literal("queued"), reask: QueuedFeeReaskSchema.optional() }),
 	z.object({ stage: z.literal("pending") }),
+	z.object({
+		stage: z.literal("awaiting_contract"),
+		classId: z.string().refine(isFieldAddress).describe("0x-hex below the field modulus"),
+	}),
 	z.object({ stage: z.literal("simulating") }),
 	z.object({ stage: z.literal("proving"), enteredProveAt: z.number(), backend: z.enum(PROVE_BACKENDS).optional() }),
 	z.object({
@@ -326,13 +330,17 @@ export function wasNeverSent(op: OperationRecord): boolean {
 
 /**
  * Narrowed initial-stage schema for `createOperation` callers. Only the
- * pre-execution stages — `queued` and `pending` — are admissible as
- * initial state. Anything past `pending` (e.g. `simulating`, terminal
- * stages) would skip the FSM and is rejected here at the parse boundary.
+ * pre-execution stages (`queued`, `pending`, and a token add's
+ * `awaiting_contract`) are admissible as initial state. Anything later
+ * would skip the FSM and is rejected here at the parse boundary.
  */
 const InitialStageSchema = z.discriminatedUnion("stage", [
 	z.object({ stage: z.literal("queued") }),
 	z.object({ stage: z.literal("pending") }),
+	z.object({
+		stage: z.literal("awaiting_contract"),
+		classId: z.string().refine(isFieldAddress).describe("0x-hex below the field modulus"),
+	}),
 ])
 
 export const JobErrorSchema: z.ZodType<JobError> = z.object({
@@ -397,10 +405,17 @@ export const NewOperationInputSchema: z.ZodType<NewOperationInput> = z
 				"initialStage='queued' requires kind='dapp_execute' + origin='dapp' + non-empty sessionId, or kind='transfer' + origin='popup'",
 		},
 	)
+	.refine(
+		(v) =>
+			v.initialStage?.stage !== "awaiting_contract" ||
+			(v.kind === "token_import" && v.origin === "popup" && isFieldAddress(v.contractAddress ?? "")),
+		{ message: "initialStage='awaiting_contract' requires kind='token_import' + origin='popup' + a contract address" },
+	)
 
 export const JobStageSchema: z.ZodType<JobStage> = z.enum([
 	"queued",
 	"pending",
+	"awaiting_contract",
 	"simulating",
 	"proving",
 	"submitting",

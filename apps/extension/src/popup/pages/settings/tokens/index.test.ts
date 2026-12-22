@@ -6,7 +6,15 @@ import { installChromeStorage } from "../../../../../tests/helpers/chrome-storag
 import { useAppStore } from "@/stores/app.store"
 import TokensIndex from "./index.vue"
 
-const H = vi.hoisted(() => ({ tokens: [] as Array<Record<string, unknown>>, disconnect: vi.fn() }))
+const H = vi.hoisted(() => ({
+	tokens: [] as Array<Record<string, unknown>>,
+	disconnect: vi.fn(),
+	records: [] as Array<Record<string, unknown>>,
+	states: {} as Record<string, string>,
+	removeParkedAdd: vi.fn(async () => true),
+	retryListedDownload: vi.fn(async () => true),
+	getOperations: vi.fn(async () => [] as unknown[]),
+}))
 const L = vi.hoisted(() => ({ refresh: vi.fn(), disconnect: vi.fn() }))
 
 vi.mock("@/wallet/services/token/client", async () => {
@@ -19,7 +27,28 @@ vi.mock("@/wallet/services/token/client", async () => {
 				onTokenUpdated: new EventHandler(),
 				onTokenDeleted: new EventHandler(),
 				deleteToken: vi.fn(),
+				getListedClassStates: vi.fn(async () => H.states),
+				removeParkedAdd: H.removeParkedAdd,
+				retryListedDownload: H.retryListedDownload,
+				onListedStatesChanged: new EventHandler(),
+				onConnected: new EventHandler(),
 				disconnect: H.disconnect,
+			}
+		},
+	}
+})
+
+vi.mock("@/wallet/services/operation-journal/client", async () => {
+	const { EventHandler } = await import("@nulo/wallet-core/utils")
+	return {
+		OperationJournalServiceClient: function OperationJournalServiceClient() {
+			return {
+				getOperations: H.getOperations,
+				onOperationAdded: new EventHandler(),
+				onOperationUpdated: new EventHandler(),
+				onOperationDeleted: new EventHandler(),
+				onConnected: new EventHandler(),
+				disconnect: vi.fn(),
 			}
 		},
 	}
@@ -44,6 +73,12 @@ beforeEach(() => {
 	installChromeStorage({}, { persist: false })
 	document.body.innerHTML = '<div id="tooltip"></div>'
 	H.tokens = [{ id: "t", symbol: "TST", name: "Test token" }]
+	H.records = []
+	H.states = {}
+	H.removeParkedAdd.mockClear()
+	H.retryListedDownload.mockClear()
+	H.getOperations.mockReset()
+	H.getOperations.mockImplementation(async () => H.records)
 	H.disconnect.mockClear()
 	L.refresh.mockReset()
 	L.disconnect.mockClear()
@@ -58,6 +93,7 @@ function mountPage() {
 	const appStore = useAppStore(pinia)
 	appStore.profile = { id: "p" } as never
 	appStore.network = NETWORK as never
+	appStore.account = { address: "0xacct" } as never
 	appStore.networks = [NETWORK, { id: "b", chainId: 2 }] as never
 	const wrapper = mount(TokensIndex, {
 		attachTo: document.body,
@@ -176,4 +212,63 @@ test("leaving the page disconnects both clients, the token client first", async 
 	expect(H.disconnect).toHaveBeenCalledTimes(1)
 	expect(L.disconnect).toHaveBeenCalledTimes(1)
 	expect(H.disconnect.mock.invocationCallOrder[0]).toBeLessThan(L.disconnect.mock.invocationCallOrder[0])
+})
+
+test("a parked add says its file's state: RETRY and × when it failed, REMOVE alone when this Nulo cannot run it", async () => {
+	const [FAILED, NEWER] = [`0x${"c1".repeat(32)}`, `0x${"c2".repeat(32)}`]
+	const parked = (id: string, classId: string, createdAt: number) => ({
+		id,
+		kind: "token_import",
+		profileId: "p",
+		networkId: NETWORK.id,
+		accountAddress: "0xacct",
+		contractAddress: `0x${id.slice(-2).repeat(32)}`,
+		createdAt,
+		terminalAt: null,
+		progress: { stage: "awaiting_contract", classId },
+	})
+	H.records = [parked("parked-1a", FAILED, 2), parked("parked-2b", NEWER, 1)]
+	H.states = { [FAILED]: "failed", [NEWER]: "unrunnable" }
+	const { wrapper } = mountPage()
+	await flushPromises()
+
+	const [failed, newer] = wrapper.findAll('[data-testid="parked-add-setting"]')
+	expect([failed?.attributes("data-state"), newer?.attributes("data-state")]).toEqual(["failed", "newer"])
+	expect(newer?.get('[data-testid="parked-add-reason"]').text()).toBe("This token needs a newer version of Nulo.")
+	expect(newer?.find('[data-testid="parked-add-retry"]').exists()).toBe(false)
+	expect(newer?.find('[data-testid="parked-add-remove"]').exists()).toBe(false)
+	await newer?.get('[data-testid="parked-add-dismiss"]').trigger("click")
+	await flushPromises()
+	expect(H.removeParkedAdd).toHaveBeenCalledWith("parked-2b")
+
+	expect(failed?.find('[data-testid="parked-add-dismiss"]').exists()).toBe(false)
+	await failed?.get('[data-testid="parked-add-retry"]').trigger("click")
+	await flushPromises()
+	expect(H.retryListedDownload).toHaveBeenCalledWith(FAILED)
+	await failed?.get('[data-testid="parked-add-remove"]').trigger("click")
+	await flushPromises()
+	expect(H.removeParkedAdd).toHaveBeenLastCalledWith("parked-1a")
+})
+
+test("another profile's parked adds are read when the profile changes under the open page", async () => {
+	const { wrapper, appStore } = mountPage()
+	await flushPromises()
+	const reads = H.getOperations.mock.calls.length
+	H.records = [
+		{
+			id: "parked-q",
+			kind: "token_import",
+			profileId: "q",
+			networkId: NETWORK.id,
+			accountAddress: "0xacct",
+			contractAddress: `0x${"cd".repeat(32)}`,
+			createdAt: 1,
+			terminalAt: null,
+			progress: { stage: "awaiting_contract", classId: `0x${"c3".repeat(32)}` },
+		},
+	]
+	appStore.profile = { id: "q" } as never
+	await flushPromises()
+	expect(H.getOperations.mock.calls.length).toBeGreaterThan(reads)
+	expect(wrapper.findAll('[data-testid="parked-add-setting"]')).toHaveLength(1)
 })

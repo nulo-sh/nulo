@@ -1,7 +1,8 @@
 // Modified from Azguard Wallet (https://github.com/AzguardWallet/azguard-wallet), Copyright 2026 BB Strategy Pte. Ltd., Apache-2.0.
+import type { ListedClassState } from "@nulo/aztec-runtime/listed-artifacts"
 import { z } from "zod"
 import type { FnImpl } from "@/wallet/utils/fn"
-import type { OperationContext } from "@/wallet/services/operation-journal/spec"
+import type { OperationContext, OperationRecord } from "@/wallet/services/operation-journal/spec"
 import type { RunFence } from "@/wallet/services/profile/spec"
 
 export const TOKEN_SERVICE_NAME = "token"
@@ -174,8 +175,10 @@ export type TokenInterface = {
  * version and can be retried by the user; `rejected` failed a pin or a metadata
  * bound and cannot. `seeded` has its token row — but balance rows are created
  * after it, by the balance service, so a consumer keeps waiting until it sees one.
+ * `downloading` and `download-failed` are the list's tokens of a class whose file is not
+ * verified on this device yet; a retry of `download-failed` downloads it again.
  */
-export type SeedStatus = "pending" | "seeding" | "failed" | "rejected" | "seeded"
+export type SeedStatus = "pending" | "seeding" | "failed" | "rejected" | "seeded" | "downloading" | "download-failed"
 
 /** One default the user has not deleted. `symbol` and `displayName` come from the signed list, never chain data. */
 export type SeedStatusEntry = {
@@ -191,6 +194,21 @@ export type SeedScope = { profileId: string; chainId: number }
 /** `scope` is what the service worker read the entries for — `undefined` with no active profile or
  *  network. An empty list proves nothing about any other scope. */
 export type SeedStatusSnapshot = { scope: SeedScope | undefined; entries: SeedStatusEntry[] }
+
+export type ParkOutcome = "parked" | "ready"
+
+/** The error kinds of a parked add its class's file cannot finish: the row they mark stays the person's. */
+export const PARKED_REFUSAL = { unsupported: "contract_unsupported", unrunnable: "contract_unrunnable" } as const
+export type ParkedRefusalKind = (typeof PARKED_REFUSAL)[keyof typeof PARKED_REFUSAL]
+
+/** A parked add its file could not finish: it stays the person's row, with its reason, until removed. */
+export function parkedRefusalOf(op: Pick<OperationRecord, "kind" | "progress" | "error">): ParkedRefusalKind | undefined {
+	if (op.kind !== "token_import" || op.progress?.stage !== "failed") return undefined
+	return Object.values(PARKED_REFUSAL).find((kind) => kind === op.error?.kind)
+}
+
+/** At most this many classes per state read: a person holds a handful of parked adds and listed rows. */
+export const MAX_LISTED_STATE_READS = 32
 
 export type Methods = {
 	/**
@@ -230,6 +248,21 @@ export type Methods = {
 	/** The listed classes the network's store runs from their signed files, which Send checks as it
 	 *  checks the compiled-in class; a store holding another copy of one leaves it out. */
 	getSignedListedClasses(networkId: string): string[]
+
+	/** The person's add of a token whose listed contract file is not verified yet, kept as a sealed
+	 *  journal row that finishes once the file is. `ready`: the file is verified, so the add runs as any
+	 *  other. A failed download is asked again; a class this version cannot run, or one the list does not
+	 *  name, is refused with its typed error. */
+	parkTokenAdd(profileId: string, networkId: string, accountAddress: string, contract: string): ParkOutcome
+
+	/** Removes the active profile's parked add, unless it already started to finish. */
+	removeParkedAdd(opId: string): boolean
+
+	/** Downloads a failed listed class's file again now; false when there is nothing to retry. */
+	retryListedDownload(classId: string): boolean
+
+	/** Where each listed class's file stands on this device, read from the PXE host. */
+	getListedClassStates(classIds: string[]): Record<string, ListedClassState>
 
 	/**
 	 * Parses contract and returns token interface.
@@ -320,4 +353,7 @@ export type Events = {
 	/** The signed list changed, carrying its sequence. An invalidation: Send refetches
 	 *  `getSignedListedClasses`. */
 	onSignedListChanged: number
+	/** A listed class's file state changed, carrying a count. An invalidation: consumers refetch
+	 *  `getListedClassStates`. */
+	onListedStatesChanged: number
 }

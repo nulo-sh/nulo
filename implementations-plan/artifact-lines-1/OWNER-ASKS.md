@@ -4,9 +4,10 @@ Revision 3 of the plan, after your answers of 2026-12-14, 2026-12-15 and 2026-12
 (Arcs 1–2) is on `dev`: #2067 pinned the frozen PrivateFPC file and proved it pays a fee with real proofs;
 #2070 held the 6.0.0 token contract and read its class from the pinned file. On 2026-12-18 you answered
 every open ask (three in chat, the rest on decision page 217, signed at 14:40Z) and made revision 3 the
-plan of record. Two asks are open: **O14**, the loading state you asked for, which comes back to you as
-pictures before any of it ships, and **O15**, a check on your O3 answer before its files enter the
-repository for good.
+plan of record. On decision page 220, signed 2026-12-18 at 16:41Z with no notes, you answered the last
+two: **O14**, the loading state, direction B (the token shows at once as a pending row); **O15**, item 7
+B, the sample contracts follow each Aztec release, so the plan's Arc 6 does not run. One ask is open:
+**O16**, the pending row's states page 220 did not draw.
 
 ## Answered
 
@@ -65,6 +66,9 @@ repository for good.
   beside them." Your note: "This has a reason: The fee payer contract was deployed @ 6.0.0 and has not
   been updated, tokens for now I think will be mostly 6.0.0, etc." (the recommendation was to follow each
   release). The plan's Arc 6 does it, once O15 confirms it.
+- **The AMO reviewer notes' 3,000-character cap (dialog, 2026-12-21).** "Keep the move (Recommended)". The
+  linter-warnings paragraph stays in `SOURCE-BUILD.md`, inside the source archive the reviewer rebuilds;
+  the notes keep the one-line pointer that names the three warnings.
 - **Revision 3 as the plan of record (item 10).** Approved by your signature: Arcs 3 to 5 build as the plan
   writes them, with the answers above.
 
@@ -104,7 +108,7 @@ repository for good.
   contract version also carries the screens you picked, the loading state included, so nobody meets the
   old refusal or rows that appear late.
 
-## O14. The loading state (open; pictures first, nothing ships before you have seen them)
+## O14. The loading state (answered on page 220: B, with 02 A, 03 A, 04 A, 05 A, 06 A; plan D31)
 
 You asked for a loading state instead of a refusal when a person adds a token whose contract is still
 downloading, and picked rows that show at once, their balance loading, for a new contract version's
@@ -134,7 +138,7 @@ The three directions Phase 5b will draw (nothing is picked until you have seen t
 - **C. As B, but a failed row disappears quietly** and the picked text shows only on the add screen while
   it is open.
 
-## O15. Confirm O3 before the sample contracts are frozen (open)
+## O15. Confirm O3 before the sample contracts are frozen (answered on page 220: item 7 B; plan D32)
 
 You picked O3's B, freezing the three sample contracts (a sample token, a sample NFT and a sample fee
 payer that ship with each Aztec release), with this reason: "This has a reason: The fee payer contract
@@ -156,11 +160,22 @@ about 3.56 MB to every download at each later Aztec release.
 - **C. Keep the freeze, and answer the Testnet sponsor now too:** at the bump, keep the 6.0.0 sponsor
   beside the new line's.
 
-Until you answer, Arc 6 is planned in full and not started.
+You picked B: Arc 6 does not run.
+
+## O16. The pending row's states page 220 did not draw (open)
+
+Built from your picks and pictured in #2105's frame table; a decision page brings them to you, and #2105
+stays a draft until you answer:
+- a pending token of a contract Nulo does not support (the list no longer names it, or its file refuses
+  the token): the "doesn't support" text with REMOVE alone, and the row stays until it is removed;
+- Settings → Tokens: a failed download with RETRY and ×, a contract that needs a newer Nulo with REMOVE;
+- the narrow (240 px) row, its controls wrapping under a whole address;
+- pending rows outside Home's count and total.
 
 ## At the bump, not now
 
 - **The Testnet sponsor.** If the Testnet still funds the 6.0.0 SponsoredFPC when the wallet moves to
   6.2.0: a frozen Testnet sponsor beside the line's for the Local Network, or no sponsor on Testnet. A
   read-only Testnet probe comes first. O3 does not answer it: the Testnet sponsor is not one of the three
-  sample contracts (O15's C answers it now, if you prefer).
+  sample contracts (O15's C answers it now, if you prefer). Settled since in plan `aztec-6-2`: #2104 froze
+  the 6.0.0 sponsor in the wallet.

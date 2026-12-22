@@ -293,6 +293,41 @@ describe("the host's downloads", () => {
 		await vi.waitFor(() => expect(listed.state(FAKE_CLASS)).toBe("verified"))
 	})
 
+	test("a retry downloads a failed file again at once, past its backoff; every outcome, and every class a set adds or drops, is announced", async () => {
+		vi.useFakeTimers()
+		const bytes = fakeFile()
+		let calls = 0
+		const changed = vi.fn()
+		const { listed, requests } = host(() => (calls++ === 0 ? new Response("", { status: 503 }) : new Response(bytes)), { changed })
+		expect(listed.retryNow(FAKE_CLASS)).toBe(false)
+		listed.setClasses({ baseUrl: BASE, download: true, classes: [entryOf(bytes)] })
+		await vi.waitFor(() => expect(listed.state(FAKE_CLASS)).toBe("failed"))
+		expect(changed).toHaveBeenCalledTimes(2)
+
+		expect(listed.retryNow(FAKE_CLASS)).toBe(true)
+		expect(listed.state(FAKE_CLASS)).toBe("pending")
+		await vi.waitFor(() => expect(listed.state(FAKE_CLASS)).toBe("verified"))
+		expect(requests).toHaveLength(2)
+		expect(changed).toHaveBeenCalledTimes(4)
+		expect(listed.retryNow(FAKE_CLASS)).toBe(false)
+
+		listed.setClasses({ baseUrl: BASE, download: true, classes: [entryOf(bytes)] })
+		expect(changed).toHaveBeenCalledTimes(4)
+		listed.setClasses({ baseUrl: BASE, download: true, classes: [] })
+		expect(changed).toHaveBeenCalledTimes(5)
+		expect(listed.state(FAKE_CLASS)).toBe("unlisted")
+	})
+
+	test("a retry is refused while downloads are off", async () => {
+		const bytes = fakeFile()
+		const { listed, requests } = host(() => new Response("", { status: 503 }))
+		listed.setClasses({ baseUrl: BASE, download: true, classes: [entryOf(bytes)] })
+		await vi.waitFor(() => expect(listed.state(FAKE_CLASS)).toBe("failed"))
+		listed.setClasses({ baseUrl: BASE, download: false, classes: [entryOf(bytes)] })
+		expect(listed.retryNow(FAKE_CLASS)).toBe(false)
+		expect([listed.state(FAKE_CLASS), requests.length]).toEqual(["failed", 1])
+	})
+
 	test("with downloads off, a registration that starts waiting mid-pass is answered when the pass ends", async () => {
 		const held = fakeFile()
 		const MISSING = `0x${"0".repeat(63)}8`

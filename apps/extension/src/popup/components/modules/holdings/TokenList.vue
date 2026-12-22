@@ -9,6 +9,10 @@ import { SectionLabel } from "@nulo/design"
 import ListStatusMessage from "@/components/composite/ListStatusMessage.vue"
 import SearchField from "@/components/composite/SearchField.vue"
 import TokenCard from "@/popup/components/modules/general/TokenCard.vue"
+import PendingAddRow from "@/popup/components/modules/general/PendingAddRow.vue"
+import TokenSeedRow from "@/popup/components/modules/general/TokenSeedRow.vue"
+import type { ParkedAdd } from "@/composables/useParkedAdds"
+import type { SeedStatusEntry } from "@/wallet/services/token/spec"
 import { isValidAztecAddress } from "@/utils/aztec-address"
 import { refuseRepeatEnter } from "@/composables/usePopupEntity"
 import { usdThresholdToMicro } from "@/utils/incoming-dust"
@@ -23,7 +27,13 @@ type Row = OrderableRow & { id: number | string; token: { id: number | string } 
 // biome-ignore lint/suspicious/noExplicitAny: variance escape hatch at the prop boundary; the template only reads OrderableRow fields.
 type RowFn<R> = (tb: any) => R
 
-const emit = defineEmits<{ addToken: [address: string]; pick: [tokenId: number | string] }>()
+const emit = defineEmits<{
+	addToken: [address: string]
+	pick: [tokenId: number | string]
+	retryParked: [row: ParkedAdd]
+	removeParked: [row: ParkedAdd]
+	retryListed: [entry: SeedStatusEntry]
+}>()
 const props = defineProps({
 	rows: { type: Array as PropType<Row[]>, required: true },
 	testidPrefix: { type: String, default: "holdings" },
@@ -48,6 +58,10 @@ const props = defineProps({
 	addRefusal: { type: Object as PropType<{ address: string; message: string }>, default: undefined },
 	/** While the query is a whole address, the row it names stays out of the fold, empty or dust. */
 	keepSearchedRow: { type: Boolean, default: false },
+	/** The person's adds waiting on their contract's file: first, while the query is empty or names one. */
+	parked: { type: Array as PropType<ParkedAdd[]>, default: () => [] },
+	/** The list's tokens whose contract file is not verified yet: last, while the query is empty. */
+	listed: { type: Array as PropType<SeedStatusEntry[]>, default: () => [] },
 })
 
 const query = ref("")
@@ -58,6 +72,11 @@ const ctx = computed<OrderCtx<Row>>(() => ({ pinnedContracts: props.pinnedContra
 const thresholdMicro = computed(() => usdThresholdToMicro(props.dustThresholdUsd))
 
 const matching = computed(() => props.rows.filter((tb) => matchesQuery(tb.token, query.value)))
+const parkedShown = computed(() => {
+	const q = query.value.trim().toLowerCase()
+	return props.parked.filter((row) => q === "" || q === row.op.contractAddress?.toLowerCase())
+})
+const listedShown = computed(() => (query.value.trim() === "" ? props.listed : []))
 /** A whole address matches only its own contract, so every matching row is the one it names. */
 const keepsMatching = computed(() => props.keepSearchedRow && isValidAztecAddress(query.value.trim()))
 
@@ -108,12 +127,14 @@ const addCandidate = computed(() => {
 	const q = query.value.trim()
 	// The add in flight keeps its row while its token's own row arrives, so the focus on it holds.
 	if (props.adding !== "" && q === props.adding) return q
+	// An address already added and waiting on its contract shows that row, not a second add.
+	if (parkedShown.value.length > 0) return undefined
 	return matching.value.length === 0 && isValidAztecAddress(q) ? q : undefined
 })
 const addRefused = computed(() => (props.addRefusal?.address === addCandidate.value ? props.addRefusal?.message : undefined))
 const addFlagged = computed(() => addCandidate.value !== undefined && props.isFlagged(addCandidate.value))
-const noResults = computed(() => query.value.trim() !== "" && matching.value.length === 0)
-const visibleCount = computed(() => matching.value.length)
+const noResults = computed(() => query.value.trim() !== "" && matching.value.length === 0 && parkedShown.value.length === 0)
+const visibleCount = computed(() => matching.value.length + parkedShown.value.length + listedShown.value.length)
 
 const tid = (suffix: string) => `${props.testidPrefix}-${suffix}`
 const addFlagId = useId()
@@ -174,9 +195,23 @@ defineExpose({ focusToken })
 			</template>
 			<ListStatusMessage v-else-if="noResults" variant="no-results" :testid="tid('no-results')" />
 			<template v-else>
+				<PendingAddRow
+					v-for="row in parkedShown"
+					:key="row.op.id"
+					:address="row.op.contractAddress ?? ''"
+					:state="row.state"
+					@retry="emit('retryParked', row)"
+					@remove="emit('removeParked', row)"
+				/>
 				<TokenCard v-for="tb in partition.pinned" :key="tb.id" :tokenBalance="tb" v-bind="rowProps(tb)" />
 				<div v-if="showDivider" :class="$style.divider" data-testid="token-list-divider" />
 				<TokenCard v-for="tb in partition.rest" :key="tb.id" :tokenBalance="tb" v-bind="rowProps(tb)" />
+				<TokenSeedRow
+					v-for="entry in listedShown"
+					:key="`${entry.chainId}:${entry.contract}`"
+					:entry="entry"
+					@retry="emit('retryListed', entry)"
+				/>
 				<button
 					v-if="foldText"
 					type="button"

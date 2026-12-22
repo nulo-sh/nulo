@@ -159,8 +159,9 @@ function fitHeroToLine() {
  *  `loading` and `unavailable` both mean the total is not known — never a reason to print $0.00. */
 const balancesState = ref("loading")
 
-/** `seeded` counts: its balance row is created after the token row and may not have landed. */
-const WORKING_SEED = new Set(["pending", "seeding", "seeded"])
+/** `seeded` counts: its balance row is created after the token row and may not have landed. So does
+ *  `downloading`: the total waits for a listed token until its contract file is verified. */
+const WORKING_SEED = new Set(["pending", "seeding", "seeded", "downloading"])
 /** The total is still moving: a snapshot is missing, a row has never been projected, or a default
  *  token is on its way in. Showing a figure now would show one that is about to change. */
 const isTotalUnsettled = computed(() => {
