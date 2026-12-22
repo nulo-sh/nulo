@@ -405,11 +405,7 @@ async function verify(ctx: ExtensionContext, cfg: AztecTestConfig, populated: Po
 	await waitForShownAccount(page, populated.selection, "the header shows the release's selection")
 	if (populated.release.storage === "sealed") await switchToNetwork(page, SANDBOX)
 
-	await navigateToTokenDetail(page)
-	const balances = await getTokenDetailBalances(page)
-	expect(balances.publicBalance.replace(/[,\s]/g, "")).toBe("9")
-	expect(balances.privateBalance.replace(/[,\s]/g, "")).toBe("25")
-	// The page paints the release's cached row first, so only a projection run after the update shows
+	// Home paints the release's cached row first, so only a projection run after the update shows
 	// the candidate's PXE opened the store the release wrote.
 	await waitForFreshBalanceRow(page, {
 		account: populated.account,
@@ -419,6 +415,10 @@ async function verify(ctx: ExtensionContext, cfg: AztecTestConfig, populated: Po
 		baselineUpdatedAt: await captureBalanceBaseline(page, populated.account, cfg.tokenAddress),
 		timeoutMs: 180_000,
 	})
+	await navigateToTokenDetail(page)
+	const balances = await getTokenDetailBalances(page)
+	expect(balances.publicBalance.replace(/[,\s]/g, "")).toBe("9")
+	expect(balances.privateBalance.replace(/[,\s]/g, "")).toBe("25")
 	expect(await incomingCards(page, populated.incoming)).toBeGreaterThanOrEqual(populated.incoming)
 
 	const dapp = await openPlayground(ctx, { chainInfo: populated.chainInfo })

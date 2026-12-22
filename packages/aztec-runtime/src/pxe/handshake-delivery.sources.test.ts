@@ -17,7 +17,7 @@ const read = (...path: string[]) => readFileSync(join(dest, ...path), "utf8")
 describe("@aztec-labs/pxe handshake-delivery sources", () => {
 	test("with no wallet hook, a note from another PXE is tagged through a non-interactive handshake", () => {
 		expect(read("hooks", "resolve_tagging_secret_strategy.js")).toMatch(
-			/recipient\.equals\(sender\) \? \{\s*type: 'address-derived'\s*\} : \{\s*type: 'non-interactive-handshake'\s*\}/,
+			/ === OnchainDeliveryMode\.UNCONSTRAINED && recipient\.equals\(sender\) \? \{\s*type: 'address-derived'\s*\} : \{\s*type: 'non-interactive-handshake'\s*\}/,
 		)
 	})
 

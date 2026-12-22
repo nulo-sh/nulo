@@ -34,7 +34,7 @@ function unhashedSources(lock: Lockfile): string[] {
 		.map(([path]) => path)
 }
 
-/** The first release past all known advisories of each package `lock.sh` overrides. */
+/** The first release past all known advisories of each package `lock.sh` lifts, `minimatch` through glob. */
 const FLOORS = new Map([
 	["glob", "14.0.6"],
 	["minimatch", "11.0.8"],

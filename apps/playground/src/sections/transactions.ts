@@ -135,7 +135,6 @@ async function buildTransferExec(callCount = 1, fn: TransferFn = "transfer_publi
 	return { exec: { calls, authWitnesses: [], capsules: [], extraHashedArgs: [] }, fromAddr }
 }
 
-/** Registers the app's own SponsoredFPC (salt `sponsorSalt`) and returns its address. */
 async function registerOwnSponsor(): Promise<AztecAddress> {
 	const { SponsoredFPCContract } = await import("@aztec-labs/noir-contracts.js/SponsoredFPC")
 	const salt = new Fr(BigInt(getInput("sponsorSalt") || "0"))
