@@ -211,15 +211,8 @@ export async function getContractClassId(node: ReturnType<typeof createAztecNode
 	return instance.currentContractClassId.toString()
 }
 
-/** Get the Sponsored FPC address (deterministic from salt=0). */
-export async function getSponsoredFpcAddress(): Promise<string> {
-	const instance = await getContractInstanceFromInstantiationParams(SponsoredFPCContractArtifact, {
-		salt: new Fr(SPONSORED_FPC_SALT),
-	})
-	return instance.address.toString()
-}
-
-/** Create Sponsored fee payment options. Registers the SponsoredFPC with the wallet's PXE first. */
+/** Fee options for the harness's own sends, paid by the installed line's SponsoredFPC, which every local
+ *  network funds at genesis. The wallet offers another, frozen one: `SPONSORED_FPC_ADDRESS`. */
 export async function createSponsoredFeeOptions(wallet: InstanceType<typeof EmbeddedWallet>) {
 	const instance = await getContractInstanceFromInstantiationParams(SponsoredFPCContractArtifact, {
 		salt: new Fr(SPONSORED_FPC_SALT),
@@ -228,7 +221,7 @@ export async function createSponsoredFeeOptions(wallet: InstanceType<typeof Embe
 	await wallet.registerContract(instance, SponsoredFPCContractArtifact)
 
 	const paymentMethod = new SponsoredFeePaymentMethod(instance.address)
-	return { paymentMethod, address: instance.address.toString() }
+	return { paymentMethod }
 }
 
 /** Registers the deployed token with the test wallet's PXE, which private execution needs and

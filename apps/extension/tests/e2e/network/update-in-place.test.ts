@@ -388,7 +388,7 @@ async function expectAccounts(page: Page, names: readonly string[]): Promise<voi
 	expect(shown).toEqual(expect.arrayContaining([...names]))
 }
 
-async function verify(ctx: ExtensionContext, populated: Populated): Promise<void> {
+async function verify(ctx: ExtensionContext, cfg: AztecTestConfig, populated: Populated): Promise<void> {
 	// Still locked: the candidate deletes a fee payer only in an unlocked session, so none is excused yet.
 	expect(await updateProblems(populated.before, await readLocalStorage(ctx), { balancesAsserted: true })).toEqual([])
 
@@ -409,6 +409,16 @@ async function verify(ctx: ExtensionContext, populated: Populated): Promise<void
 	const balances = await getTokenDetailBalances(page)
 	expect(balances.publicBalance.replace(/[,\s]/g, "")).toBe("9")
 	expect(balances.privateBalance.replace(/[,\s]/g, "")).toBe("25")
+	// The page paints the release's cached row first, so only a projection run after the update shows
+	// the candidate's PXE opened the store the release wrote.
+	await waitForFreshBalanceRow(page, {
+		account: populated.account,
+		tokenContract: cfg.tokenAddress,
+		expectedPublicRaw: (PUBLIC - SENT).toString(),
+		expectedPrivateRaw: PRIVATE.toString(),
+		baselineUpdatedAt: await captureBalanceBaseline(page, populated.account, cfg.tokenAddress),
+		timeoutMs: 180_000,
+	})
 	expect(await incomingCards(page, populated.incoming)).toBeGreaterThanOrEqual(populated.incoming)
 
 	const dapp = await openPlayground(ctx, { chainInfo: populated.chainInfo })
@@ -629,7 +639,7 @@ test.skipIf(!process.env.NULO_E2E_UPDATE_FROM || !aztecConfig)(
 					}
 					return populated
 				},
-				verify,
+				verify: (ctx, populated) => verify(ctx, cfg, populated),
 			})
 		} finally {
 			await Promise.all(standIns.splice(0).map((standIn) => standIn.stop()))
