@@ -6,6 +6,7 @@ import fs from "node:fs"
 import http from "node:http"
 import { spawn, type ChildProcess } from "node:child_process"
 import type { TestProject } from "vitest/node"
+import { SPONSORED_FPC_ADDRESS } from "@/wallet/services/fpc/sponsored-fpc-address"
 import {
 	type AztecTestConfig,
 	checkNodeHealth,
@@ -581,6 +582,8 @@ function spawnAztecNode(dirs: { data: string; tmp: string }): ChildProcess {
 				// Inherited by every child the node spawns, so teardown and the reap remove what they write.
 				TMPDIR: dirs.tmp,
 				SEQ_MIN_TX_PER_BLOCK: "0",
+				// Genesis funds only the SponsoredFPC of the node's own release; the wallet's is frozen.
+				PREFUND_ADDRESSES: SPONSORED_FPC_ADDRESS,
 				// The disable option outranks the key hash, so an inherited one must not reach the node.
 				AZTEC_DISABLE_ADMIN_API_KEY: "false",
 				ETHEREUM_HOSTS: ANVIL_URL,
@@ -696,7 +699,7 @@ async function ensureDevServer(spec: DevServerSpec): Promise<void> {
 }
 
 /**
- * Deploy SponsoredFPC + a test Token, write `.test-config.json`, and write
+ * Deploy a test Token, write `.test-config.json`, and write
  * the ownership lock with PIDs + L1 contract addresses + the address book.
  * On reuse the lock's `deployedConfig` lets us recreate `.test-config.json`
  * without redeploying.
@@ -721,8 +724,7 @@ async function deployContractsAndProvide(project: TestProject): Promise<void> {
 			const nodeInfo = await node.getNodeInfo()
 			l1ContractAddresses = serializeL1ContractAddresses(nodeInfo.l1ContractAddresses)
 			const minterAddress = accounts[0]
-			const { paymentMethod, address: sponsoredFpcAddress } = await createSponsoredFeeOptions(wallet)
-			const feeOptions = { paymentMethod }
+			const feeOptions = await createSponsoredFeeOptions(wallet)
 
 			const tokenAddress = await deployTestToken(wallet, minterAddress, feeOptions)
 			const tokenClassId = await getContractClassId(node, tokenAddress)
@@ -731,7 +733,7 @@ async function deployContractsAndProvide(project: TestProject): Promise<void> {
 				nodeUrl: LOCAL_NODE_URL,
 				tokenAddress,
 				tokenClassId,
-				sponsoredFpcAddress,
+				sponsoredFpcAddress: SPONSORED_FPC_ADDRESS,
 				minterAddress: minterAddress.toString(),
 			}
 

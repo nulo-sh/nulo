@@ -22,7 +22,14 @@ import {
 	ReadRequest,
 	ScopedReadRequest,
 } from "@aztec-labs/stdlib/kernel"
-import { AppTaggingSecret, ContractClassLog, ContractClassLogFields, DebugLog, PrivateLog } from "@aztec-labs/stdlib/logs"
+import {
+	AppTaggingSecret,
+	ContractClassLog,
+	ContractClassLogFields,
+	DebugLog,
+	OnchainDeliveryMode,
+	PrivateLog,
+} from "@aztec-labs/stdlib/logs"
 import { Note } from "@aztec-labs/stdlib/note"
 import {
 	BlockHeader,
@@ -95,7 +102,13 @@ export function simulationFixture(opts: SimulationFixtureOptions): SimulationFix
 			noteHashNullifierCounterMap: new Map([[dropCounter(), dropCounter()]]),
 			returnValues,
 			offchainEffects: [{ data: [new Fr(seed + 500)] }],
-			taggingIndexRanges: [{ extendedSecret: new AppTaggingSecret(drop(), contract), lowestIndex: 3, highestIndex: 5 }],
+			taggingIndexRanges: [
+				{
+					extendedSecret: new AppTaggingSecret(drop(), contract, OnchainDeliveryMode.UNCONSTRAINED),
+					lowestIndex: 3,
+					highestIndex: 5,
+				},
+			],
 			nestedExecutionResults: nested,
 			contractClassLogs: [new CountedContractClassLog(new ContractClassLog(contract, classLogFields(drop), 1), 9)],
 		})

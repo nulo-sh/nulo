@@ -21,9 +21,9 @@ import { createRequire } from "node:module"
 import { join } from "node:path"
 
 const ROOT = join(import.meta.dir, "..")
-const LABS_LINE = "6.0.0"
+const LABS_LINE = "6.2.0"
 /** The `@aztec-foundation/*` toolchain numbers its releases apart; this is the one the labs line depends on. */
-const FOUNDATION_LINE = "6.0.0"
+const FOUNDATION_LINE = "6.2.0"
 /** Held, not followed: the Token class every listed token runs is compiled in from this release
  *  (`packages/aztec-runtime/src/pxe/held-artifacts.test.ts` pins its bytes). */
 const STANDARDS_LINE = "6.0.0"

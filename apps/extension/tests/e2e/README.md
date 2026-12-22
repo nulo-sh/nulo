@@ -32,7 +32,7 @@ Internally `scripts/e2e/agent.sh`:
 
 `global-setup.ts` reads those env vars, spawns anvil + aztec + playground (each with the assigned port and its own launch marker) and writes an ownership lockfile at `.e2e-state/owned.json`. Its `setup` is a short coordinator whose ORDER is the contract — build guard → under the worktree's reconcile lock, `reconcilePriorLock` (refuse a live owner, reuse a healthy pack on a bare run, or reap a stale one by marker) and the provisional lock → the dead-run sweep → `markBootStarted()` (the exit-86 window opens here, AFTER the build/env checks that must never be retried) → on an agent run, a bind test of the claimed pack → `ensureAnvil` → `ensureAztecNode` → `ensureDevServer` (playground) → `finishBoot` (provide URLs and the admin key, deploy, `markBootReady()`, then the admin key check). On a bare run each stage probes first and adopts an already-running service; an agent run adopts nothing. A stage detects a permissive failure and returns `"skip"` (the strict-mode `E2E_REQUIRE_SETUP=1` throws stay inside it), and the coordinator owns the exit (`provideWithoutSandbox` + `return`), so a lost or doubled `provide` is visible in one place. Process handles and the `weStarted*` flags stay module-level, shared with `teardown` and the signal hooks.
 
-Anvil listens on `127.0.0.1`; the node's listen address is Aztec's own, since 6.0.0's `aztec start` takes none. Each node the setup starts takes an admin key drawn for that run: the setup checks that the node refuses an admin call without it, and shares the key with the tests through `inject("aztecAdminKey")`, which only the mining hold reads.
+Anvil listens on `127.0.0.1`; the node's listen address is Aztec's own, since 6.0.0's `aztec start` takes none. Each node the setup starts takes an admin key drawn for that run: the setup checks that the node refuses an admin call without it, and shares the key with the tests through `inject("aztecAdminKey")`, which only the mining hold reads. It also takes `PREFUND_ADDRESSES`, the wallet's sponsor (`SPONSORED_FPC_ADDRESS`): a local network funds only the SponsoredFPC of its own release, so a sandbox started by hand needs the same variable for a sponsored send from the wallet to go through.
 
 ### Presto: local vs CI
 
@@ -215,8 +215,9 @@ uncommitted changes a build reads, is refused, so commit before you build it.
   writes them under `.e2e-state/pinned-backups/` with their SHA-256. The stored-shape guard's R5
   opens the copies in `src/wallet/storage/stored-shapes/backups/`, taken from there at the freeze;
   a pinned file is replaced only on the owner's recorded decision.
-- The live scenario needs a sandbox on the release's Aztec line, so once `dev` moves off it only
-  the replay runs.
+- The live scenario runs the release against the checkout's own sandbox, as a release runs against
+  Testnet's newer nodes: v1.4.0, on Aztec 6.0.0, populates a 6.2.0 sandbox. Only a release that a
+  later node no longer serves leaves the replay alone.
 - `tests/e2e/default-network-arrival-update.test.ts` updates into the same candidate, which seeds
   Mainnet, a default the release predates. The release's UI populates Testnet, a second account and
   a deleted Local Network, node-free. Its first case meets the arrival after the Terms sheet and

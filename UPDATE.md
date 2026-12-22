@@ -4,7 +4,7 @@ The checklist for bumping the Aztec / Noir dependency line. **`@aztec-labs/*` an
 
 > **Convention:** any code that types against an Aztec package's shape (a PXE method signature, a wire type, an artifact field) MUST add an entry to **§ Types coupled to Aztec shapes** below, with `file:line`, so the next bump has a checklist.
 
-Current line: **`@aztec-labs/*` = 6.0.0**, with the `@aztec-foundation/*` toolchain at **6.0.0** (that scope numbers its releases apart, and did at 6.0.0-rc.3), and `@aztec-foundation/aztec-standards`, `@alejoamiras/private-fee-juice` and `@alejoamiras/presto` at 6.0.0; aztec-standards stays at 6.0.0 across later lines, for the Token class the wallet compiles in (Noir wasm packages `noir-acvm_js` / `noir-noirc_abi` carry Bun patches — see below). The 6.0.0-rc.3 → 6.0.0 bump followed a network reset and rotated the account artifact in place to regime `nulo-v6.2`, as rc.1 → rc.3 did to `nulo-v6.1`. The 5.2.0 → 6.0.0-rc.1 bump, a scope move with a network reset and a new address regime, is `implementations-plan/archive/nulo-v6/`.
+Current line: **`@aztec-labs/*` = 6.2.0**, with the `@aztec-foundation/*` toolchain at **6.2.0** (that scope numbers its releases apart, and did at 6.0.0-rc.3), `@alejoamiras/private-fee-juice` and `@alejoamiras/presto` at 6.2.0, and `@aztec-foundation/aztec-standards` held at 6.0.0 across later lines, for the Token class the wallet compiles in (Noir wasm packages `noir-acvm_js` / `noir-noirc_abi` carry Bun patches — see below). The 6.0.0 → 6.2.0 bump is version-only: no network reset, no address moved. The 6.0.0-rc.3 → 6.0.0 bump followed a network reset and rotated the account artifact in place to regime `nulo-v6.2`, as rc.1 → rc.3 did to `nulo-v6.1`. The 5.2.0 → 6.0.0-rc.1 bump, a scope move with a network reset and a new address regime, is `implementations-plan/archive/nulo-v6/`.
 
 ## Before you bump
 1. Read the upstream `@aztec-labs/aztec.js` + `@aztec-labs/pxe` changelog for the target version — note any renamed/removed exports, PXE method signature changes, or artifact-format changes.
@@ -175,6 +175,23 @@ Current line: **`@aztec-labs/*` = 6.0.0**, with the `@aztec-foundation/*` toolch
   move. A fixture or dApp needing a later release takes it under an npm alias in its own
   workspace, and that PR teaches `scripts/aztec-hold-residue-check.ts` to allow that one lockfile
   key: the check refuses any other aztec-standards version, and `HELD_ROOTS` would drop its line.
+
+## 6.2.0 couplings (the frozen sponsor)
+
+- **The sandbox funds another sponsor.** `noir-contracts.js@6.2.0` recompiled the SponsoredFPC, and a
+  6.2.0 local network funds that one at genesis, not the wallet's frozen `0x2d8fff82…69d3`. The e2e
+  setup passes the frozen address in `PREFUND_ADDRESSES`, which `aztec start --local-network` reads.
+- **A send between two accounts of one profile now makes a handshake.** With no
+  `resolveTaggingSecretStrategy` hook, 6.0.0 tagged an unconstrained note to any account the PXE
+  holds with an address-derived secret; 6.2.0 does so only when the recipient is the sender. The
+  wallet sets no hook, the owner's choice. `handshake-delivery.sources.test.ts` pins the default.
+- **`PackedPrivateEvent` gained `randomness`.** The PXE seam's schema requires it, `REDACTED_KEYS`
+  names it, and the dApp-facing event drops it. `NoteDao` is byte-equal to 6.0.0's.
+- **`AppTaggingSecret` takes a third argument**, the `OnchainDeliveryMode`; only test fixtures build one.
+- **One zod by range.** The six Aztec packages that pinned `zod ~4.4.3` take `~4.6.7`, so the root
+  `overrides.zod` is gone.
+- **The PXE store schema stays 16 and the oracle major 33**: 6.0.0's stores open and the frozen
+  account, PrivateFPC, sponsor and Token artifacts still run.
 
 ## Bridge couplings — in `alejoamiras/unleashed`
 

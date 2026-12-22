@@ -1,6 +1,6 @@
 # aztec-6-2 — owner asks
 
-Neither ask blocks A0. O1 must be answered before A1 merges; O2 decides when A0 merges.
+O1 is open and must be answered before A1 merges. O2 is answered: A0 merged as #2104 on 2026-12-21.
 
 ## O1 — the default sponsor on a stock 6.2.0 sandbox (before A1)
 
@@ -21,6 +21,10 @@ UPDATE.md), a transaction paid by `0x2d8fff…69d3` is one sent from Nulo, and o
 one sent through a dApp on the new line: the fee payer tells them apart. The wallet does not control
 whether `0x2d8fff…69d3` stays funded.
 
+**No way around it by hand.** The wallet bundles the artifact of the frozen 6.0.0 class only, so adding a stock
+6.2.0 sandbox's own sponsor in Settings fails ("Contract instance not found", or "Contract artifact not found"
+where the instance is known) until an app has registered that sponsor with its artifact.
+
 **Options.**
 - **(a) Keep offering it, document the fix (recommended).** No UI change. The repository's developer docs
   say: start the sandbox with `PREFUND_ADDRESSES=0x2d8fff82a3b0c15d0a89169e7d8d043e079ab94d52031f1de1e4972ebad169d3`.
@@ -32,7 +36,7 @@ whether `0x2d8fff…69d3` stays funded.
 - **(c) Offer it on the sandbox only when funded.** A new behaviour: the fee list reads the sponsor's
   balance before listing it. More code and a network read at list time.
 
-## O2 — when A0 merges (any time)
+## O2 — when A0 merges (answered: merged)
 
 A0 is behaviour-neutral on 6.0.0 (the same sponsor bytes and address, one notices record, CI on Node
 26.15.0), and your rule of 2026-12-11 says the freezing work "should go in either way". The lane brief

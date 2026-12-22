@@ -135,16 +135,23 @@ async function buildTransferExec(callCount = 1, fn: TransferFn = "transfer_publi
 	return { exec: { calls, authWitnesses: [], capsules: [], extraHashedArgs: [] }, fromAddr }
 }
 
-/** The app pays through a SponsoredFPC of its own (salt `sponsorSalt`), the way aztec.js sends with
- *  `SponsoredFeePaymentMethod`: the payment's call goes first and names the payer. */
-async function sendAppSponsored() {
-	const wallet = getWallet()!
-	const { exec, fromAddr } = await buildTransferExec(1)
+async function registerOwnSponsor(): Promise<AztecAddress> {
 	const { SponsoredFPCContract } = await import("@aztec-labs/noir-contracts.js/SponsoredFPC")
 	const salt = new Fr(BigInt(getInput("sponsorSalt") || "0"))
 	const instance = await getContractInstanceFromInstantiationParams(SponsoredFPCContract.artifact, { salt })
-	await wallet.registerContract(instance, SponsoredFPCContract.artifact)
-	const fee = await new SponsoredFeePaymentMethod(instance.address).getExecutionPayload()
+	await getWallet()!.registerContract(instance, SponsoredFPCContract.artifact)
+	return instance.address
+}
+
+/** The app pays through a sponsor, the way aztec.js sends with `SponsoredFeePaymentMethod`: the
+ *  payment's call goes first and names the payer. The sponsor is the one at `feePayer`, which the
+ *  wallet must already hold, or the app's own when that input is empty. */
+async function sendAppSponsored() {
+	const wallet = getWallet()!
+	const { exec, fromAddr } = await buildTransferExec(1)
+	const held = getInput("feePayer")
+	const sponsor = held ? AztecAddress.fromStringUnsafe(held) : await registerOwnSponsor()
+	const fee = await new SponsoredFeePaymentMethod(sponsor).getExecutionPayload()
 	// biome-ignore lint/suspicious/noExplicitAny: the transfer payload is built structurally
 	const payload = mergeExecutionPayloads([fee, exec as any])
 	// biome-ignore lint/suspicious/noExplicitAny: SendOptions structural cast

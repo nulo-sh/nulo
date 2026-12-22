@@ -12,7 +12,7 @@
 		"deploy:dry": "wrangler deploy --dry-run --outdir dist"
 	},
 	"devDependencies": {
-		"@aztec-labs/stdlib": "6.0.0",
+		"@aztec-labs/stdlib": "6.2.0",
 		"@types/bun": "1.4.2",
 		"typescript": "^6.0.3",
 		"wrangler": "4.129.1"

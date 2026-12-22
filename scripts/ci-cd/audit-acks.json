@@ -1,7 +1,7 @@
 [
 	{
 		"bundled": false,
-		"reason": "uuid 9 from gaxios, under the Google Cloud Storage client that the exact-pinned Aztec 6.0.0 line's @aztec-labs/stdlib depends on. Only stdlib's Node file store (dest/file-store/gcs.js) imports that client, nothing in this repository configures a file store, and neither extension zip contains it (THIRD-PARTY-NOTICES.txt).",
+		"reason": "uuid 9 from gaxios, under the Google Cloud Storage client that the exact-pinned Aztec 6.2.0 line's @aztec-labs/stdlib depends on. Only stdlib's Node file store (dest/file-store/gcs.js) imports that client, nothing in this repository configures a file store, and neither extension zip contains it (THIRD-PARTY-NOTICES.txt).",
 		"revisit": "the next Aztec bump",
 		"advisories": [
 			{
@@ -14,7 +14,7 @@
 	},
 	{
 		"bundled": false,
-		"reason": "@aztec-labs/telemetry-client's OpenTelemetry 1.x Node SDK (with the Jaeger propagator and host-metrics' systeminformation), reached only through the exact-pinned Aztec 6.0.0 line. Neither extension zip contains it (THIRD-PARTY-NOTICES.txt), and nothing in this repository imports the telemetry client or configures an exporter, so no header is parsed and no host metric is read.",
+		"reason": "@aztec-labs/telemetry-client's OpenTelemetry 1.x Node SDK (with the Jaeger propagator and host-metrics' systeminformation), reached only through the exact-pinned Aztec 6.2.0 line. Neither extension zip contains it (THIRD-PARTY-NOTICES.txt), and nothing in this repository imports the telemetry client or configures an exporter, so no header is parsed and no host metric is read.",
 		"revisit": "the next Aztec bump",
 		"advisories": [
 			{
@@ -76,6 +76,19 @@
 				"package": "systeminformation",
 				"severity": "moderate",
 				"vulnerable_versions": "<5.33.13"
+			}
+		]
+	},
+	{
+		"bundled": false,
+		"reason": "No patched release exists: koa 2.16.4 under @aztec-labs/foundation's JSON-RPC server (dest/json-rpc/server/safe_json_rpc_server.js), the only module that imports it, which the exact-pinned Aztec 6.2.0 line depends on. Nothing in this repository starts that server, and neither extension zip contains koa (THIRD-PARTY-NOTICES.txt). The local test network runs its own copy, from setup-aztec's lockfile.",
+		"revisit": "a koa release that fixes it, or the next Aztec bump",
+		"advisories": [
+			{
+				"id": 1253813,
+				"package": "koa",
+				"severity": "low",
+				"vulnerable_versions": "<=3.3.0"
 			}
 		]
 	},
@@ -221,7 +234,7 @@
 	},
 	{
 		"bundled": false,
-		"reason": "glob 13.0.7 and minimatch 10.2.6, shared by js-beautify 2.0.3 and its editorconfig 3.0.2 (a dependency of @vue/test-utils) and by @aztec-foundation/noir-noir_codegen, which the exact-pinned Aztec 6.0.0 line depends on. The fixes are majors (glob 14.0.6, minimatch 11.0.8) outside each dependent's range. Each loads them only from its command-line entry: js-beautify's cli.js, which @vue/test-utils never loads (it inlines the beautifier), and noir_codegen's main.js, which nothing imports (a build script of @aztec-labs/noir-protocol-circuits-types loads only its library entry, which does not load glob). Neither extension zip contains either package (THIRD-PARTY-NOTICES.txt).",
+		"reason": "glob 13.0.7 and minimatch 10.2.6, shared by js-beautify 2.0.3 and its editorconfig 3.0.2 (a dependency of @vue/test-utils) and by @aztec-foundation/noir-noir_codegen, which the exact-pinned Aztec 6.2.0 line depends on. The fixes are majors (glob 14.0.6, minimatch 11.0.8) outside each dependent's range. Each loads them only from its command-line entry: js-beautify's cli.js, which @vue/test-utils never loads (it inlines the beautifier), and noir_codegen's main.js, which nothing imports (a build script of @aztec-labs/noir-protocol-circuits-types loads only its library entry, which does not load glob). Neither extension zip contains either package (THIRD-PARTY-NOTICES.txt).",
 		"revisit": "a js-beautify or editorconfig release on glob 14 and minimatch 11, or the next Aztec bump",
 		"advisories": [
 			{
@@ -271,7 +284,7 @@
 	},
 	{
 		"bundled": false,
-		"reason": "ws 8.21.0, pinned exactly by viem 2.57.1 (which the exact-pinned Aztec 6.0.0 line and apps/extension pin) and by miniflare 5.20260907.0-alpha, wrangler 4.129.1's local Workers simulator. The fix is 8.23.0. viem reaches ws only through isows, whose browser and Bun exports use the runtime's own WebSocket, and nothing in this repository opens a viem WebSocket transport under Node; miniflare's runs only in a developer's local wrangler commands. Neither extension zip contains ws or isows (THIRD-PARTY-NOTICES.txt). The ws this repository declares itself, for the Firefox e2e driver, is 8.23.1.",
+		"reason": "ws 8.21.0, pinned exactly by viem 2.57.1 (which the exact-pinned Aztec 6.2.0 line and apps/extension pin) and by miniflare 5.20260907.0-alpha, wrangler 4.129.1's local Workers simulator. The fix is 8.23.0. viem reaches ws only through isows, whose browser and Bun exports use the runtime's own WebSocket, and nothing in this repository opens a viem WebSocket transport under Node; miniflare's runs only in a developer's local wrangler commands. Neither extension zip contains ws or isows (THIRD-PARTY-NOTICES.txt). The ws this repository declares itself, for the Firefox e2e driver, is 8.23.1.",
 		"revisit": "the next Aztec or wrangler bump",
 		"advisories": [
 			{

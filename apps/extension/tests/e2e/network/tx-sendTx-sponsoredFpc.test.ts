@@ -1,5 +1,6 @@
 import type { Page } from "puppeteer"
 import { expect, inject } from "vitest"
+import { SPONSORED_FPC_ADDRESS } from "@/wallet/services/fpc/sponsored-fpc-address"
 import { clickByTestId, openPopup, test } from "../fixtures/extension"
 import { captureSoleProfileId, readActiveNetwork } from "../fixtures/helpers"
 import { pollUntil } from "../fixtures/poll"
@@ -8,7 +9,7 @@ import { snapshotResultSeq } from "../fixtures/playground"
 import { approveExecute, waitForExecuteContent, waitForPopup } from "../fixtures/popups"
 import { waitForDappExecuteWorked } from "../fixtures/journal"
 import { savedAppPick } from "../helpers/ui-preferences"
-import { getSponsoredFpcAddress, mintPublicTokensForAccount, type AztecTestConfig } from "../fixtures/aztec"
+import { mintPublicTokensForAccount, type AztecTestConfig } from "../fixtures/aztec"
 
 const aztecConfig = inject("aztecTestConfig") as AztecTestConfig | undefined
 const hasConfig = aztecConfig !== undefined
@@ -71,7 +72,7 @@ test.skipIf(!hasConfig)(
 		await waitForExecuteContent(execPopup)
 
 		// Only an explicit pick saves, so an empty record here makes the readback below this pick's.
-		const sponsorFpcId = await fpcIdAt(execPopup, await getSponsoredFpcAddress())
+		const sponsorFpcId = await fpcIdAt(execPopup, SPONSORED_FPC_ADDRESS)
 		expect(await savedAppPick(execPopup, accountAddress)).toBeNull()
 
 		// Use the existing FeeSettingsCard's send-fee-method-* testids via approveExecute.

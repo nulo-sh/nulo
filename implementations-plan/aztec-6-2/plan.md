@@ -1,7 +1,7 @@
 ---
 plan: aztec-6-2
 tier: mid
-status: revision 2 (audit round 1 folded in); A0 builds now, A1 waits on three outside releases and two owner asks, A2 follows the merge
+status: revision 4; A0 merged (#2104), A1 built as a draft PR that waits on the 7-day gate, the Testnet probes and OWNER-ASKS O1; A2 follows the merge
 base: dev @ 7cb3adeb3
 trunk: dev
 driver: claude-code
@@ -19,10 +19,11 @@ post_implementation_standard: implementations-plan/README.md § Post-implementat
 
 ## Status
 
-Revision 3. A0 is built on `worktree-aztec-6-2` (Phases 1–3, gates in
-[lessons/phase-1.md](lessons/phase-1.md)) and installs nothing; A0s is committed on `aztec-6-2-staged`,
-red as Phase 4 records. A1 starts only when three outside releases exist and are 7 days old, and after
-the owner answers [OWNER-ASKS.md](OWNER-ASKS.md) O1. A2 follows A1's merge. Recon: [recon.md](recon.md).
+Revision 4 (2026-12-22). A0 is on `dev` (#2104). A1 is built on `aztec-6-2-bump`, with A0s folded in, as a
+draft PR (Phases 5–7, results in [lessons/phase-5.md](lessons/phase-5.md)). It merges only when all of these
+hold: both owner packages are 7 days old (2026-12-29T17:24Z); the Testnet probes of A1.1 are run and read
+unchanged; [OWNER-ASKS.md](OWNER-ASKS.md) O1 is answered. A2 follows A1's merge.
+Recon: [recon.md](recon.md).
 
 ## Owner decisions (verbatim)
 
@@ -66,9 +67,9 @@ shows for the default sponsor: OWNER-ASKS O1.
 
 | Arc | Branch | What | State in this run |
 |---|---|---|---|
-| A0 | `worktree-aztec-6-2` | plan; the SponsoredFPC freeze; `randomness` redacted in logs; CI on Node 26.15.0; the skill | draft PR, green on 6.0.0 |
-| A0s | `aztec-6-2-staged`, on A0 | the event seam's `randomness`; the 6.2.0 installer and noir pins; the notices at the v6.2.0 tags | pushed branch, no PR: red until the 6.2.0 install, by design |
-| A1 | on A0s, later | pins, patches, lockfile, compile fixes, e2e sponsor, canaries, the cross-line update | needs the releases and O1 |
+| A0 (merged, #2104) | `worktree-aztec-6-2` | plan; the SponsoredFPC freeze; `randomness` redacted in logs; CI on Node 26.15.0; the skill | on `dev` |
+| A0s | `aztec-6-2-staged`, then A1's first three commits | the event seam's `randomness`; the 6.2.0 installer and noir pins; the notices at the v6.2.0 tags | folded into A1 |
+| A1 | `aztec-6-2-bump`, off `dev` | pins, patches, lockfile, compile fixes, e2e sponsor, canaries, the cross-line update | draft PR, held as § Status says |
 | A2 | after A1 merges | the `@nulo-sh` lockstep version and digests; the owner dispatches the publish | after merge |
 
 ## Architecture & Implementation
@@ -158,10 +159,10 @@ in. `UPDATE.md`'s generation-dependent sponsor paragraph names the frozen addres
 
 A0s gets no PR: a red PR reruns both network lanes on every push, and each fails at `install.sh`.
 
-### A1 — the bump (a later run)
+### A1 — the bump
 
 A1 runs the `aztec-update` skill's Phase 0, Phase 1 and Branch A in full. Preconditions: presto and
-private-fee-juice 6.2.0 published as § What A1 needs says; an aztec-packages `v6.2.0` GitHub release
+private-fee-juice 6.2.0 published as § What A1 needs says; the barretenberg `v6.2.0` GitHub release
 carrying bb; the presto-server binary pinned in `_extension-network-e2e.yml` fetches that bb; each new
 input, the noir 1.0.0 tarball included, 7 days old (Q2); O1 answered. Beyond the skill:
 1. **Phase 0**: the bump-class probe (above); `0x2d8fff…69d3` still holds Fee Juice on Testnet (read-only).
@@ -206,16 +207,20 @@ input, the noir 1.0.0 tarball included, 7 days old (Q2); O1 answered. Beyond the
 A2, after A1 merges: `scripts/publish/readme/*.md` to 6.2.0, rehearse the lockstep version and record its
 digests (`scripts/publish/README.md` § A later version), hand the owner the `publish-packages.yml` dispatch.
 
-### What A1 needs from the owner's packages (checked 2026-12-21: neither is published)
+### The outside inputs (checked 2026-12-22)
 
-- **presto 6.2.0**: exact dependencies on `@aztec-labs/{stdlib,bb-prover,foundation}` and
-  `@aztec-foundation/{bb.js,noir-acvm_js,noir-noirc_abi}` at 6.2.0 (6.0.0-revision.1, npm `latest`, pins
-  all six at 6.0.0), so its `x-aztec-version` is 6.2.0; its server fetches bb from the upstream `v6.2.0`
-  release (404 today).
-- **private-fee-juice 6.2.0**: exact peers on `@aztec-labs/{aztec.js,stdlib,protocol-contracts}` at 6.2.0;
-  the 6.0.0 PrivateFPC bytes at the paths `PRIVATE_FPC_FILES` names (a moved path is one edit there, never a
-  digest); `canonical-deployment.json` with salt `0x…01` and `0x0516…6915`; `held-artifacts.test.ts` and
-  `protocol-fpcs.test.ts` green with zero edits.
+- **presto 6.2.0** (published 2026-12-22T00:24Z, SLSA provenance from `alejoamiras/presto`): `dist` and `src`
+  equal 6.0.0's; its six Aztec dependencies are exact at 6.2.0. Its npm metadata carries no
+  `x-aztec-version`, and nothing here reads one there: the SDK sends its bb.js pin as that header, and
+  `vite.shared.ts` reads the extension's own bb.js pin. It depends on `presto-core` 1.3.0, so the extension's
+  direct pin moves from 1.2.1 to 1.3.0 (D14).
+- **private-fee-juice 6.2.0** (2026-12-22T17:24Z, SLSA provenance from `alejoamiras/ecosystem-tooling`): both
+  PrivateFPC files are byte-equal to 6.0.0's at the paths `PRIVATE_FPC_FILES` names; salt `0x…01`, address
+  `0x0516…6915`; exact peers at 6.2.0; `held-artifacts.test.ts` and `protocol-fpcs.test.ts` green, unedited.
+- **`bb` 6.2.0** comes from `AztecProtocol/barretenberg`'s release `v6.2.0` (2026-12-10T22:13Z), the only
+  repository `presto-server` downloads it from (`BB_RELEASE_REPO`), checked against the digest GitHub
+  publishes. `AztecProtocol/aztec-packages` has the tag and no release; nothing here reads one. CI's two
+  prover-ON `canary` jobs proved natively with it.
 
 ### Alternatives not taken
 
@@ -263,7 +268,7 @@ release do not exist today.
 - I4. A copied JSON is first-party to the notices walk, so it needs a `DERIVED` record for attribution,
   not for the build to pass (`packages/third-party-notices/README.md` § Known limits).
 
-**Asks**: D1–D12 decided by the lane panel (ledger). O1 and O2 are the owner's (OWNER-ASKS.md).
+**Asks**: D1–D15 decided by the lane panel (ledger). O1 is the owner's (OWNER-ASKS.md); O2 is answered.
 
 ## Phases
 
@@ -290,8 +295,23 @@ the extension build's notices refusal, the extension typecheck on the fixture's 
 `PackedPrivateEvent` has no such key), and every 6.0.0 event read. Each but the last was seen red on
 2026-12-21, as listed; the event reads were not run.
 
-### A1, A2
-Their gates are A1.7–A1.8 and A2 above; a later revision writes them out as phases.
+### Phase 5 — the line (A1.2–A1.4, A1.6)
+Gate: `bun run lint && bun run typecheck:all && bun run test:all && bun run test:ci-gating && bun run test:release`,
+each exit 0 (`test:release`'s zip tests need a `zip` binary); the Chrome, Firefox, playground and landing
+builds; `bun scripts/aztec-hold-residue-check.ts`; `bun install --frozen-lockfile --force` with no exclude in
+`bunfig.toml`; `npm audit signatures` over the moved set; the KAT, freeze, held-artifact and `protocol-fpcs`
+tests with no edit. Layers: lint, typecheck, unit, integration.
+
+### Phase 6 — the e2e sponsor (A1.5)
+Gate, on both browsers: the three canaries, `tx-sendTx-sponsoredFpc` and `fee-methods` prover-ON;
+`fee-sponsor-funding`, `tx-sendTx-feePayer` and `tx-sendTx-noFrom` proverless. Layer: network e2e.
+
+### Phase 7 — the cross-line update (A1.8)
+Gate, on both browsers: `update-in-place.test.ts` from v1.4.0 at retry 0, then `update-replay.test.ts`; on
+Chrome, the new balance check seen red with a candidate whose store cannot open. Layer: network and smoke e2e.
+
+### A2
+Its gate is `scripts/publish/README.md` § A later version.
 
 ## Decision ledger
 
@@ -309,6 +329,9 @@ Their gates are A1.7–A1.8 and A2 above; a later revision writes them out as ph
 | D10 | Funding the frozen sponsor in e2e | `PREFUND_ADDRESSES` at genesis | bridge and claim | no wait, no transaction, every shard (Opus M2) |
 | D11 | Pin literals | in the test only | exported from the loader | independent of the code they check (Gemini H4, Opus L4) |
 | D12 | `randomness` redaction | A0, now | A0s | the rule already applies to `NoteDaoSchema`; independent of 6.2.0 |
+| D13 | `fee-sponsor-funding`'s "Nulo verified" case | the playground's app-sponsored send takes a held sponsor's address from its `feePayer` input | assert the line's sponsor as the app's own | keeps the seal, admission and transaction-page checks on Nulo's sponsor; the playground stays generic |
+| D14 | `presto-core` in the extension | 1.3.0, with the SDK | stay at 1.2.1 | one copy in the bundle, as before; the change is one more fallback reason, which the wallet does not read |
+| D15 | The CLI lockfile's non-empty check | more than 700 packages (was 1000) | keep 1000 | 6.2.0's `epoch-cache` dropped `jest`, a wrong runtime dependency, and its 280 packages |
 
 ## Audit verdicts
 
@@ -340,12 +363,20 @@ Post-implementation loop over A0 and A0s (Codex, gpt-6.1-sol high; Gemini capped
   digest-only red, a comment restating its test title, a long loader header), all verified and applied.
 - Round 3 (resumed, on the fix): `approve`; converged.
 
+Post-implementation loop over A1 (Codex, gpt-6.1-sol high, and Gemini, neon high, on one prompt file):
+- Round 1: Codex `conditional approve`: O1 stays open (it holds the merge, § Status) and one comment, fixed.
+  Gemini `conditional approve`: one high (the fresh-balance wait ran on the token page, where Home's menu
+  does not exist), one low and the comments, all verified and fixed.
+- Round 2 (resumed, on the fixes): Gemini `approve`. Codex `conditional approve`, no new finding, on two runs
+  still in flight: the live update on both browsers and its negative control.
+- Round 3 (Codex, resumed, on those runs and the `fee-sponsor-funding` fix): `approve`, no finding; converged.
+
 ## Delivery
 
 A0: one draft PR from `worktree-aztec-6-2` to `dev`. A0s: branch `aztec-6-2-staged` on A0's tip, pushed, no
-PR. A1 continues on A0s in a later run and opens its PR stacked on A0 (`gh stack init --adopt` then). The
-orchestrator marks A0 ready when the owner answers O2. No close-out in this run: the plan stays active
-until A1 (or A2) merges, and its close-out ships as the stack's top layer then. No parallel lanes.
+PR. A0 merged first, so A1 is one draft PR from `aztec-6-2-bump` to `dev`, with A0s's commits first; the
+orchestrator lands it once § Status holds. No close-out in this run: the plan stays active until A2, and its
+close-out ships then. No parallel lanes.
 
 ## Post-implementation
 
@@ -370,5 +401,5 @@ Not run (orchestrator-owned).
 ```
 
 ```
-/loop 15m Drive A1 of implementations-plan/aztec-6-2 per its plan.md and implementations-plan/README.md § Post-implementation standard at 7cb3adeb3. First check the preconditions (presto 6.2.0, private-fee-juice 6.2.0, the upstream v6.2.0 release, each 7 days old; OWNER-ASKS O1 answered); stop and report if one is missing. Never re-pin a red drift detector; a red canary on either browser holds the bump.
+/loop 15m Drive A1 of implementations-plan/aztec-6-2 per its plan.md and implementations-plan/README.md § Post-implementation standard at 7cb3adeb3. First check the preconditions (presto 6.2.0, private-fee-juice 6.2.0, the barretenberg v6.2.0 release, each 7 days old; OWNER-ASKS O1 answered); stop and report if one is missing. Never re-pin a red drift detector; a red canary on either browser holds the bump.
 ```

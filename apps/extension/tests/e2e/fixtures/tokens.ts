@@ -242,7 +242,14 @@ export async function captureBalanceBaseline(page: Page, account: string, tokenC
 	return max
 }
 
-type BalanceRow = { account?: string; token?: number; publicBalance?: string; privateBalance?: string; updatedAt?: number }
+type BalanceRow = {
+	account?: string
+	token?: number
+	publicBalance?: string
+	privateBalance?: string
+	updatedAt?: number
+	syncFailure?: unknown
+}
 
 /** Numeric ids of the token rows bound to `contract` (case-insensitive). A row whose shape makes
  *  the predicate throw is skipped: hostile-input discipline, never fatal. */
@@ -270,12 +277,13 @@ function balanceRowsFor(balanceRows: BalanceRow[], account: string, tokenIds: Se
 const readBalanceRows = (page: Page): Promise<BalanceRow[]> =>
 	readRowsOnAnyBuild<BalanceRow>(page, "tokenBalances", async () =>
 		(await callService<TokenBalanceInfo[]>(page, TOKEN_BALANCE_SERVICE_NAME, "getTokenBalances")).map(
-			({ account, token, publicBalance, privateBalance, updatedAt }) => ({
+			({ account, token, publicBalance, privateBalance, updatedAt, syncFailure }) => ({
 				account,
 				token: token.id,
 				publicBalance,
 				privateBalance,
 				updatedAt,
+				syncFailure,
 			}),
 		),
 	)
@@ -292,8 +300,8 @@ async function readScopedBalanceRows(page: Page, account: string, tokenContract:
 }
 
 /** Wait for a balance row for `account` that is both FRESH (`updatedAt` past the
- *  captured baseline — proves a re-projection actually ran) and CORRECT (exact
- *  raw `publicBalance`, plus exact raw `privateBalance` when the caller proves
+ *  captured baseline — proves a re-projection actually ran, and no sync has
+ *  failed since) and CORRECT (exact raw `publicBalance`, plus exact raw `privateBalance` when the caller proves
  *  a private leg — note discovery is what several sweeps assert). Drives at
  *  most `maxRefreshes` refreshes. Retry cadence: a refresh is re-kicked when
  *  the previous projection observably finished (some row's `updatedAt`
@@ -350,6 +358,7 @@ export async function waitForFreshBalanceRow(
 				read.some(
 					(r) =>
 						(r.updatedAt ?? 0) > baselineUpdatedAt &&
+						r.syncFailure === undefined &&
 						r.publicBalance === expectedPublicRaw &&
 						(expectedPrivateRaw === undefined || r.privateBalance === expectedPrivateRaw),
 				),

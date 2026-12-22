@@ -1,19 +1,21 @@
 /**
- * The sponsor's Fee Juice, read from the node before a send proves. Nulo's own sponsor is the
- * sandbox's funded SponsoredFPC. The unfunded one is a second SponsoredFPC (salt 1) that is never
- * deployed or funded: the playground registers it and Settings adds it by hand, the kernel names it
- * as the fee payer, and the node would refuse its send for want of a balance. An app that pays
- * through it is read from the final simulation's kernel the same way: no unit layer runs that kernel.
- * An app that asks for a priority fee through Nulo's sponsor proves the node admits a send whose cap
- * makes room for it: no installed package holds the node's admission code. Its transaction page names
- * the sponsor as the app's choice, matched against the address the wallet derives for the deployed
- * sponsor and the call the build actually recorded.
+ * The sponsor's Fee Juice, read from the node before a send proves. Nulo's own sponsor is the frozen
+ * SponsoredFPC the setup funds at genesis. The unfunded one is a second instance (salt 1) that is never
+ * deployed or funded, of the same frozen class, since the playground registers it with no artifact and
+ * the wallet bundles that class alone. Settings adds it by hand, the kernel names it as the fee payer,
+ * and the node would refuse its send for want of a balance. An app that pays through it is read from
+ * the final simulation's kernel the same way: no unit layer runs that kernel. An app that asks for a
+ * priority fee through Nulo's sponsor proves the node admits a send whose cap makes room for it: no
+ * installed package holds the node's admission code. Its transaction page names the sponsor as the
+ * app's choice, matched against the address the wallet derives for the deployed sponsor and the call
+ * the build actually recorded.
  */
 import { getContractInstanceFromInstantiationParams } from "@aztec-labs/aztec.js/contracts"
 import { Fr } from "@aztec-labs/aztec.js/fields"
-import { SponsoredFPCContractArtifact } from "@aztec-labs/noir-contracts.js/SponsoredFPC"
+import { FrozenSponsoredFPCArtifact } from "@nulo/aztec-runtime/frozen-samples"
 import type { Page } from "puppeteer"
 import { expect, inject } from "vitest"
+import { SPONSORED_FPC_ADDRESS } from "@/wallet/services/fpc/sponsored-fpc-address"
 import type { AztecTestConfig } from "../fixtures/aztec"
 import {
 	clickByTestId,
@@ -175,7 +177,7 @@ test.skipIf(!hasConfig)(
 	"an unfunded sponsor picked by hand: read as short, disabled, and Send falls back to Nulo's sponsor",
 	{ timeout: 420_000 },
 	async ({ tokenReadyExtension }) => {
-		const instance = await getContractInstanceFromInstantiationParams(SponsoredFPCContractArtifact, { salt: new Fr(1) })
+		const instance = await getContractInstanceFromInstantiationParams(FrozenSponsoredFPCArtifact, { salt: new Fr(1) })
 		const address = instance.address.toString()
 		const fpcId = await addUnfundedSponsor(tokenReadyExtension, address, serializeInstance(instance))
 		const row = `[data-testid="send-fee-payer-sponsored"][data-fpc-id="${fpcId}"]`
@@ -280,7 +282,7 @@ test.skipIf(!hasConfig)(
 			await setPgInput(pg, "tokenAddress", config.tokenAddress)
 			await setPgInput(pg, "recipient", config.minterAddress)
 			await setPgInput(pg, "amount", "1")
-			await setPgInput(pg, "sponsorSalt", "0")
+			await setPgInput(pg, "feePayer", SPONSORED_FPC_ADDRESS)
 			await setPgInput(pg, "maxPriorityFeesPerGas", "10000000000,10000000000")
 			await seedFeeJuiceQuote(tokenReadyExtension, prices)
 			const seq = await snapshotResultSeq(pg)
@@ -322,7 +324,7 @@ test.skipIf(!hasConfig)(
 				),
 			)
 			expect(lines, "the line prints both figures at the pinned quote").toContain(line)
-			// The playground derives the sponsor as aztec.js does; the window seals it from its pin alone.
+			// The app names the sponsor by address and registers nothing; the window seals it from its pin alone.
 			expect(
 				await popup.$eval('[data-testid="execute-op-fee-seal"]', (el) => el.getAttribute("aria-label")),
 				"Nulo's sponsor leads the row with the seal",
@@ -371,6 +373,7 @@ test.skipIf(!hasConfig)(
 		} finally {
 			await prices.refused.stop()
 			await setPgInput(pg, "maxPriorityFeesPerGas", "")
+			await setPgInput(pg, "feePayer", "")
 		}
 	},
 )

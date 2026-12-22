@@ -10,7 +10,7 @@ declaration ("No remote code", on both stores) rests on a stated mechanism rathe
 An application connected over the wallet-sdk channel can register a contract: an **instance**
 (address preimage) and, optionally, an **artifact** (`packages/wallet-bridge/src/dispatcher.ts:1099-1106`).
 The artifact is a JSON document: an ABI plus, per function, one ACIR program with any Brillig code
-inside it (`@aztec-labs/stdlib/src/abi/abi.ts:273-274`). The wallet parses it against a schema before storing it
+inside it (`@aztec-labs/stdlib/src/abi/abi.ts:334-336`). The wallet parses it against a schema before storing it
 (`packages/aztec-runtime/src/pxe/service.ts:440-465`) and derives the contract address from the
 preimage, refusing a mismatch. The artifact is **data**: it is never evaluated as JavaScript, never
 injected into a page, never loaded as a script.
@@ -43,19 +43,19 @@ by itself prove where the bytes came from; the loaders above do.
 **Directly: nothing outside the VM.** The ACVM interprets an arithmetic circuit; a Brillig
 opcode can request a *foreign call*, and the only foreign-call handler is the one built over the
 wallet's own oracle: `buildACIRCallback` maps each registered oracle name to a method of the handler
-it is given and nothing else (`@aztec-labs/pxe/src/contract_function_simulator/oracle/acir_callback.ts:24-96`).
+it is given and nothing else (`@aztec-labs/pxe/src/contract_function_simulator/oracle/acir_callback.ts:24-107`).
 
 **Through the oracle, the calls it serves.** Utility functions get the methods of
 `@aztec-labs/pxe/src/contract_function_simulator/oracle/utility_execution_oracle.ts` (the public
-methods from `:200` on, among them random fields, key validation, membership witnesses, block headers, contract
+methods from `:208` on, among them random fields, key validation, membership witnesses, block headers, contract
 instances, auth witnesses, the caller's own notes and nullifiers, capsules and fact collections,
 logging, nested utility calls). Private functions add the methods of
-`@aztec-labs/pxe/src/contract_function_simulator/oracle/private_execution_oracle.ts` (from `:117`, among
+`@aztec-labs/pxe/src/contract_function_simulator/oracle/private_execution_oracle.ts` (from `:118`, among
 them context inputs, note creation and nullification notices, tagging secrets, hash preimages, log
 emission). Some of those answers are fetched from the Aztec node the user configured — for example
-a public-storage read (`@aztec-labs/pxe/src/contract_function_simulator/oracle/utility_execution_oracle.ts:547-558`) becomes
+a public-storage read (`@aztec-labs/pxe/src/contract_function_simulator/oracle/utility_execution_oracle.ts:624-638`) becomes
 `getPublicStorageAt` requests, and membership witnesses become the corresponding node queries
-(`:264`, `:291`, `:321`, `:343`, `:361`, `:389`, `:518`). So a contract function **can cause
+(`:267`, `:291`, `:305`, `:324`, `:346`, `:367`, `:585`). So a contract function **can cause
 requests to leave the device, to one fixed endpoint it does not choose**, carrying what it
 queries: addresses, storage slots, hashes and log tags. It cannot name a host, send a body of its choosing, or read the response of
 anything but the typed query the oracle made on its behalf.

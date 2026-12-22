@@ -30,6 +30,7 @@ export const PackedPrivateEventSchema = z.intersection(
 	z.object({
 		packedEvent: z.array(Fr.schema),
 		eventSelector: EventSelector.schema,
+		randomness: Fr.schema,
 	}),
 ) satisfies ZodFor<PackedPrivateEvent>
 
