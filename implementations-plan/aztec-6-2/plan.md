@@ -370,6 +370,7 @@ Post-implementation loop over A1 (Codex, gpt-6.1-sol high, and Gemini, neon high
   does not exist), one low and the comments, all verified and fixed.
 - Round 2 (resumed, on the fixes): Gemini `approve`. Codex `conditional approve`, no new finding, on two runs
   still in flight: the live update on both browsers and its negative control.
+- Round 3 (Codex, resumed, on those runs and the `fee-sponsor-funding` fix): `approve`, no finding; converged.
 
 ## Delivery
 
