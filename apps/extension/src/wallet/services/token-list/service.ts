@@ -116,6 +116,7 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 	private readonly storage: ValueStorage<StoredState>
 	private readonly recordStorage: ValueStorage<ListedClassesRecord>
 	private readonly pushListedClasses?: (set: ListedClassSet) => Promise<void>
+	private pushed: Promise<void> = Promise.resolve()
 	private record: ListedClassesRecord = { classes: {} }
 	private recordRead = false
 	private recordLoad: Promise<void> | undefined
@@ -223,13 +224,16 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		return { baseUrl: this.baseUrl, download: termsCurrent, classes: this.classes.map((entry) => listedEntry(entry, snapshot.keyId)) }
 	}
 
-	/** The set is read after the status, so overlapping pushes each send the latest one. */
+	/** One push at a time, each reading the set as it starts, so the host ends on the latest one. */
 	private pushListed(): void {
 		const push = this.pushListedClasses
 		if (!push) return
-		this.getListedClasses()
+		const pushed = this.pushed
+			.catch(() => {})
+			.then(() => this.getListedClasses())
 			.then((set) => (set ? push(set) : undefined))
-			.catch((error: unknown) => this.log(LogLevel.Debug, "listed classes not pushed", { error }))
+		pushed.catch((error: unknown) => this.log(LogLevel.Debug, "listed classes not pushed", { error }))
+		this.pushed = pushed
 	}
 
 	/** Retries a failed boot read of the stored list, one read at a time, and adopts what it holds. */
@@ -243,6 +247,12 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 				this.storedLoad = undefined
 			})
 		return this.storedLoad
+	}
+
+	/** Settles once the host holds the set of the last list change, and rejects when that push failed, so
+	 *  a read of what it verified that waits here never answers for the list before. */
+	public listedPushed(): Promise<void> {
+		return this.pushed
 	}
 
 	/** A newly recorded class's tokens join the entries at once, as a list change. */
@@ -268,8 +278,8 @@ export class TokenListService extends Service<Methods, Events> implements Servic
 		this.list = list
 		this.snapshot = snapshot
 		this.classes = classes
-		this.onListChanged.invoke(snapshot)
 		this.pushListed()
+		this.onListChanged.invoke(snapshot)
 	}
 
 	/** The kept list, read synchronously by the seeder, the price map and the connect window. */

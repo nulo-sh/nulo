@@ -25,6 +25,7 @@ export class TokenServiceClient extends ServiceClient<Methods, Events> implement
 	public readonly onTokenDeleted = new EventHandler<TokenDeleted>()
 	public readonly onTokenUpdated = new EventHandler<TokenUpdated>()
 	public readonly onSeedStatusChanged = new EventHandler<SeedScope>()
+	public readonly onSignedListChanged = new EventHandler<number>()
 
 	public constructor(name?: string) {
 		super(TOKEN_SERVICE_NAME, documentLogger(), name)
@@ -43,4 +44,5 @@ definePassthroughsExhaustive<Methods>()(TokenServiceClient.prototype, [
 	"ensureSeeding",
 	"retrySeed",
 	"refreshRestoredTokens",
+	"getSignedListedClasses",
 ])

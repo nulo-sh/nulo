@@ -1,4 +1,10 @@
-import { ContractNotFoundError, TokenDecimalsOutOfRangeError } from "@nulo/extension-messaging/errors"
+import {
+	ContractNotFoundError,
+	ListedClassDownloadError,
+	ListedClassUnrunnableError,
+	TokenDecimalsOutOfRangeError,
+	UnsupportedContractClassError,
+} from "@nulo/extension-messaging/errors"
 import { isFieldAddress } from "@nulo/wallet-bridge"
 import { ref } from "vue"
 import { useToast } from "@/composables/toast"
@@ -51,11 +57,14 @@ const WAIT_TOASTS = {
 const NO_INTERFACE = "Couldn't auto-detect this token's interface. Try a contract whose ABI matches a known standard."
 const TOO_MANY_DECIMALS = `This token has more than ${MAX_DECIMALS} decimals. Nulo supports up to ${MAX_DECIMALS}.`
 
-/** A lookup the node answered empty, and a token past the wallet's decimals, have copy of their own; any
- *  other refusal's text is a developer's, for the log. */
+/** Only these typed refusals have copy of their own; any other error's text is a developer's, for the
+ *  log. A contract file still downloading (`ListedClassPendingError`) gets the generic line. */
 const refusalOf = (err: unknown) => {
 	if (err instanceof ContractNotFoundError) return "There is no token at this address on this network."
 	if (err instanceof TokenDecimalsOutOfRangeError) return TOO_MANY_DECIMALS
+	if (err instanceof ListedClassDownloadError) return "Couldn't download this token's contract. Check your connection and try again."
+	if (err instanceof ListedClassUnrunnableError) return "This token needs a newer version of Nulo."
+	if (err instanceof UnsupportedContractClassError) return "Nulo doesn't support this token's contract version yet."
 	return "Something went wrong. Try again."
 }
 
