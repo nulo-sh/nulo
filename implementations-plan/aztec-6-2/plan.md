@@ -1,7 +1,7 @@
 ---
 plan: aztec-6-2
 tier: mid
-status: revision 4; A0 merged (#2104), A1 built as a draft PR that waits on the upstream bb release, the 7-day gate and OWNER-ASKS O1; A2 follows the merge
+status: revision 4; A0 merged (#2104), A1 built as a draft PR that waits on the 7-day gate, the Testnet probes and OWNER-ASKS O1; A2 follows the merge
 base: dev @ 7cb3adeb3
 trunk: dev
 driver: claude-code
@@ -21,9 +21,8 @@ post_implementation_standard: implementations-plan/README.md § Post-implementat
 
 Revision 4 (2026-12-22). A0 is on `dev` (#2104). A1 is built on `aztec-6-2-bump`, with A0s folded in, as a
 draft PR (Phases 5–7, results in [lessons/phase-5.md](lessons/phase-5.md)). It merges only when all of these
-hold: the `AztecProtocol/aztec-packages` release `v6.2.0` exists, so the prover-ON canary jobs can run; that
-release and both owner packages are 7 days old (the packages from 2026-12-29T17:24Z); the Testnet probes of
-A1.1 are run and read unchanged; [OWNER-ASKS.md](OWNER-ASKS.md) O1 is answered. A2 follows A1's merge.
+hold: both owner packages are 7 days old (2026-12-29T17:24Z); the Testnet probes of A1.1 are run and read
+unchanged; [OWNER-ASKS.md](OWNER-ASKS.md) O1 is answered. A2 follows A1's merge.
 Recon: [recon.md](recon.md).
 
 ## Owner decisions (verbatim)
@@ -163,7 +162,7 @@ A0s gets no PR: a red PR reruns both network lanes on every push, and each fails
 ### A1 — the bump
 
 A1 runs the `aztec-update` skill's Phase 0, Phase 1 and Branch A in full. Preconditions: presto and
-private-fee-juice 6.2.0 published as § What A1 needs says; an aztec-packages `v6.2.0` GitHub release
+private-fee-juice 6.2.0 published as § What A1 needs says; the barretenberg `v6.2.0` GitHub release
 carrying bb; the presto-server binary pinned in `_extension-network-e2e.yml` fetches that bb; each new
 input, the noir 1.0.0 tarball included, 7 days old (Q2); O1 answered. Beyond the skill:
 1. **Phase 0**: the bump-class probe (above); `0x2d8fff…69d3` still holds Fee Juice on Testnet (read-only).
@@ -218,10 +217,10 @@ digests (`scripts/publish/README.md` § A later version), hand the owner the `pu
 - **private-fee-juice 6.2.0** (2026-12-22T17:24Z, SLSA provenance from `alejoamiras/ecosystem-tooling`): both
   PrivateFPC files are byte-equal to 6.0.0's at the paths `PRIVATE_FPC_FILES` names; salt `0x…01`, address
   `0x0516…6915`; exact peers at 6.2.0; `held-artifacts.test.ts` and `protocol-fpcs.test.ts` green, unedited.
-- **The upstream `v6.2.0` release does not exist** (the tag does; `releases/tags/v6.2.0` is 404, the latest
-  release is v6.1.0). One consumer needs it: `presto-server`, which downloads `bb` from it. So CI's two
-  prover-ON `canary` jobs and a local native-proving run wait for it. Nothing else does: the hash-pinned
-  installer takes its files from install.aztec-labs.com, noir, Foundry and npm, and the sandbox boots.
+- **`bb` 6.2.0** comes from `AztecProtocol/barretenberg`'s release `v6.2.0` (2026-12-10T22:13Z), the only
+  repository `presto-server` downloads it from (`BB_RELEASE_REPO`), checked against the digest GitHub
+  publishes. `AztecProtocol/aztec-packages` has the tag and no release; nothing here reads one. CI's two
+  prover-ON `canary` jobs proved natively with it.
 
 ### Alternatives not taken
 
@@ -402,5 +401,5 @@ Not run (orchestrator-owned).
 ```
 
 ```
-/loop 15m Drive A1 of implementations-plan/aztec-6-2 per its plan.md and implementations-plan/README.md § Post-implementation standard at 7cb3adeb3. First check the preconditions (presto 6.2.0, private-fee-juice 6.2.0, the upstream v6.2.0 release, each 7 days old; OWNER-ASKS O1 answered); stop and report if one is missing. Never re-pin a red drift detector; a red canary on either browser holds the bump.
+/loop 15m Drive A1 of implementations-plan/aztec-6-2 per its plan.md and implementations-plan/README.md § Post-implementation standard at 7cb3adeb3. First check the preconditions (presto 6.2.0, private-fee-juice 6.2.0, the barretenberg v6.2.0 release, each 7 days old; OWNER-ASKS O1 answered); stop and report if one is missing. Never re-pin a red drift detector; a red canary on either browser holds the bump.
 ```

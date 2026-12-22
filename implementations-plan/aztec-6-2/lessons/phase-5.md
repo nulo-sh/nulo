@@ -1,8 +1,9 @@
 # Phase 5 — lessons (the line)
 
-- npm had the whole 6.2.0 line a week before upstream had a GitHub release for the tag. Only
-  `presto-server`'s `bb` download reads that release. The hash-pinned installer put 6.2.0 into a private
-  `AZTEC_HOME` and its sandbox booted without it.
+- `presto-server` downloads `bb` from `AztecProtocol/barretenberg`, whose `v6.2.0` was out on 2026-12-10, and
+  not from `aztec-packages`, which has the tag and no release. This run took the second for the source and
+  predicted two red canary jobs; CI proved it wrong with 14 native proofs of 14 on each browser. Read the
+  downloader's constant before calling a release missing. Nothing in A1 needs the `aztec-packages` release.
 - `bun patch` re-created the pxe patch six lines lower; each of the three patched files differs from its
   `npm pack` tarball by the patch only. A fresh `node_modules` was needed to see it: the old store entries
   (`pxe@6.0.0`, `presto-core@1.2.1`) stay beside the new ones after an in-place install.
@@ -18,7 +19,8 @@
 
 - `PREFUND_ADDRESSES` in the node's environment funds the frozen sponsor at genesis: the sponsored specs pass
   prover-ON on 6.2.0, so the 6.0.0 bytes prove and pay there (I3).
-- Local proving here was in-browser (bb.js 6.2.0's WASM), because native proving needs the missing release.
+- Local proving here was in-browser (bb.js 6.2.0's WASM); CI's canary jobs prove natively through Presto. Both
+  paths are green on both browsers.
 - `fee-sponsor-funding`'s "Nulo verified" case cannot derive Nulo's sponsor from the line's package any
   more; the playground takes the address instead (D13).
 - Freezing the sponsor froze the class the wallet bundles too. A dApp that registers a line's SponsoredFPC
