@@ -1,7 +1,7 @@
 ---
 plan: deps-advisories-1
 tier: mid (bounded work: one reviewer pass over the diff and the evidence)
-status: in review
+status: completed
 issues: none (the entries fail `quality-status` on every dependency PR; no issue tracks them)
 driver: claude-code
 claude_model: opus
@@ -15,6 +15,18 @@ candidate: 4b01a33d7
 trunk: dev
 post_implementation_hardening: not scheduled
 ---
+
+## Outcome
+
+- **Date:** 2026-12-23. Planned and delivered as one arc.
+- **Status:** completed. The change and this close-out ship in one PR into `dev`; its merge archives this plan.
+- **Shipped:** axios 1.22.0 and es-toolkit 1.54.0 in `bun.lock`; the exact root override `domutils: 4.1.2` with its four dependencies; one koa acknowledgement; `SECURITY.md`'s table and a paragraph on the override. The audit gate reads 40 acknowledged, 0 unacknowledged, 0 stale, 0 unreadable in enforce mode.
+- **Review:** Codex and Gemini each `approve with fixes`, all on wording, then `approve`.
+- **Gates:** green at `4b01a33d7`; the commits after it change Markdown only, and the audit gate, `lint` and `test:ci-gating` ran again on them. The PR's required lanes run the e2e suites on both browsers.
+- **Known limits:** none.
+- **Open items:** none.
+- **Lessons:** none promoted; the two worth keeping are in [lessons/phase-1.md](lessons/phase-1.md).
+- **Seeds retired:** none written; the orchestrator drove the lane.
 
 # deps-advisories-1: the nine npm entries the audit gate lists on dev
 
@@ -80,3 +92,11 @@ After removing every `node_modules`, `bun install --frozen-lockfile`, then `bun 
 | D1 | Keep the override although css-select's default adapter breaks on it | keep, record it in `SECURITY.md` | the owner chose it on the condition that crxjs still works, and it does; the broken path has no caller |
 | D2 | A test that pins css-select's one dependent | no | the owner asked for the override alone; the check before adding a css-select 5 dependent is written in `SECURITY.md` |
 | D3 | axios 1.23.0 | no | published 2026-12-22, inside the age gate |
+
+## Audit verdicts
+
+One Codex and one Gemini pass on one prompt file (this plan as drafted, the diff, the evidence), then one resumed verification turn each.
+
+- **Codex r1** (`gpt-6.1-sol`, high, read-only): `approve with fixes`. Low: css-select with no adapter does not throw on every call; accepted, reproduced. Low: "build-time only" was wrong, since the parser runs in the dev server; accepted. It also replaced domutils' functions with throwing ones in memory: node-html-parser's queries called none.
+- **Gemini r1** (`neon`, high): `approve with fixes`. Medium: the dev-server probe has to say that a plugin returned the inline script tag, since none here does; accepted. Low: the same overstated throw, and a Node floor that admitted 22.0 to 22.11; accepted. Residual: an exact pin takes no later 4.x fix by itself; recorded.
+- **Codex r2** and **Gemini r2** (resumed, verify): `approve` twice, nothing new.
