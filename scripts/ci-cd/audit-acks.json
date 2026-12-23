@@ -281,5 +281,18 @@
 				"vulnerable_versions": ">=8.0.0 <8.23.0"
 			}
 		]
+	},
+	{
+		"bundled": false,
+		"reason": "koa 2.16.4, which the exact-pinned Aztec 6.0.0 line's @aztec-labs/foundation and @aztec-labs/pxe depend on (^2.16.1). The fixed release, 3.3.1, is a major outside that range. Only foundation's JSON-RPC server (dest/json-rpc/server/safe_json_rpc_server.js) imports it, nothing in this repository imports or starts that server, and neither extension zip contains koa (THIRD-PARTY-NOTICES.txt).",
+		"revisit": "a koa 2.x release that fixes it, or the next Aztec bump",
+		"advisories": [
+			{
+				"id": 1253813,
+				"package": "koa",
+				"severity": "low",
+				"vulnerable_versions": "<=3.3.0"
+			}
+		]
 	}
 ]

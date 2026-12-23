@@ -621,11 +621,22 @@ What is acknowledged today (40 advisories; the ack file holds each one):
 | `@opentelemetry/core`, `@opentelemetry/propagator-jaeger` 1.x, `systeminformation` 5.23.8 | 10 (7 high) | `@aztec-labs/telemetry-client`, which nothing here imports | the next Aztec bump |
 | `undici` 7.29.0, `sharp` 0.35.2 | 20 (8 high) | miniflare, wrangler's local simulator (`apps/landing`, `infra/passkey-rp`, `infra/rpc-proxy`, `infra/subscribe`, `infra/token-list`) | the next wrangler bump |
 | `elliptic` 6.6.1 | 1 (low) | `vite-plugin-node-polyfills`' crypto-browserify | a fixed release (none exists) |
-| `glob` 13.0.7, `minimatch` 10.2.6 | 4 | the command-line entries of js-beautify (`@vue/test-utils`) and `@aztec-foundation/noir-noir_codegen` | a js-beautify or editorconfig release on glob 14 and minimatch 11, or the next Aztec bump |
+| `glob` 13.0.7, `minimatch` 10.2.6 | 3 | the command-line entries of js-beautify (`@vue/test-utils`) and `@aztec-foundation/noir-noir_codegen` | a js-beautify or editorconfig release on glob 14 and minimatch 11, or the next Aztec bump |
 | `css-what` 6.2.2 | 3 | css-select 5 and node-html-parser, which `@crxjs/vite-plugin` runs only in the Vite dev server | the next `@crxjs/vite-plugin` bump, or a css-select 5 or node-html-parser 7 release on css-what ≥ 8.1.0 |
 | `ws` 8.21.0 | 1 (high) | exact pins in viem 2.57.1 (the Aztec line) and miniflare | the next Aztec or wrangler bump |
+| `koa` 2.16.4 | 1 (low) | `@aztec-labs/foundation`'s JSON-RPC server, which nothing here starts | a koa 2.x release that fixes it, or the next Aztec bump |
 
 None of them is in either extension zip.
+
+**`overrides.domutils`** (root `package.json`, exact) forces domutils 4.1.2
+past css-select 5.2.2's `^3.0.1`, because only 4.x carries the fixes.
+css-select's default adapter calls domutils' `isTag`, which 4.x no longer
+exports, so an ordinary css-select query with no adapter throws in this tree,
+though some selectors and options never reach the call. Nothing queries it
+that way: its only dependent, node-html-parser 7.1.0 (under
+`@crxjs/vite-plugin`), passes its own adapter every time. Check that again
+before adding a package that uses css-select 5, and drop the override at the
+`@crxjs/vite-plugin` bump that no longer needs it.
 
 **Bun pinned** to a specific patch version in `package.json#packageManager`,
 which the `setup-bun` composite and every inline `oven-sh/setup-bun` step read
