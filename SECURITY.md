@@ -631,8 +631,9 @@ None of them is in either extension zip.
 **`overrides.domutils`** (root `package.json`, exact) forces domutils 4.1.2
 past css-select 5.2.2's `^3.0.1`, because only 4.x carries the fixes.
 css-select's default adapter calls domutils' `isTag`, which 4.x no longer
-exports, so css-select called without an adapter throws in this tree. Nothing
-calls it that way: its only dependent, node-html-parser 7.1.0 (under
+exports, so an ordinary css-select query with no adapter throws in this tree,
+though some selectors and options never reach the call. Nothing queries it
+that way: its only dependent, node-html-parser 7.1.0 (under
 `@crxjs/vite-plugin`), passes its own adapter every time. Check that again
 before adding a package that uses css-select 5, and drop the override at the
 `@crxjs/vite-plugin` bump that no longer needs it.

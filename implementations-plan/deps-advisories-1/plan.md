@@ -51,9 +51,9 @@ In enforce mode the audit gate at `5f1726338` reads `39 acknowledged, 9 unacknow
 
 css-select also reads an optional `equals`, which neither version exports.
 
-**In this tree it does**, because no domutils function runs. node-html-parser 7.1.0 is css-select's only dependent, and each of its four calls (`querySelectorAll`, `querySelector`, `matches`, `closest`) passes its own complete adapter. node-html-parser and crxjs name domutils nowhere. Only the module load is reached: 4.x is ESM-only (Node ≥ 20.19), css-select `require`s it, and Vite 8 already needs a Node that can `require` ES modules.
+**In this tree it does**, because no domutils function runs. node-html-parser 7.1.0 is css-select's only dependent, and each of its four calls (`querySelectorAll`, `querySelector`, `matches`, `closest`) passes its own complete adapter. node-html-parser and crxjs name domutils nowhere. Only the module load is reached: 4.x is ESM-only and css-select `require`s it, which works unflagged on Node `^20.19.0 || >=22.12.0`, the range Vite 8 already asks for, and on Bun. Loaded here on Node 24 and Bun 1.4.2; the PR's CI builds load it on the runners' Node 22.
 
-A later package that calls css-select 5 with no adapter would throw at its first query, not misbehave quietly. `SECURITY.md` records that and when to drop the override.
+A later package that calls css-select 5 with no adapter would throw on an ordinary query, but not on every one: an empty element list or `relativeSelector: false` with a simple selector never reaches `isTag`. `SECURITY.md` records that, the check to make before adding such a package, and when to drop the override.
 
 ## Validation, at `4b01a33d7`
 
@@ -61,7 +61,7 @@ After removing every `node_modules`, `bun install --frozen-lockfile`, then `bun 
 
 - **Audit gate**, enforce mode: `40 acknowledged, 0 unacknowledged, 0 stale, 0 unreadable`.
 - **Builds.** `build:chrome` and `build:firefox` from clean, at the base and at the candidate in the same directory: 683 files per browser on both sides, **every file byte-identical**, no new warning.
-- **crxjs's HTML parsing.** The builds load node-html-parser but never call it: crxjs parses HTML only in its dev server (`apply: "serve"`), and only on a page that carries an inline script. So both trees also ran Vite's dev server in middleware mode over the four extension pages, for both browser configs, as they are and with an inline script added: 16 pages, 8 of them through crxjs's parser, output identical.
+- **crxjs's HTML parsing.** The builds load node-html-parser but never call it: crxjs parses HTML only in its dev server (`apply: "serve"`), and only when another plugin's `transformIndexHtml` returns an inline script tag, which none here does. So both trees also ran Vite's dev server in middleware mode over the four extension pages, for both browser configs, once as they are and once with a probe plugin that returns such a tag: 16 pages, output identical. The parser ran on none of the first 8 and on all of the second 8.
 - **commitlint** on es-toolkit 1.51.0 and 1.54.0: the same verdict and rule names on 868 messages (69 invalid), and the same output from the seven functions it imports.
 - **`bun run test:all`** (one run, `VITEST_MAX_WORKERS=64` on a shared host), **`test:ci-gating`** (789 pass), **`lint`**, **`typecheck:all`**: exit 0, no red.
 - **E2E.** `bun.lock` trips the extension-build path filter, so the PR's required lanes run smoke and network on both browsers. No local e2e.
@@ -70,7 +70,7 @@ After removing every `node_modules`, `bun install --frozen-lockfile`, then `bun 
 
 - **What an attacker needs.** Each entry needs hostile input to reach the package: a response or URL for axios, a message for es-toolkit, a document for domutils, a request for koa. Here the only callers are commitlint, over this repository's commit messages, and crxjs's dev server, over this repository's HTML. No user runs any of them.
 - **Supply chain.** The one who matters controls a publication and would reach developers' machines and CI. Controls: the 7-day gate, integrities equal to the registry's, trusted publishing, the diffs above, no lifecycle script. es-toolkit was scanned rather than read, so its unread part rests on the other four.
-- **The override's own risk** is the missing `isTag` above: loud, build-time only, recorded.
+- **The override's own risk** is the missing `isTag` above: it can reach development tooling only, and `SECURITY.md` records it. An exact pin also takes no later 4.x fix by itself; the audit gate reports the next advisory.
 - **Least privilege, input validation, cryptography:** no change.
 
 ## Decision ledger
@@ -78,5 +78,5 @@ After removing every `node_modules`, `bun install --frozen-lockfile`, then `bun 
 | # | Question | Decision | Why |
 |---|---|---|---|
 | D1 | Keep the override although css-select's default adapter breaks on it | keep, record it in `SECURITY.md` | the owner chose it on the condition that crxjs still works, and it does; the broken path has no caller |
-| D2 | A test that pins css-select's one dependent | no | a new dependent fails loudly at its first query |
+| D2 | A test that pins css-select's one dependent | no | the owner asked for the override alone; the check before adding a css-select 5 dependent is written in `SECURITY.md` |
 | D3 | axios 1.23.0 | no | published 2026-12-22, inside the age gate |
